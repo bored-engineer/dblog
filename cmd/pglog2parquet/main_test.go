@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"io"
 	"os"
 	"path/filepath"
@@ -49,12 +50,12 @@ func TestDirectory(t *testing.T) {
 	csv := filepath.Join(sub, "postgres.csv.gz")
 	put(t, csv, buf.String())
 	for range 2 {
-		if err := run([]string{root}, "auto", false, io.Discard); err != nil {
+		if err := run(context.Background(), []string{root}, "auto", false, io.Discard); err != nil {
 			t.Fatal(err)
 		}
 	}
 	rows := read(t, path)
-	if len(rows) != 2 || rows[0].SessionStart != nil || rows[1].Message != " AUDIT: malformed" {
+	if len(rows) != 2 || rows[0].SessionStart != nil || rows[1].Message != "AUDIT: malformed" {
 		t.Fatal(rows)
 	}
 	audits, err := parquet.ReadFile[auditRow](path + ".pgaudit.parquet")
@@ -82,7 +83,7 @@ func TestFailedReplacement(t *testing.T) {
 	path := filepath.Join(dir, "db.json")
 	put(t, path, `{"timestamp":"2026-07-18 03:10:56 UTC","pid":1} {`)
 	put(t, path+".postgres.parquet", "previous")
-	if err := run([]string{dir}, "auto", true, io.Discard); err == nil {
+	if err := run(context.Background(), []string{dir}, "auto", true, io.Discard); err == nil {
 		t.Fatal("accepted truncated input")
 	}
 	if b, err := os.ReadFile(path + ".postgres.parquet"); err != nil || string(b) != "previous" {
@@ -92,7 +93,7 @@ func TestFailedReplacement(t *testing.T) {
 		t.Fatal(ls, err)
 	}
 	put(t, path, `{"timestamp":"2026-07-18 03:10:56 UTC","remote_port":65536}`)
-	if err := run([]string{dir}, "auto", true, io.Discard); err == nil {
+	if err := run(context.Background(), []string{dir}, "auto", true, io.Discard); err == nil {
 		t.Fatal("wrapped port")
 	}
 }
@@ -103,7 +104,7 @@ func TestAuditOnlyAndRetry(t *testing.T) {
 	const normal = `{"timestamp":"2026-07-18 03:10:57 UTC","pid":123,"message":"normal"}`
 	runOne := func(force bool) {
 		t.Helper()
-		if err := run([]string{path}, "auto", force, io.Discard); err != nil {
+		if err := run(context.Background(), []string{path}, "auto", force, io.Discard); err != nil {
 			t.Fatal(err)
 		}
 	}

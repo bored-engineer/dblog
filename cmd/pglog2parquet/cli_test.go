@@ -1,0 +1,448 @@
+package main
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/bored-engineer/pglog"
+	kzstd "github.com/klauspost/compress/zstd"
+	"github.com/parquet-go/parquet-go"
+)
+
+const textLine = "2026-07-18 03:10:56 UTC::@:[1]:LOG:  hello\n"
+
+func runOutput(t *testing.T, paths []string, format string, force bool) (string, error) {
+	t.Helper()
+	var out bytes.Buffer
+	err := run(context.Background(), paths, format, force, &out)
+	return out.String(), err
+}
+
+func exists(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
+}
+
+func TestDetect(t *testing.T) {
+	for name, want := range map[string]string{
+		"db.csv":                           "csv",
+		"DB.CSVLOG":                        "csv",
+		"db.csv.gz":                        "csv",
+		"db.csv.zst":                       "csv",
+		"db.json":                          "json",
+		"db.jsonlog.bz2":                   "json",
+		"db.jsonl":                         "json",
+		"db.log":                           "text",
+		"db.txt.gz":                        "text",
+		"postgresql.log.2026-07-18-03":     "text",
+		"postgresql.log.2026-07-18-03.gz":  "text",
+		"postgresql.log.2026-07-18-03.zst": "text",
+		"db.csv.postgres.parquet":          "",
+		"db.zip":                           "",
+		"db.log.xz":                        "",
+		"db.gz":                            "",
+		"db.log.gz.gz":                     "",
+		"readme":                           "",
+	} {
+		if got := detect(filepath.Join("dir", name)); got != want {
+			t.Errorf("detect(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestFormatFlags(t *testing.T) {
+	for _, f := range []string{"auto", "text", "csv", "json"} {
+		if !validFormat(f) {
+			t.Errorf("rejected %q", f)
+		}
+	}
+	if validFormat("parquet") {
+		t.Error("accepted parquet")
+	}
+
+	dir := t.TempDir()
+	csvAsLog := filepath.Join(dir, "export.log")
+	put(t, csvAsLog, "2026-07-18 03:10:56 UTC,alice,db,123,,,,,,,,LOG,00000,hello\n")
+	if _, err := runOutput(t, []string{dir}, "auto", false); err == nil {
+		t.Fatal("parsed CSV as text")
+	}
+	if _, err := runOutput(t, []string{dir}, "csv", true); err != nil {
+		t.Fatal(err)
+	}
+	if r := read(t, csvAsLog); len(r) != 1 || r[0].User != "alice" {
+		t.Fatal(r)
+	}
+
+	unknown := filepath.Join(dir, "capture")
+	put(t, unknown, textLine)
+	if _, err := runOutput(t, []string{unknown}, "auto", false); err == nil || !strings.Contains(err.Error(), "specify -format") {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := runOutput(t, []string{unknown}, "text", false); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := runOutput(t, []string{filepath.Join(dir, "missing.log")}, "auto", false); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("got %v", err)
+	}
+	empty := t.TempDir()
+	if _, err := runOutput(t, []string{empty}, "auto", false); err == nil || err.Error() != "no matching log files" {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestSymlinks(t *testing.T) {
+	dir := t.TempDir()
+	real := filepath.Join(dir, "real")
+	if err := os.Mkdir(real, 0700); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(real, "a.log"), textLine)
+	link := filepath.Join(dir, "link.log")
+	if err := os.Symlink(filepath.Join(real, "a.log"), link); err != nil {
+		t.Skip("symlinks unsupported:", err)
+	}
+	out, err := runOutput(t, []string{link}, "auto", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !exists(link+".postgres.parquet") || exists(filepath.Join(real, "a.log.postgres.parquet")) {
+		t.Fatalf("outputs not written beside the link: %s", out)
+	}
+
+	dirLink := filepath.Join(dir, "logs")
+	if err := os.Symlink(real, dirLink); err != nil {
+		t.Fatal(err)
+	}
+	out, err = runOutput(t, []string{dirLink}, "auto", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, filepath.Join(dirLink, "a.log.postgres.parquet")) || !exists(filepath.Join(real, "a.log.postgres.parquet")) {
+		t.Fatalf("symlinked directory not walked: %s", out)
+	}
+
+	// Symlinks found inside a directory are still skipped.
+	if err := os.Symlink(filepath.Join(real, "a.log"), filepath.Join(real, "b.log")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runOutput(t, []string{real}, "auto", true); err != nil {
+		t.Fatal(err)
+	}
+	if exists(filepath.Join(real, "b.log.postgres.parquet")) {
+		t.Fatal("followed a symlink during a directory walk")
+	}
+}
+
+func TestUnreadableDirectoryDoesNotStopWalk(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("permissions are not enforced")
+	}
+	dir := t.TempDir()
+	for _, sub := range []string{"a-locked", "b-ok"} {
+		if err := os.Mkdir(filepath.Join(dir, sub), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(t, filepath.Join(dir, "b-ok", "x.log"), textLine)
+	put(t, filepath.Join(dir, "z.log"), textLine)
+	locked := filepath.Join(dir, "a-locked")
+	if err := os.Chmod(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(locked, 0700) })
+
+	_, err := runOutput(t, []string{dir}, "auto", false)
+	if err == nil || !strings.Contains(err.Error(), "a-locked") {
+		t.Fatalf("got %v", err)
+	}
+	for _, p := range []string{filepath.Join(dir, "b-ok", "x.log"), filepath.Join(dir, "z.log")} {
+		if !exists(p + ".postgres.parquet") {
+			t.Errorf("%s not converted", p)
+		}
+	}
+}
+
+func TestCompression(t *testing.T) {
+	dir := t.TempDir()
+
+	var gz bytes.Buffer
+	w := gzip.NewWriter(&gz)
+	io.WriteString(w, textLine)
+	w.Close()
+	put(t, filepath.Join(dir, "gzip-without-suffix.log"), gz.String())
+	put(t, filepath.Join(dir, "truncated.log.gz"), gz.String()[:gz.Len()-6])
+	put(t, filepath.Join(dir, "plain.log.gz"), textLine)
+
+	enc, err := kzstd.NewWriter(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(dir, "z.log.zst"), string(enc.EncodeAll([]byte(textLine), nil)))
+	enc.Close()
+
+	bz, err := hex.DecodeString("425a683931415926535985ce25270000075f80001040027bd04884860a162040102000228c91e8d35183486d429a3401a0003c44a710431919029d1d1ea4256ec6c5ab82a82eae281eeda0cdf8bb9229c284842e712938")
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(dir, "b.log.bz2"), string(bz))
+
+	_, err = runOutput(t, []string{dir}, "auto", false)
+	if err == nil || !strings.Contains(err.Error(), "truncated.log.gz") || !strings.Contains(err.Error(), "plain.log.gz: file name ends in .gz but the contents are not gz-compressed") {
+		t.Fatalf("got %v", err)
+	}
+	for name, want := range map[string]string{"gzip-without-suffix.log": "hello", "z.log.zst": "hello", "b.log.bz2": "bzipped"} {
+		if r := read(t, filepath.Join(dir, name)); len(r) != 1 || r[0].Message != want {
+			t.Errorf("%s: got %+v", name, r)
+		}
+	}
+	for _, name := range []string{"truncated.log.gz", "plain.log.gz"} {
+		if exists(filepath.Join(dir, name+".postgres.parquet")) {
+			t.Errorf("%s produced output", name)
+		}
+	}
+}
+
+func TestInputChangedDuringConversion(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db.log")
+	put(t, path, textLine)
+	testHookConverted = func(string) {
+		f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.WriteString(textLine)
+		f.Close()
+	}
+	t.Cleanup(func() { testHookConverted = nil })
+	if _, err := runOutput(t, []string{path}, "auto", false); err == nil || !strings.Contains(err.Error(), "input changed during conversion") {
+		t.Fatalf("got %v", err)
+	}
+	assertNoTemps(t, filepath.Dir(path))
+	if exists(path + ".postgres.parquet") {
+		t.Fatal("published output for a changed input")
+	}
+}
+
+func TestForceDetectsReplacedOutput(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db.log")
+	put(t, path, textLine)
+	put(t, path+".postgres.parquet", "previous")
+	testHookConverted = func(string) {
+		os.Remove(path + ".postgres.parquet")
+		put(t, path+".postgres.parquet", "someone else")
+	}
+	t.Cleanup(func() { testHookConverted = nil })
+	if _, err := runOutput(t, []string{path}, "auto", true); err == nil || !strings.Contains(err.Error(), "output changed during conversion") {
+		t.Fatalf("got %v", err)
+	}
+	if b, _ := os.ReadFile(path + ".postgres.parquet"); string(b) != "someone else" {
+		t.Fatalf("overwrote a replaced output: %q", b)
+	}
+	assertNoTemps(t, filepath.Dir(path))
+}
+
+func TestInterrupted(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "db.log")
+	put(t, path, strings.Repeat(textLine, 5000))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := run(ctx, []string{dir}, "auto", false, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "interrupted") {
+		t.Fatalf("got %v", err)
+	}
+	if exists(path + ".postgres.parquet") {
+		t.Fatal("published output after interruption")
+	}
+	assertNoTemps(t, dir)
+
+	// Cancellation during a conversion removes its temporary files.
+	ctx, cancel = context.WithCancel(context.Background())
+	defer cancel()
+	testHookConverted = func(string) { cancel() }
+	t.Cleanup(func() { testHookConverted = nil })
+	if err := run(ctx, []string{path}, "auto", false, io.Discard); !errors.Is(err, context.Canceled) {
+		t.Fatalf("got %v", err)
+	}
+	if exists(path + ".postgres.parquet") {
+		t.Fatal("published output after interruption")
+	}
+	assertNoTemps(t, dir)
+}
+
+func assertNoTemps(t *testing.T, dir string) {
+	t.Helper()
+	matches, _ := filepath.Glob(filepath.Join(dir, ".pglog2parquet.tmp-*"))
+	if len(matches) != 0 {
+		t.Fatalf("left temporary files: %v", matches)
+	}
+}
+
+func TestSkippedLinesReported(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "db.log")
+	put(t, path, "noise\n"+textLine+"TRAP: oops\n")
+	out, err := runOutput(t, []string{path}, "auto", false)
+	if err != nil || !strings.Contains(out, "skipped 2 unrecognized lines") {
+		t.Fatalf("got %q, %v", out, err)
+	}
+
+	unsupported := filepath.Join(dir, "other.log")
+	put(t, unsupported, "2026-07-18 03:10:56.000 UTC [1] alice@db LOG:  unsupported prefix\n")
+	if _, err := runOutput(t, []string{unsupported}, "auto", false); err == nil || !strings.Contains(err.Error(), "check that log_line_prefix is supported") {
+		t.Fatalf("got %v", err)
+	}
+
+	zone := filepath.Join(dir, "zone.log")
+	put(t, zone, "2026-07-18 03:10:56.000 PST [1] LOG:  hi\n")
+	var zerr *pglog.UnsupportedZoneError
+	if _, err := runOutput(t, []string{zone}, "auto", false); !errors.As(err, &zerr) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestMakeRowRanges(t *testing.T) {
+	ts := pglog.Entry{Timestamp: time.Date(2026, 7, 18, 3, 10, 56, 0, time.UTC)}
+	testCases := []struct {
+		name  string
+		entry func(e *pglog.Entry)
+		want  string
+	}{
+		{"missing timestamp", func(e *pglog.Entry) { *e = pglog.Entry{} }, "missing log timestamp"},
+		{"negative pid", func(e *pglog.Entry) { e.Pid = -1 }, "pid -1"},
+		{"leader pid", func(e *pglog.Entry) { e.LeaderPid = math.MaxInt32 + 1 }, "leader_pid"},
+		{"cursor position", func(e *pglog.Entry) { e.CursorPosition = -2 }, "cursor_position"},
+		{"internal position", func(e *pglog.Entry) { e.InternalPosition = -3 }, "internal_position"},
+		{"file line", func(e *pglog.Entry) { e.FileLineNum = -4 }, "file_line_num"},
+		{"port", func(e *pglog.Entry) { e.RemotePort = 65536 }, "remote_port 65536"},
+		{"negative port", func(e *pglog.Entry) { e.RemotePort = -1 }, "remote_port -1"},
+		{"txid", func(e *pglog.Entry) { e.TXID = math.MaxUint32 + 1 }, "txid"},
+		{"negative txid", func(e *pglog.Entry) { e.TXID = -1 }, "txid -1"},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := ts
+			tc.entry(&e)
+			if _, err := makeRow(e); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("got %v, want %q", err, tc.want)
+			}
+		})
+	}
+	e := ts
+	e.Pid, e.RemotePort, e.TXID = math.MaxInt32, math.MaxUint16, math.MaxUint32
+	if _, err := makeRow(e); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRowGroupFlush(t *testing.T) {
+	old := flushBytes
+	flushBytes = 1
+	t.Cleanup(func() { flushBytes = old })
+	path := filepath.Join(t.TempDir(), "db.log")
+	var b strings.Builder
+	const n = 1000
+	for i := range n {
+		fmt.Fprintf(&b, "2026-07-18 03:10:56 UTC::@:[1]:LOG:  message %d\n", i)
+	}
+	put(t, path, b.String())
+	if _, err := runOutput(t, []string{path}, "auto", false); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(path + ".postgres.parquet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	info, _ := f.Stat()
+	pf, err := parquet.OpenFile(f, info.Size())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pf.RowGroups()) < 2 {
+		t.Fatalf("got %d row groups, want several", len(pf.RowGroups()))
+	}
+	rows := read(t, path)
+	if len(rows) != n || rows[n-1].Message != fmt.Sprintf("message %d", n-1) {
+		t.Fatalf("got %d rows", len(rows))
+	}
+}
+
+// TestRealLogs converts the real PostgreSQL 18 captures in
+// ../../testdata/pg18 and checks that each format yields the same rows.
+func TestRealLogs(t *testing.T) {
+	src := filepath.Join("..", "..", "testdata", "pg18")
+	dirs, err := os.ReadDir(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, d := range dirs {
+		if !d.IsDir() {
+			continue
+		}
+		n++
+		t.Run(d.Name(), func(t *testing.T) {
+			dir := t.TempDir()
+			for _, ext := range []string{"log", "csv", "json"} {
+				b, err := os.ReadFile(filepath.Join(src, d.Name(), "postgresql."+ext))
+				if err != nil {
+					t.Fatal(err)
+				}
+				put(t, filepath.Join(dir, "postgresql."+ext), string(b))
+			}
+			out, err := runOutput(t, []string{dir}, "auto", false)
+			if err != nil || strings.Contains(out, "unrecognized") {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			csvRows := read(t, filepath.Join(dir, "postgresql.csv"))
+			if strings.HasPrefix(d.Name(), "pgaudit") {
+				csvAudits, err := parquet.ReadFile[auditRow](filepath.Join(dir, "postgresql.csv.pgaudit.parquet"))
+				if err != nil || len(csvAudits) < 30 {
+					t.Fatalf("%d audit rows, %v", len(csvAudits), err)
+				}
+				for _, ext := range []string{"log", "json"} {
+					audits, err := parquet.ReadFile[auditRow](filepath.Join(dir, "postgresql."+ext+".pgaudit.parquet"))
+					if err != nil || len(audits) != len(csvAudits) {
+						t.Fatalf("%s: %d audit rows, csv has %d: %v", ext, len(audits), len(csvAudits), err)
+					}
+					for i := range audits {
+						a, c := audits[i], csvAudits[i]
+						if a.Statement != c.Statement || a.Parameter != c.Parameter || a.Class != c.Class || a.StatementID != c.StatementID || (a.Rows == nil) != (c.Rows == nil) {
+							t.Errorf("%s audit row %d:\n%+v\ncsv:\n%+v", ext, i, a, c)
+						}
+					}
+				}
+			}
+			for _, ext := range []string{"log", "json"} {
+				rows := read(t, filepath.Join(dir, "postgresql."+ext))
+				if len(rows) != len(csvRows) {
+					t.Fatalf("%s: %d rows, csv has %d", ext, len(rows), len(csvRows))
+				}
+				for i := range rows {
+					// Without %e or verbose errors, stderr has no SQLSTATE.
+					stateCodeDiffers := rows[i].StateCode != csvRows[i].StateCode && (ext == "json" || rows[i].StateCode != "")
+					if rows[i].Message != csvRows[i].Message || rows[i].Statement != csvRows[i].Statement || rows[i].Detail != csvRows[i].Detail || stateCodeDiffers {
+						t.Errorf("%s row %d:\n%+v\ncsv:\n%+v", ext, i, rows[i], csvRows[i])
+					}
+				}
+			}
+		})
+	}
+	if n == 0 {
+		t.Fatal("no fixtures found")
+	}
+}

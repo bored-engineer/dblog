@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/bored-engineer/pglog"
@@ -69,13 +70,25 @@ func makeRow(e pglog.Entry) (row, error) {
 	if e.Timestamp.IsZero() {
 		return row{}, fmt.Errorf("missing log timestamp")
 	}
-	for _, v := range []int{e.Pid, e.LeaderPid, e.CursorPosition, e.InternalPosition, e.FileLineNum} {
-		if v < 0 || int(int32(v)) != v {
-			return row{}, fmt.Errorf("invalid process ID or position %d", v)
+	for _, f := range []struct {
+		name  string
+		value int
+	}{
+		{"pid", e.Pid},
+		{"leader_pid", e.LeaderPid},
+		{"cursor_position", e.CursorPosition},
+		{"internal_position", e.InternalPosition},
+		{"file_line_num", e.FileLineNum},
+	} {
+		if f.value < 0 || f.value > math.MaxInt32 {
+			return row{}, fmt.Errorf("%s %d is outside the range 0 to %d", f.name, f.value, math.MaxInt32)
 		}
 	}
-	if int(uint16(e.RemotePort)) != e.RemotePort || int64(uint32(e.TXID)) != e.TXID {
-		return row{}, fmt.Errorf("port or transaction ID outside unsigned range")
+	if e.RemotePort < 0 || e.RemotePort > math.MaxUint16 {
+		return row{}, fmt.Errorf("remote_port %d is outside the range 0 to %d", e.RemotePort, math.MaxUint16)
+	}
+	if e.TXID < 0 || e.TXID > math.MaxUint32 {
+		return row{}, fmt.Errorf("txid %d is outside the range 0 to %d", e.TXID, math.MaxUint32)
 	}
 	r := row{
 		Timestamp:        e.Timestamp,

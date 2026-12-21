@@ -6,24 +6,49 @@ import (
 	"io"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // TextScanner is a [Scanner] that reads PostgreSQL logs written to stderr
 // using '%m [%p] ', '%t:%r:%u@%d:[%p]:' or
-// '%m:%r:%u@%d:[%p]:%l:%e:%s:%v:%x:%c:%q%a:' log_line_prefix formats. Lines
-// that do not match a supported prefix are treated as a continuation of the
-// previous entry's message, as PostgreSQL emits for multi-line
-// DETAIL/STATEMENT/CONTEXT output; such an entry is only returned by Scan
-// once the next entry begins or the input is exhausted.
+// '%m:%r:%u@%d:[%p]:%l:%e:%s:%v:%x:%c:%q%a:' log_line_prefix formats.
+//
+// PostgreSQL writes the DETAIL, HINT, CONTEXT, STATEMENT, QUERY and LOCATION
+// parts of a message as separate prefixed lines. When such a line follows
+// an entry from the same process it is folded into that entry's Detail,
+// Hint, Context, Statement, InternalQuery or FuncName/FileName/FileLineNum
+// fields, matching the csvlog and jsonlog formats. Otherwise it is returned
+// as an entry of its own with that word as its ErrorSeverity.
+//
+// PostgreSQL indents every additional line of a multi-line field with a
+// tab. Such lines are appended to the field they continue, without the
+// tab. Lines that match no supported prefix and are not indented, such as
+// output written to stderr by something other than PostgreSQL's logger,
+// are skipped and counted by [TextScanner.Skipped].
+//
+// Entries are normalized to match csvlog and jsonlog: a SQLSTATE written
+// before the message by log_error_verbosity = verbose moves to StateCode,
+// an " at character N" suffix moves to CursorPosition (or InternalPosition
+// when there is an internal query), and "[unknown]" placeholders for the
+// user, database and application name become empty. LineNum is the %l
+// value, which counts prefixed lines rather than entries.
+//
+// An entry is only returned by Scan once the next entry begins or the input
+// is exhausted.
 //
 // See: https://www.postgresql.org/docs/18/runtime-config-logging.html#RUNTIME-CONFIG-LOGGING-WHERE-TO-LOG
 type TextScanner struct {
 	scanner *bufio.Scanner
 	pending *Entry
+	// field is the pending entry's field that indented continuation lines
+	// extend; buf holds its value until it is flushed. A nil field means
+	// continuation lines have nowhere to go.
+	field   *string
+	buf     strings.Builder
 	entry   Entry
 	err     error
 	eof     bool
+	line    int
+	skipped int
 }
 
 var _ Scanner = (*TextScanner)(nil)
@@ -41,9 +66,19 @@ func (s *TextScanner) Reset(r io.Reader) {
 	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 	s.scanner = scanner
 	s.pending = nil
+	s.field = nil
+	s.buf.Reset()
 	s.entry = Entry{}
 	s.err = nil
 	s.eof = false
+	s.line = 0
+	s.skipped = 0
+}
+
+// Skipped returns the number of lines read so far that matched no
+// supported log_line_prefix and did not continue an entry.
+func (s *TextScanner) Skipped() int {
+	return s.skipped
 }
 
 // Scan implements [Scanner].
@@ -52,49 +87,106 @@ func (s *TextScanner) Scan() bool {
 		return false
 	}
 
-	// A single log message can contain thousands of physical lines.
-	var message strings.Builder
 	for !s.eof {
 		if !s.scanner.Scan() {
 			s.eof = true
 			if err := s.scanner.Err(); err != nil {
-				s.err = fmt.Errorf("failed to scan text log: %w", err)
+				s.err = fmt.Errorf("failed to scan text log after line %d: %w", s.line, err)
 			}
 			break
 		}
+		s.line++
 		line := s.scanner.Text()
 
 		entry, err := parseTextLine(line)
 		if err != nil {
-			s.err = err
+			s.err = fmt.Errorf("line %d: %w", s.line, err)
 			break
 		}
 		if entry != nil {
+			if s.fold(entry) {
+				continue
+			}
 			prev := s.pending
+			s.flush()
 			s.pending = entry
+			s.startField(&entry.Message, entry.Message)
 			if prev != nil {
+				finishTextEntry(prev)
 				s.entry = *prev
 				return true
 			}
 			continue
 		}
 
-		if s.pending != nil {
-			if message.Len() == 0 {
-				message.WriteString(s.pending.Message)
-			}
-			message.WriteByte('\n')
-			message.WriteString(line)
-			s.pending.Message = message.String()
+		if rest, ok := strings.CutPrefix(line, "\t"); ok && s.field != nil {
+			s.buf.WriteByte('\n')
+			s.buf.WriteString(rest)
+			continue
 		}
+		s.skipped++
 	}
 
 	if s.pending != nil {
+		s.flush()
+		finishTextEntry(s.pending)
 		s.entry = *s.pending
 		s.pending = nil
 		return true
 	}
 	return false
+}
+
+// startField directs continuation lines to field, which starts as value.
+func (s *TextScanner) startField(field *string, value string) {
+	s.flush()
+	s.field = field
+	s.buf.WriteString(value)
+}
+
+// flush stores the buffered value in the field it belongs to.
+func (s *TextScanner) flush() {
+	if s.field != nil {
+		*s.field = s.buf.String()
+	}
+	s.field = nil
+	s.buf.Reset()
+}
+
+// fold merges an auxiliary line such as DETAIL into the pending entry,
+// reporting whether it did.
+func (s *TextScanner) fold(aux *Entry) bool {
+	p := s.pending
+	if p == nil || p.Pid != aux.Pid {
+		return false
+	}
+	var field *string
+	switch aux.ErrorSeverity {
+	case "DETAIL":
+		field = &p.Detail
+	case "HINT":
+		field = &p.Hint
+	case "CONTEXT":
+		field = &p.Context
+	case "STATEMENT":
+		field = &p.Statement
+	case "QUERY":
+		field = &p.InternalQuery
+	case "LOCATION":
+		s.flush()
+		p.FuncName, p.FileName, p.FileLineNum = parseLocation(aux.Message)
+		return true
+	default:
+		return false
+	}
+	// Flush first so a repeated field sees its own buffered value.
+	s.flush()
+	value := aux.Message
+	if *field != "" {
+		value = *field + "\n" + value
+	}
+	s.startField(field, value)
+	return true
 }
 
 // Entry implements [Scanner].
@@ -107,48 +199,70 @@ func (s *TextScanner) Error() error {
 	return s.err
 }
 
-// isSeverity reports whether s is one of the error severity levels
-// PostgreSQL may emit at the start of the message portion of a log line.
+// isSeverity reports whether s is a word PostgreSQL may write after the
+// log_line_prefix: an error severity level, or the label of one of the
+// auxiliary lines that follow a message. PostgreSQL writes "DEBUG" for
+// every debug level; the numbered forms are accepted for compatibility.
 func isSeverity(s string) bool {
 	switch s {
-	case "LOG", "ERROR", "FATAL", "PANIC", "WARNING", "NOTICE", "INFO", "STATEMENT",
-		"DEBUG", "DEBUG1", "DEBUG2", "DEBUG3", "DEBUG4", "DEBUG5":
+	case "LOG", "ERROR", "FATAL", "PANIC", "WARNING", "NOTICE", "INFO",
+		"DEBUG", "DEBUG1", "DEBUG2", "DEBUG3", "DEBUG4", "DEBUG5",
+		"DETAIL", "HINT", "CONTEXT", "STATEMENT", "QUERY", "LOCATION":
 		return true
 	}
 	return false
 }
 
-// scanTimestamp parses the fixed-width timestamp emitted by the '%t' and
-// '%m' log_line_prefix escapes ("2006-01-02 15:04:05 MST" or
-// "2006-01-02 15:04:05.000 MST") starting at the beginning of s. It returns
-// the parsed time and the offset of the byte immediately following it
-// (a colon or space, depending on the prefix).
-func scanTimestamp(s string) (t time.Time, end int, ok bool) {
+// cutSeverity splits "SEVERITY:  message" into its severity and message.
+// PostgreSQL always follows the colon with two spaces, so a severity word
+// followed by anything else, as in an application_name of "LOG", is not
+// taken for one.
+func cutSeverity(s string) (severity, message string, ok bool) {
+	i := strings.IndexByte(s, ':')
+	if i < 0 || !isSeverity(s[:i]) {
+		return "", "", false
+	}
+	rest := s[i+1:]
+	if rest != "" && rest[0] != ' ' {
+		return "", "", false
+	}
+	if m, ok := strings.CutPrefix(rest, "  "); ok {
+		return s[:i], m, true
+	}
+	return s[:i], strings.TrimPrefix(rest, " "), true
+}
+
+// scanTimestamp checks for the fixed-width timestamp emitted by the '%t'
+// and '%m' log_line_prefix escapes ("2006-01-02 15:04:05 MST" or
+// "2006-01-02 15:04:05.000 MST") at the beginning of s. It returns the date
+// and time, the zone abbreviation and the offset of the byte immediately
+// following the zone (a colon or space, depending on the prefix). It does
+// not interpret the values; see [parseLocalTime].
+func scanTimestamp(s string) (local, zone string, end int, ok bool) {
 	const datePrefix = len("2006-01-02 15:04:05")
 	if len(s) < datePrefix {
-		return time.Time{}, 0, false
+		return "", "", 0, false
 	}
 	for _, i := range [14]int{0, 1, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 17, 18} {
 		if s[i] < '0' || s[i] > '9' {
-			return time.Time{}, 0, false
+			return "", "", 0, false
 		}
 	}
 	if s[4] != '-' || s[7] != '-' || s[10] != ' ' || s[13] != ':' || s[16] != ':' {
-		return time.Time{}, 0, false
+		return "", "", 0, false
 	}
 
 	i := datePrefix
-	layout := timestampLayoutNoMS
 	if i < len(s) && s[i] == '.' {
 		if len(s) < i+4 || s[i+1] < '0' || s[i+1] > '9' || s[i+2] < '0' || s[i+2] > '9' || s[i+3] < '0' || s[i+3] > '9' {
-			return time.Time{}, 0, false
+			return "", "", 0, false
 		}
 		i += 4
-		layout = timestampLayout
 	}
 	if i >= len(s) || s[i] != ' ' {
-		return time.Time{}, 0, false
+		return "", "", 0, false
 	}
+	local = s[:i]
 	i++
 
 	zoneStart := i
@@ -156,18 +270,13 @@ func scanTimestamp(s string) (t time.Time, end int, ok bool) {
 		i++
 	}
 	if i == zoneStart || i >= len(s) {
-		return time.Time{}, 0, false
+		return "", "", 0, false
 	}
-
-	parsed, err := time.Parse(layout, s[:i])
-	if err != nil {
-		return time.Time{}, 0, false
-	}
-	return parsed, i, true
+	return local, s[zoneStart:i], i, true
 }
 
-// prefixHead holds the fields common to both log_line_prefix formats, i.e.
-// everything between the timestamp and the severity level.
+// prefixHead holds the '%r:%u@%d:[%p]:' fields common to the two
+// colon-separated log_line_prefix formats.
 type prefixHead struct {
 	remoteHost string
 	remotePort int
@@ -177,60 +286,76 @@ type prefixHead struct {
 	tail       string
 }
 
-// scanPrefixHead parses the '%r:%u@%d:[%p]:' portion of a log_line_prefix,
-// which is common to both supported formats, from the start of s. tail is
-// left holding everything after the closing "]:".
-func scanPrefixHead(s string) (h prefixHead, ok bool) {
-	i := strings.IndexByte(s, ':')
-	if i < 0 {
-		return prefixHead{}, false
+// cutPID finds the first ":[pid]:" in s, returning what precedes it, the
+// process ID and what follows it.
+func cutPID(s string) (before string, pid int, after string, ok bool) {
+	for off := 0; ; {
+		i := strings.Index(s[off:], ":[")
+		if i < 0 {
+			return "", 0, "", false
+		}
+		i += off
+		start := i + 2
+		j := start
+		for j < len(s) && j-start < 10 && s[j] >= '0' && s[j] <= '9' {
+			j++
+		}
+		if j > start && j+1 < len(s) && s[j] == ']' && s[j+1] == ':' {
+			if v, err := strconv.Atoi(s[start:j]); err == nil {
+				return s[:i], v, s[j+2:], true
+			}
+		}
+		off = i + 1
 	}
-	remoteHost, remotePort := parseConnectionFrom(s[:i])
-	s = s[i+1:]
+}
 
-	i = strings.IndexByte(s, ':')
-	if i < 0 {
+// scanPrefixHead parses the '%r:%u@%d:[%p]:' portion of a log_line_prefix
+// from the start of s. tail is left holding everything after the closing
+// "]:".
+//
+// The fields are delimited by the "(port):" that ends a TCP client address,
+// so IPv6 addresses may contain colons, and by the last '@', so user names
+// may contain '@'.
+func scanPrefixHead(s string) (h prefixHead, ok bool) {
+	head, pid, tail, ok := cutPID(s)
+	if !ok {
 		return prefixHead{}, false
 	}
-	userDB := s[:i]
-	s = s[i+1:]
-	at := strings.IndexByte(userDB, '@')
+
+	var remote, userDB string
+	if i := strings.Index(head, "):"); i >= 0 {
+		remote, userDB = head[:i+1], head[i+2:]
+	} else if r, rest, ok := strings.Cut(head, ":"); ok {
+		// No port: an empty value for background processes, or "[local]".
+		remote, userDB = r, rest
+	} else {
+		return prefixHead{}, false
+	}
+
+	at := strings.LastIndexByte(userDB, '@')
 	if at < 0 {
 		return prefixHead{}, false
 	}
-
-	if len(s) == 0 || s[0] != '[' {
-		return prefixHead{}, false
-	}
-	end := strings.IndexByte(s, ']')
-	if end < 0 {
-		return prefixHead{}, false
-	}
-	pid, err := strconv.Atoi(s[1:end])
-	if err != nil {
-		return prefixHead{}, false
-	}
-	if end+1 >= len(s) || s[end+1] != ':' {
-		return prefixHead{}, false
-	}
-
+	remoteHost, remotePort := parseConnectionFrom(remote)
 	return prefixHead{
 		remoteHost: remoteHost,
 		remotePort: remotePort,
 		user:       userDB[:at],
 		database:   userDB[at+1:],
 		pid:        pid,
-		tail:       s[end+2:],
+		tail:       tail,
 	}, true
 }
 
-// parseTextLine parses a single line, returning a nil Entry (and nil error)
-// if it does not match a supported log_line_prefix format.
+// parseTextLine parses a single line. It returns a nil Entry and nil error
+// if the line does not match a supported log_line_prefix format, and an
+// error if it matches one but its timestamps cannot be interpreted.
 func parseTextLine(line string) (*Entry, error) {
-	timestamp, end, ok := scanTimestamp(line)
+	local, zone, end, ok := scanTimestamp(line)
 	if !ok {
 		return nil, nil
 	}
+	var entry *Entry
 	if line[end] == ' ' {
 		rest, ok := strings.CutPrefix(line[end:], " [")
 		if !ok {
@@ -241,45 +366,57 @@ func parseTextLine(line string) (*Entry, error) {
 			return nil, nil
 		}
 		pid, err := strconv.Atoi(id)
-		if err != nil {
+		if err != nil || pid < 0 {
 			return nil, nil
 		}
-		return parseSimpleTail(timestamp, prefixHead{pid: pid, tail: tail})
+		entry = parseSimpleTail(prefixHead{pid: pid, tail: tail})
+	} else {
+		head, ok := scanPrefixHead(line[end+1:])
+		if !ok {
+			return nil, nil
+		}
+		if strings.IndexByte(local, '.') >= 0 {
+			var sessionStart *[2]string
+			entry, sessionStart = parseVerboseTail(head)
+			if entry != nil && sessionStart != nil {
+				t, err := parseLocalTime(sessionStart[0], sessionStart[1])
+				if err != nil {
+					return nil, fmt.Errorf("session start time: %w", err)
+				}
+				entry.SessionStart = t
+			}
+		} else {
+			entry = parseSimpleTail(head)
+		}
 	}
-	hasMillis := strings.IndexByte(line[:end], '.') >= 0
-	head, ok := scanPrefixHead(line[end+1:])
-	if !ok {
+	if entry == nil {
 		return nil, nil
 	}
-
-	if hasMillis {
-		return parseVerboseTail(timestamp, head)
+	normalizeTextEntry(entry)
+	t, err := parseLocalTime(local, zone)
+	if err != nil {
+		return nil, fmt.Errorf("log time: %w", err)
 	}
-	return parseSimpleTail(timestamp, head)
+	entry.Timestamp = t
+	return entry, nil
 }
 
 // parseSimpleTail parses the "severity:  message" remainder of the
-// '%t:%r:%u@%d:[%p]:' log_line_prefix format.
-func parseSimpleTail(timestamp time.Time, head prefixHead) (*Entry, error) {
-	i := strings.IndexByte(head.tail, ':')
-	if i < 0 {
-		return nil, nil
+// '%m [%p] ' and '%t:%r:%u@%d:[%p]:' log_line_prefix formats.
+func parseSimpleTail(head prefixHead) *Entry {
+	severity, message, ok := cutSeverity(head.tail)
+	if !ok {
+		return nil
 	}
-	severity := head.tail[:i]
-	if !isSeverity(severity) {
-		return nil, nil
-	}
-
 	return &Entry{
-		Timestamp:     timestamp,
 		RemoteHost:    head.remoteHost,
 		RemotePort:    head.remotePort,
 		User:          head.user,
 		Dbname:        head.database,
 		Pid:           head.pid,
 		ErrorSeverity: severity,
-		Message:       strings.TrimPrefix(head.tail[i+1:], " "),
-	}, nil
+		Message:       message,
+	}
 }
 
 // parseVerboseTail parses the
@@ -287,8 +424,9 @@ func parseSimpleTail(timestamp time.Time, head prefixHead) (*Entry, error) {
 // '%m:%r:%u@%d:[%p]:%l:%e:%s:%v:%x:%c:%q%a:' log_line_prefix format. The
 // application_name field is optional since '%q' suppresses it (and the
 // preceding literal ':') for processes without a session, such as the
-// checkpointer or autovacuum launcher.
-func parseVerboseTail(timestamp time.Time, head prefixHead) (*Entry, error) {
+// checkpointer or autovacuum launcher. It may itself contain colons.
+// The session start time is returned unparsed, if present.
+func parseVerboseTail(head prefixHead) (*Entry, *[2]string) {
 	tail := head.tail
 
 	i := strings.IndexByte(tail, ':')
@@ -312,15 +450,15 @@ func parseVerboseTail(timestamp time.Time, head prefixHead) (*Entry, error) {
 	sqlstate := tail[:i]
 	tail = tail[i+1:]
 
-	var sessionStart time.Time
+	var sessionStart *[2]string
 	if len(tail) > 0 && tail[0] == ':' {
 		tail = tail[1:]
 	} else {
-		st, end, ok := scanTimestamp(tail)
-		if !ok || end >= len(tail) || tail[end] != ':' {
+		local, zone, end, ok := scanTimestamp(tail)
+		if !ok || tail[end] != ':' {
 			return nil, nil
 		}
-		sessionStart = st
+		sessionStart = &[2]string{local, zone}
 		tail = tail[end+1:]
 	}
 
@@ -352,30 +490,12 @@ func parseVerboseTail(timestamp time.Time, head prefixHead) (*Entry, error) {
 	sessionID := tail[:i]
 	tail = tail[i+1:]
 
-	i = strings.IndexByte(tail, ':')
-	if i < 0 {
+	applicationName, severity, message, ok := cutApplicationName(tail)
+	if !ok {
 		return nil, nil
-	}
-	var applicationName, severity string
-	if candidate := tail[:i]; isSeverity(candidate) {
-		severity = candidate
-		tail = tail[i+1:]
-	} else {
-		applicationName = candidate
-		tail = tail[i+1:]
-		i = strings.IndexByte(tail, ':')
-		if i < 0 {
-			return nil, nil
-		}
-		severity = tail[:i]
-		if !isSeverity(severity) {
-			return nil, nil
-		}
-		tail = tail[i+1:]
 	}
 
 	return &Entry{
-		Timestamp:       timestamp,
 		RemoteHost:      head.remoteHost,
 		RemotePort:      head.remotePort,
 		User:            head.user,
@@ -383,12 +503,122 @@ func parseVerboseTail(timestamp time.Time, head prefixHead) (*Entry, error) {
 		Pid:             head.pid,
 		LineNum:         lineNum,
 		StateCode:       sqlstate,
-		SessionStart:    sessionStart,
 		VXID:            vxid,
 		TXID:            txid,
 		SessionID:       sessionID,
 		ApplicationName: applicationName,
 		ErrorSeverity:   severity,
-		Message:         strings.TrimPrefix(tail, " "),
-	}, nil
+		Message:         message,
+	}, sessionStart
+}
+
+// cutApplicationName splits "[application_name:]severity:  message" at the
+// first colon followed by a severity.
+func cutApplicationName(s string) (applicationName, severity, message string, ok bool) {
+	if severity, message, ok := cutSeverity(s); ok {
+		return "", severity, message, true
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] != ':' {
+			continue
+		}
+		if severity, message, ok := cutSeverity(s[i+1:]); ok {
+			return s[:i], severity, message, true
+		}
+	}
+	return "", "", "", false
+}
+
+// unknownField is what the %u, %d and %a escapes print before the value is
+// known, or for an empty application_name; csvlog and jsonlog leave those
+// fields empty.
+const unknownField = "[unknown]"
+
+// normalizeTextEntry makes a stderr entry match its csvlog and jsonlog
+// equivalents.
+func normalizeTextEntry(e *Entry) {
+	for _, f := range []*string{&e.User, &e.Dbname, &e.ApplicationName} {
+		if *f == unknownField {
+			*f = ""
+		}
+	}
+	// With log_error_verbosity = verbose, PostgreSQL writes the SQLSTATE
+	// before the message of a primary line ("LOG:  00000: message").
+	if isAuxiliary(e.ErrorSeverity) {
+		return
+	}
+	if code, rest, ok := cutSQLState(e.Message); ok && (e.StateCode == "" || e.StateCode == code) {
+		e.StateCode = code
+		e.Message = rest
+	}
+}
+
+// isAuxiliary reports whether severity labels a line that adds a field to
+// the preceding message rather than starting a new one.
+func isAuxiliary(severity string) bool {
+	switch severity {
+	case "DETAIL", "HINT", "CONTEXT", "STATEMENT", "QUERY", "LOCATION":
+		return true
+	}
+	return false
+}
+
+// cutSQLState splits a leading "SQLSTATE: " from message. Every SQLSTATE
+// PostgreSQL defines contains a digit, which tells codes apart from words
+// such as the "AUDIT: " that starts pgAudit messages.
+func cutSQLState(message string) (code, rest string, ok bool) {
+	if len(message) < 7 || message[5] != ':' || message[6] != ' ' {
+		return "", "", false
+	}
+	digit := false
+	for i := range 5 {
+		c := message[i]
+		switch {
+		case c >= '0' && c <= '9':
+			digit = true
+		case c < 'A' || c > 'Z':
+			return "", "", false
+		}
+	}
+	if !digit {
+		return "", "", false
+	}
+	return message[:5], message[7:], true
+}
+
+// finishTextEntry moves the " at character N" suffix PostgreSQL appends to a
+// stderr message into the position field csvlog and jsonlog report it in.
+// PostgreSQL prints the client statement's cursor position if it has one,
+// and otherwise the internal query's, so the position is attributed to the
+// internal query only when the entry has one.
+func finishTextEntry(e *Entry) {
+	if isAuxiliary(e.ErrorSeverity) {
+		return
+	}
+	const marker = " at character "
+	i := strings.LastIndex(e.Message, marker)
+	if i < 0 {
+		return
+	}
+	digits := e.Message[i+len(marker):]
+	if digits == "" || digits[0] == '0' || len(digits) > 10 {
+		return
+	}
+	for _, c := range digits {
+		if c < '0' || c > '9' {
+			return
+		}
+	}
+	pos, err := strconv.Atoi(digits)
+	if err != nil {
+		return
+	}
+	if e.InternalQuery != "" && e.InternalPosition == 0 {
+		e.InternalPosition = pos
+	} else if e.CursorPosition == 0 {
+		e.CursorPosition = pos
+	} else {
+		return
+	}
+	e.Message = e.Message[:i]
 }

@@ -51,7 +51,7 @@ func TestTextScanner(t *testing.T) {
 				Timestamp:     time.Date(2026, 7, 18, 3, 10, 56, 0, time.UTC),
 				Pid:           1333,
 				ErrorSeverity: "LOG",
-				Message:       " starting PostgreSQL 18.3",
+				Message:       "starting PostgreSQL 18.3",
 			},
 			{
 				Timestamp:     time.Date(2026, 7, 18, 3, 10, 57, 0, time.UTC),
@@ -61,7 +61,7 @@ func TestTextScanner(t *testing.T) {
 				Dbname:        "mydb",
 				Pid:           1334,
 				ErrorSeverity: "ERROR",
-				Message:       ` syntax error at or near "SELET"`,
+				Message:       `syntax error at or near "SELET"`,
 			},
 		}
 		for i, w := range want {
@@ -102,7 +102,7 @@ func TestTextScanner(t *testing.T) {
 			SessionID:       "5f2b1a3c.1335",
 			ApplicationName: "myapp",
 			ErrorSeverity:   "LOG",
-			Message:         " duration: 1.234 ms",
+			Message:         "duration: 1.234 ms",
 		}
 		got := entries[0]
 		if !got.Timestamp.Equal(want.Timestamp) || !got.SessionStart.Equal(want.SessionStart) {
@@ -132,7 +132,7 @@ func TestTextScanner(t *testing.T) {
 		if got.ErrorSeverity != "LOG" {
 			t.Errorf("got severity %q, want LOG", got.ErrorSeverity)
 		}
-		if got.Message != " checkpoint starting: time" {
+		if got.Message != "checkpoint starting: time" {
 			t.Errorf("got message %q", got.Message)
 		}
 	})
@@ -146,13 +146,13 @@ func TestTextScanner(t *testing.T) {
 		if len(entries) != 1 {
 			t.Fatalf("got %d entries, want 1", len(entries))
 		}
-		const want = " duration: 1.234 ms  statement: SELECT *\n\tFROM foo\n\tWHERE bar = 1"
+		const want = "duration: 1.234 ms  statement: SELECT *\nFROM foo\nWHERE bar = 1"
 		if entries[0].Message != want {
 			t.Errorf("got message %q, want %q", entries[0].Message, want)
 		}
 	})
 
-	t.Run("STATEMENT is a distinct entry, not a continuation", func(t *testing.T) {
+	t.Run("STATEMENT from the same process folds into the entry", func(t *testing.T) {
 		const log = `2026-07-18 03:10:56 UTC::@:[1333]:ERROR:  syntax error at or near "SELET"
 2026-07-18 03:10:56 UTC::@:[1333]:STATEMENT:  SELET 1
 `
@@ -160,11 +160,24 @@ func TestTextScanner(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if len(entries) != 2 {
-			t.Fatalf("got %d entries, want 2", len(entries))
+		if len(entries) != 1 {
+			t.Fatalf("got %d entries, want 1", len(entries))
 		}
-		if entries[0].ErrorSeverity != "ERROR" || entries[1].ErrorSeverity != "STATEMENT" {
-			t.Errorf("got severities %q/%q, want ERROR/STATEMENT", entries[0].ErrorSeverity, entries[1].ErrorSeverity)
+		if entries[0].ErrorSeverity != "ERROR" || entries[0].Statement != "SELET 1" {
+			t.Errorf("got %+v", entries[0])
+		}
+	})
+
+	t.Run("STATEMENT from another process is its own entry", func(t *testing.T) {
+		const log = `2026-07-18 03:10:56 UTC::@:[1333]:ERROR:  syntax error at or near "SELET"
+2026-07-18 03:10:56 UTC::@:[1444]:STATEMENT:  SELET 1
+`
+		entries, err := collect(NewTextScanner(strings.NewReader(log)))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(entries) != 2 || entries[1].ErrorSeverity != "STATEMENT" || entries[1].Message != "SELET 1" || entries[0].Statement != "" {
+			t.Errorf("got %+v", entries)
 		}
 	})
 
@@ -177,8 +190,8 @@ func TestTextScanner(t *testing.T) {
 		if len(entries) != 1 {
 			t.Fatalf("got %d entries, want 1", len(entries))
 		}
-		if entries[0].Message != " hello" {
-			t.Errorf("got message %q, want %q", entries[0].Message, " hello")
+		if entries[0].Message != "hello" {
+			t.Errorf("got message %q, want %q", entries[0].Message, "hello")
 		}
 	})
 
@@ -195,7 +208,7 @@ func TestTextScanner(t *testing.T) {
 	})
 
 	t.Run("all severity levels recognized", func(t *testing.T) {
-		severities := []string{"LOG", "ERROR", "FATAL", "PANIC", "WARNING", "NOTICE", "INFO", "STATEMENT", "DEBUG1", "DEBUG5"}
+		severities := []string{"LOG", "ERROR", "FATAL", "PANIC", "WARNING", "NOTICE", "INFO", "DEBUG", "DEBUG1", "DEBUG5"}
 		var sb strings.Builder
 		for _, sev := range severities {
 			sb.WriteString("2026-07-18 03:10:56 UTC::@:[1333]:")
@@ -237,7 +250,7 @@ func TestScanTimestamp(t *testing.T) {
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, end, ok := scanTimestamp(tc.s)
+			_, _, end, ok := scanTimestamp(tc.s)
 			if ok != tc.wantOK {
 				t.Fatalf("got ok=%v, want %v", ok, tc.wantOK)
 			}
@@ -326,10 +339,7 @@ func TestParseSimpleTail(t *testing.T) {
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			entry, err := parseSimpleTail(time.Time{}, prefixHead{tail: tc.tail})
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
+			entry := parseSimpleTail(prefixHead{tail: tc.tail})
 			if (entry != nil) != tc.wantOK {
 				t.Errorf("got entry=%v, want ok=%v", entry, tc.wantOK)
 			}
@@ -359,10 +369,7 @@ func TestParseVerboseTail(t *testing.T) {
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			entry, err := parseVerboseTail(time.Time{}, prefixHead{tail: tc.tail})
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
+			entry, _ := parseVerboseTail(prefixHead{tail: tc.tail})
 			if (entry != nil) != tc.wantOK {
 				t.Errorf("got entry=%v, want ok=%v", entry, tc.wantOK)
 			}
@@ -372,13 +379,14 @@ func TestParseVerboseTail(t *testing.T) {
 
 func TestTextScannerLargeMultilineStatement(t *testing.T) {
 	const prefix = "2026-12-21 05:51:18 UTC::@:[123]:LOG:  "
-	message := "statement: SELECT 1 /*BEGIN_A00000\n\t" +
-		strings.Repeat("A00000 "+strings.Repeat("x", 55)+"\n\t", 25000) + "END_A00000*/"
-	entries, err := collect(NewTextScanner(strings.NewReader(prefix + message + "\n" + prefix + "next\n\tcontinued\n")))
+	message := "statement: SELECT 1 /*BEGIN_A00000\n" +
+		strings.Repeat("A00000 "+strings.Repeat("x", 55)+"\n", 25000) + "END_A00000*/"
+	input := prefix + strings.ReplaceAll(message, "\n", "\n\t") + "\n" + prefix + "next\n\tcontinued\n"
+	entries, err := collect(NewTextScanner(strings.NewReader(input)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 2 || entries[0].Message != " "+message || entries[1].Message != " next\n\tcontinued" {
+	if len(entries) != 2 || entries[0].Message != message || entries[1].Message != "next\ncontinued" {
 		t.Fatal("multiline messages changed or crossed entry boundaries")
 	}
 }

@@ -1,0 +1,6 @@
+CREATE EXTENSION IF NOT EXISTS pgaudit;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'auditor') THEN
+    CREATE ROLE auditor NOLOGIN;
+  END IF;
+END $$;

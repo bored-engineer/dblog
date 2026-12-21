@@ -1,0 +1,149 @@
+package pglog
+
+import (
+	"io"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+)
+
+// The fixtures in testdata/pg18 are the stderr, csvlog and jsonlog output of
+// the same events from a real PostgreSQL 18 server; see
+// testdata/pg18/generate.sh. csvlog is the reference: jsonlog must match it
+// exactly, and stderr must match it in every field its prefix carries.
+var realCaptures = []struct {
+	dir string
+	// precision of %t (seconds) or %m (milliseconds)
+	precision time.Duration
+	// whether the prefix carries %r, %u and %d
+	connection bool
+	// whether the prefix carries %l %e %s %v %x %c %a
+	session bool
+	// whether the SQLSTATE is available, from %e or from
+	// log_error_verbosity = verbose
+	sqlstate bool
+}{
+	{"verbose", time.Millisecond, true, true, true},
+	{"terse", time.Millisecond, true, true, true},
+	{"simple", time.Second, true, false, true},
+	{"standard", time.Millisecond, false, false, true},
+	{"pgaudit-rds", time.Second, true, false, false},
+	{"pgaudit-verbose", time.Millisecond, true, true, true},
+}
+
+func loadReal[S Scanner](t *testing.T, path string, newScanner func(io.Reader) S) ([]Entry, S) {
+	t.Helper()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	s := newScanner(f)
+	entries, err := collect(s)
+	if err != nil {
+		t.Fatalf("%s: %v", path, err)
+	}
+	return entries, s
+}
+
+func TestRealLogsAgreeAcrossFormats(t *testing.T) {
+	for _, c := range realCaptures {
+		t.Run(c.dir, func(t *testing.T) {
+			base := filepath.Join("testdata", "pg18", c.dir, "postgresql")
+			csvs, _ := loadReal(t, base+".csv", NewCSVScanner)
+			jsons, _ := loadReal(t, base+".json", NewJSONScanner)
+			texts, text := loadReal(t, base+".log", NewTextScanner)
+			if len(csvs) < 50 || len(jsons) != len(csvs) || len(texts) != len(csvs) || text.Skipped() != 0 {
+				t.Fatalf("csv=%d json=%d text=%d skipped=%d", len(csvs), len(jsons), len(texts), text.Skipped())
+			}
+			for i := range csvs {
+				if !reflect.DeepEqual(csvs[i], jsons[i]) {
+					t.Errorf("entry %d:\ncsv  %+v\njson %+v", i, csvs[i], jsons[i])
+				}
+				// %l counts prefixed lines, not entries; see Entry.LineNum.
+				got := texts[i]
+				if c.session && got.LineNum == 0 {
+					t.Errorf("entry %d: no line number", i)
+				}
+				got.LineNum = 0
+				if want := textView(csvs[i], c.precision, c.connection, c.session, c.sqlstate); !reflect.DeepEqual(got, want) {
+					t.Errorf("entry %d:\nwant %+v\ntext %+v", i, want, got)
+				}
+			}
+		})
+	}
+}
+
+// textView returns the part of a csvlog entry a stderr prefix reproduces.
+func textView(e Entry, precision time.Duration, connection, session, sqlstate bool) Entry {
+	v := Entry{
+		Timestamp:        e.Timestamp.Truncate(precision),
+		Pid:              e.Pid,
+		ErrorSeverity:    e.ErrorSeverity,
+		Message:          e.Message,
+		Detail:           e.Detail,
+		Hint:             e.Hint,
+		InternalQuery:    e.InternalQuery,
+		InternalPosition: e.InternalPosition,
+		Context:          e.Context,
+		Statement:        e.Statement,
+		CursorPosition:   e.CursorPosition,
+		FuncName:         e.FuncName,
+		FileName:         e.FileName,
+		FileLineNum:      e.FileLineNum,
+	}
+	if connection {
+		v.User, v.Dbname, v.RemoteHost, v.RemotePort = e.User, e.Dbname, e.RemoteHost, e.RemotePort
+	}
+	// %e carries the SQLSTATE, and so does log_error_verbosity = verbose,
+	// which writes it before each message.
+	if sqlstate {
+		v.StateCode = e.StateCode
+	}
+	if session {
+		v.SessionStart, v.VXID, v.TXID, v.SessionID = e.SessionStart, e.VXID, e.TXID, e.SessionID
+		// %q omits application_name for processes without a client
+		// connection, such as parallel workers.
+		if e.BackendType != "parallel worker" {
+			v.ApplicationName = e.ApplicationName
+		}
+	}
+	return v
+}
+
+func TestRealLogsCoverage(t *testing.T) {
+	entries, _ := loadReal(t, filepath.Join("testdata", "pg18", "verbose", "postgresql.log"), NewTextScanner)
+	has := map[string]bool{}
+	for _, e := range entries {
+		for name, ok := range map[string]bool{
+			"detail":            e.Detail != "",
+			"multi-line detail": strings.Contains(e.Detail, "\n"),
+			"hint":              e.Hint != "",
+			"context":           e.Context != "",
+			"statement":         e.Statement != "",
+			"internal query":    e.InternalQuery != "",
+			"internal position": e.InternalPosition != 0,
+			"cursor position":   e.CursorPosition != 0,
+			"location":          e.FileName != "",
+			"ipv6":              e.RemoteHost == "::1",
+			"user with @":       e.User == "alice@example.com",
+			"database with :":   e.Dbname == "my:db",
+			"app with :":        e.ApplicationName == "my:app",
+			"app named LOG":     e.ApplicationName == "LOG",
+			"FATAL":             e.ErrorSeverity == "FATAL",
+			"WARNING":           e.ErrorSeverity == "WARNING",
+			"NOTICE":            e.ErrorSeverity == "NOTICE",
+			"txid":              e.TXID != 0,
+		} {
+			has[name] = has[name] || ok
+		}
+	}
+	for name, ok := range has {
+		if !ok {
+			t.Errorf("fixtures no longer exercise %s", name)
+		}
+	}
+}

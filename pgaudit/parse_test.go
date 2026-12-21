@@ -39,7 +39,7 @@ func TestPostgresEnvelopes(t *testing.T) {
 			if !scanner.Scan() {
 				t.Fatal(scanner.Error())
 			}
-			e, ok := Parse(scanner.Entry(), format == "text")
+			e, ok := Parse(scanner.Entry())
 			if !ok || e.Timestamp.IsZero() || e.User != "alice" || e.Dbname != "db" || e.Pid != 123 || e.StatementID != 4294967297 || e.SubstatementID != 2 || e.Statement != sql || e.Parameter != params || e.Rows == nil || *e.Rows != 0 {
 				t.Fatalf("%+v", e)
 			}
@@ -49,12 +49,12 @@ func TestPostgresEnvelopes(t *testing.T) {
 
 func TestObjectAndFallback(t *testing.T) {
 	msg := "AUDIT: OBJECT,1,2,READ,SELECT,TABLE,public.accounts,<previously logged>,<previously logged>"
-	e, ok := Parse(pglog.Entry{Message: msg}, false)
+	e, ok := Parse(pglog.Entry{Message: msg})
 	if !ok || e.Rows != nil || e.AuditType != "OBJECT" || e.Statement != "<previously logged>" || e.ObjectName != "public.accounts" {
 		t.Fatal(e)
 	}
 	for _, bad := range []string{"statement: " + msg, "AUDIT: extension loaded", "AUDIT: SESSION,1,1,DDL", msg + ",not-a-number", msg + "\nsecond line", strings.Replace(msg, ",1,", ",bad,", 1), msg + ",0,1"} {
-		if _, ok := Parse(pglog.Entry{Message: bad}, false); ok {
+		if _, ok := Parse(pglog.Entry{Message: bad}); ok {
 			t.Error("accepted", bad)
 		}
 	}

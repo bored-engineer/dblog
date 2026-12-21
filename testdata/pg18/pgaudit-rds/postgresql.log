@@ -1,0 +1,125 @@
+2026-12-21 18:42:41 UTC::@:[91857]:LOG:  starting PostgreSQL 18.7 (Homebrew) on aarch64-apple-darwin27.2.0, compiled by Apple clang version 21.0.0 (clang-2100.4.1.1), 64-bit
+2026-12-21 18:42:41 UTC::@:[91857]:LOG:  listening on IPv4 address "127.0.0.1", port 54329
+2026-12-21 18:42:41 UTC::@:[91857]:LOG:  listening on IPv6 address "::1", port 54329
+2026-12-21 18:42:41 UTC::@:[91864]:LOG:  database system was shut down at 2026-12-21 18:42:41 UTC
+2026-12-21 18:42:41 UTC::@:[91857]:LOG:  database system is ready to accept connections
+2026-12-21 18:42:41 UTC:127.0.0.1(60936):[unknown]@[unknown]:[91869]:LOG:  connection received: host=127.0.0.1 port=60936
+2026-12-21 18:42:41 UTC:127.0.0.1(60936):postgres@my:db:[91869]:LOG:  connection authenticated: user="postgres" method=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-21 18:42:41 UTC:127.0.0.1(60936):postgres@my:db:[91869]:LOG:  connection authorized: user=postgres database=my:db application_name=psql
+2026-12-21 18:42:41 UTC:127.0.0.1(60936):postgres@my:db:[91869]:LOG:  statement: CREATE EXTENSION IF NOT EXISTS pgaudit;
+2026-12-21 18:42:41 UTC:127.0.0.1(60936):postgres@my:db:[91869]:LOG:  AUDIT: SESSION,1,1,DDL,CREATE EXTENSION,,,CREATE EXTENSION IF NOT EXISTS pgaudit,<none>,0
+2026-12-21 18:42:41 UTC:127.0.0.1(60936):postgres@my:db:[91869]:LOG:  statement: DO $$ BEGIN
+	  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'auditor') THEN
+	    CREATE ROLE auditor NOLOGIN;
+	  END IF;
+	END $$;
+2026-12-21 18:42:41 UTC:127.0.0.1(60936):postgres@my:db:[91869]:LOG:  AUDIT: SESSION,2,1,FUNCTION,DO,,,"DO $$ BEGIN
+	  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'auditor') THEN
+	    CREATE ROLE auditor NOLOGIN;
+	  END IF;
+	END $$",<none>,0
+2026-12-21 18:42:41 UTC:127.0.0.1(60936):postgres@my:db:[91869]:LOG:  AUDIT: SESSION,2,2,ROLE,CREATE ROLE,,,CREATE ROLE auditor NOLOGIN,<none>,0
+2026-12-21 18:42:41 UTC:127.0.0.1(60936):postgres@my:db:[91869]:LOG:  disconnection: session time: 0:00:00.007 user=postgres database=my:db host=127.0.0.1 port=60936
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):[unknown]@[unknown]:[91871]:LOG:  connection received: host=127.0.0.1 port=60937
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  connection authenticated: user="alice@example.com" method=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  connection authorized: user=alice@example.com database=my:db application_name=my:app
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  statement: CREATE TABLE IF NOT EXISTS accounts (id int PRIMARY KEY, name text, note text);
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: SESSION,1,1,DDL,CREATE TABLE,TABLE,public.accounts,"CREATE TABLE IF NOT EXISTS accounts (id int PRIMARY KEY, name text, note text)",<none>,0
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: SESSION,1,1,DDL,CREATE INDEX,INDEX,public.accounts_pkey,"CREATE TABLE IF NOT EXISTS accounts (id int PRIMARY KEY, name text, note text)",<none>,0
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  statement: TRUNCATE accounts;
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: SESSION,2,1,WRITE,TRUNCATE TABLE,,,TRUNCATE accounts,<none>,0
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  statement: GRANT SELECT, INSERT, UPDATE, DELETE ON accounts TO auditor;
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: SESSION,3,1,ROLE,GRANT,TABLE,,"GRANT SELECT, INSERT, UPDATE, DELETE ON accounts TO auditor",<none>,0
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  statement: INSERT INTO accounts VALUES (1, 'alice', 'a, "quoted" note'), (2, 'bob', E'multi\nline');
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: OBJECT,4,1,WRITE,INSERT,TABLE,public.accounts,"INSERT INTO accounts VALUES (1, 'alice', 'a, ""quoted"" note'), (2, 'bob', E'multi\nline')",<none>,2
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: SESSION,4,1,WRITE,INSERT,TABLE,public.accounts,"INSERT INTO accounts VALUES (1, 'alice', 'a, ""quoted"" note'), (2, 'bob', E'multi\nline')",<none>,2
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  statement: SELECT id,
+		name
+	  FROM accounts
+	 WHERE note LIKE '%,%';
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: OBJECT,5,1,READ,SELECT,TABLE,public.accounts,"SELECT id,
+		name
+	  FROM accounts
+	 WHERE note LIKE '%,%'",<none>,1
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: SESSION,5,1,READ,SELECT,TABLE,public.accounts,"SELECT id,
+		name
+	  FROM accounts
+	 WHERE note LIKE '%,%'",<none>,1
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  statement: UPDATE accounts SET note = 'x' WHERE id = 2;
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: OBJECT,6,1,WRITE,UPDATE,TABLE,public.accounts,UPDATE accounts SET note = 'x' WHERE id = 2,<none>,1
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: SESSION,6,1,WRITE,UPDATE,TABLE,public.accounts,UPDATE accounts SET note = 'x' WHERE id = 2,<none>,1
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  statement: DELETE FROM accounts WHERE id = 99;
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: OBJECT,7,1,WRITE,DELETE,TABLE,public.accounts,DELETE FROM accounts WHERE id = 99,<none>,0
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: SESSION,7,1,WRITE,DELETE,TABLE,public.accounts,DELETE FROM accounts WHERE id = 99,<none>,0
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  execute <unnamed>: SELECT $1::int + $2::int, $3::text 
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:DETAIL:  Parameters: $1 = '1', $2 = '2', $3 = 'comma, "quote"'
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: SESSION,8,1,READ,SELECT,,,"SELECT $1::int + $2::int, $3::text","1,2,""comma, """"quote""""""",1
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  execute <unnamed>: SELECT name FROM accounts WHERE id = $1 
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:DETAIL:  Parameters: $1 = '1'
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: OBJECT,9,1,READ,SELECT,TABLE,public.accounts,SELECT name FROM accounts WHERE id = $1,1,1
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: SESSION,9,1,READ,SELECT,TABLE,public.accounts,SELECT name FROM accounts WHERE id = $1,1,1
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  statement: CREATE OR REPLACE FUNCTION count_accounts() RETURNS bigint LANGUAGE plpgsql AS $$
+	BEGIN
+	  RETURN (SELECT count(*) FROM accounts);
+	END $$;
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: SESSION,10,1,DDL,CREATE FUNCTION,FUNCTION,public.count_accounts(),"CREATE OR REPLACE FUNCTION count_accounts() RETURNS bigint LANGUAGE plpgsql AS $$
+	BEGIN
+	  RETURN (SELECT count(*) FROM accounts);
+	END $$",<none>,0
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  statement: SELECT count_accounts();
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: SESSION,11,1,FUNCTION,EXECUTE,FUNCTION,public.count_accounts,SELECT count_accounts(),<none>,0
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: OBJECT,11,2,READ,SELECT,TABLE,public.accounts,(SELECT count(*) FROM accounts),<none>,1
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: SESSION,11,2,READ,SELECT,TABLE,public.accounts,(SELECT count(*) FROM accounts),<none>,1
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: SESSION,11,3,READ,SELECT,,,SELECT count_accounts(),<none>,1
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  statement: DO $$ BEGIN PERFORM count(*) FROM accounts; END $$;
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: SESSION,12,1,FUNCTION,DO,,,DO $$ BEGIN PERFORM count(*) FROM accounts; END $$,<none>,0
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: OBJECT,12,2,READ,SELECT,TABLE,public.accounts,SELECT count(*) FROM accounts,<none>,1
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: SESSION,12,2,READ,SELECT,TABLE,public.accounts,SELECT count(*) FROM accounts,<none>,1
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  statement: GRANT SELECT ON accounts TO PUBLIC;
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: SESSION,13,1,ROLE,GRANT,TABLE,,GRANT SELECT ON accounts TO PUBLIC,<none>,0
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  statement: REVOKE SELECT ON accounts FROM PUBLIC;
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: SESSION,14,1,ROLE,REVOKE,TABLE,,REVOKE SELECT ON accounts FROM PUBLIC,<none>,0
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  statement: SET work_mem = '8MB';
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: SESSION,15,1,MISC,SET,,,SET work_mem = '8MB',<none>,0
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  statement: SELECT 1/0;
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:ERROR:  division by zero
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:STATEMENT:  SELECT 1/0;
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  statement: BEGIN;
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: SESSION,16,1,MISC,BEGIN,,,BEGIN,<none>,0
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  statement: INSERT INTO accounts VALUES (3, 'carol', NULL);
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: OBJECT,17,1,WRITE,INSERT,TABLE,public.accounts,"INSERT INTO accounts VALUES (3, 'carol', NULL)",<none>,1
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: SESSION,17,1,WRITE,INSERT,TABLE,public.accounts,"INSERT INTO accounts VALUES (3, 'carol', NULL)",<none>,1
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  statement: ROLLBACK;
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  AUDIT: SESSION,18,1,MISC,ROLLBACK,,,ROLLBACK,<none>,0
+2026-12-21 18:42:41 UTC:127.0.0.1(60937):alice@example.com@my:db:[91871]:LOG:  disconnection: session time: 0:00:00.007 user=alice@example.com database=my:db host=127.0.0.1 port=60937
+2026-12-21 18:42:41 UTC:::1(60938):[unknown]@[unknown]:[91873]:LOG:  connection received: host=::1 port=60938
+2026-12-21 18:42:41 UTC:::1(60938):postgres@postgres:[91873]:LOG:  connection authenticated: user="postgres" method=trust (/var/lib/postgresql/18/data/pg_hba.conf:121)
+2026-12-21 18:42:41 UTC:::1(60938):postgres@postgres:[91873]:LOG:  connection authorized: user=postgres database=postgres application_name=LOG
+2026-12-21 18:42:41 UTC:::1(60938):postgres@postgres:[91873]:LOG:  statement: SELECT 1
+2026-12-21 18:42:41 UTC:::1(60938):postgres@postgres:[91873]:LOG:  AUDIT: SESSION,1,1,READ,SELECT,,,SELECT 1,<none>,1
+2026-12-21 18:42:41 UTC:::1(60938):postgres@postgres:[91873]:LOG:  disconnection: session time: 0:00:00.003 user=postgres database=postgres host=::1 port=60938
+2026-12-21 18:42:41 UTC:::1(60939):[unknown]@[unknown]:[91875]:LOG:  connection received: host=::1 port=60939
+2026-12-21 18:42:41 UTC:::1(60939):postgres@postgres:[91875]:LOG:  connection authenticated: user="postgres" method=trust (/var/lib/postgresql/18/data/pg_hba.conf:121)
+2026-12-21 18:42:41 UTC:::1(60939):postgres@postgres:[91875]:LOG:  connection authorized: user=postgres database=postgres
+2026-12-21 18:42:41 UTC:::1(60939):postgres@postgres:[91875]:LOG:  statement: SELECT 2
+2026-12-21 18:42:41 UTC:::1(60939):postgres@postgres:[91875]:LOG:  AUDIT: SESSION,1,1,READ,SELECT,,,SELECT 2,<none>,1
+2026-12-21 18:42:41 UTC:::1(60939):postgres@postgres:[91875]:LOG:  disconnection: session time: 0:00:00.001 user=postgres database=postgres host=::1 port=60939
+2026-12-21 18:42:41 UTC:127.0.0.1(60940):[unknown]@[unknown]:[91877]:LOG:  connection received: host=127.0.0.1 port=60940
+2026-12-21 18:42:41 UTC:127.0.0.1(60940):postgres@no_such_db:[91877]:LOG:  connection authenticated: user="postgres" method=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-21 18:42:41 UTC:127.0.0.1(60940):postgres@no_such_db:[91877]:LOG:  connection authorized: user=postgres database=no_such_db application_name=psql
+2026-12-21 18:42:41 UTC:127.0.0.1(60940):postgres@no_such_db:[91877]:FATAL:  database "no_such_db" does not exist
+2026-12-21 18:42:41 UTC:127.0.0.1(60941):[unknown]@[unknown]:[91879]:LOG:  connection received: host=127.0.0.1 port=60941
+2026-12-21 18:42:41 UTC:127.0.0.1(60941):postgres@postgres:[91879]:LOG:  connection authenticated: user="postgres" method=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-21 18:42:41 UTC:127.0.0.1(60941):postgres@postgres:[91879]:LOG:  connection authorized: user=postgres database=postgres application_name=psql
+2026-12-21 18:42:41 UTC:127.0.0.1(60941):postgres@postgres:[91879]:LOG:  statement: CHECKPOINT
+2026-12-21 18:42:41 UTC::@:[91862]:LOG:  checkpoint starting: immediate force wait
+2026-12-21 18:42:41 UTC::@:[91862]:LOG:  checkpoint complete: wrote 62 buffers (0.4%), wrote 3 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=0.002 s, sync=0.002 s, total=0.004 s; sync files=57, longest=0.001 s, average=0.001 s; distance=290 kB, estimate=290 kB; lsn=0/28C83B8, redo lsn=0/28C8360
+2026-12-21 18:42:41 UTC:127.0.0.1(60941):postgres@postgres:[91879]:LOG:  AUDIT: SESSION,1,1,MISC,CHECKPOINT,,,CHECKPOINT,<none>,0
+2026-12-21 18:42:41 UTC:127.0.0.1(60941):postgres@postgres:[91879]:LOG:  disconnection: session time: 0:00:00.004 user=postgres database=postgres host=127.0.0.1 port=60941
+2026-12-21 18:42:41 UTC::@:[91857]:LOG:  received fast shutdown request
+2026-12-21 18:42:41 UTC::@:[91857]:LOG:  aborting any active transactions
+2026-12-21 18:42:41 UTC::@:[91857]:LOG:  background worker "logical replication launcher" (PID 91867) exited with exit code 1
+2026-12-21 18:42:41 UTC::@:[91862]:LOG:  shutting down
+2026-12-21 18:42:41 UTC::@:[91862]:LOG:  checkpoint starting: shutdown immediate
+2026-12-21 18:42:41 UTC::@:[91862]:LOG:  checkpoint complete: wrote 0 buffers (0.0%), wrote 0 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=0, longest=0.000 s, average=0.000 s; distance=0 kB, estimate=261 kB; lsn=0/28C8430, redo lsn=0/28C8430
+2026-12-21 18:42:41 UTC::@:[91857]:LOG:  database system is shut down

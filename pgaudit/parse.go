@@ -15,36 +15,35 @@ import (
 // Entry combines session context with pgAudit's nine fields and optional
 // log_rows counter. Parameter retains the inner CSV or the pgAudit sentinel.
 type Entry struct {
-	Timestamp       time.Time `parquet:"timestamp"`
-	User            string    `parquet:"user,optional"`
-	Dbname          string    `parquet:"dbname,optional"`
-	Pid             int       `parquet:"pid"`
-	RemoteHost      string    `parquet:"remote_host,optional"`
-	RemotePort      int       `parquet:"remote_port,optional"`
-	SessionID       string    `parquet:"session_id,optional"`
-	ApplicationName string    `parquet:"application_name,optional"`
-	AuditType       string    `parquet:"audit_type"`
-	StatementID     int64     `parquet:"statement_id"`
-	SubstatementID  int64     `parquet:"substatement_id"`
-	Class           string    `parquet:"class"`
-	Command         string    `parquet:"command"`
-	ObjectType      string    `parquet:"object_type,optional"`
-	ObjectName      string    `parquet:"object_name,optional"`
-	Statement       string    `parquet:"statement"`
-	Parameter       string    `parquet:"parameter"`
-	Rows            *int64    `parquet:"rows,optional"`
+	Timestamp       time.Time
+	User            string
+	Dbname          string
+	Pid             int
+	RemoteHost      string
+	RemotePort      int
+	SessionID       string
+	ApplicationName string
+	AuditType       string
+	StatementID     int64
+	SubstatementID  int64
+	Class           string
+	Command         string
+	ObjectType      string
+	ObjectName      string
+	Statement       string
+	Parameter       string
+	// Rows is set when pgaudit.log_rows is enabled.
+	Rows *int64
 }
 
 // Parse returns false for ordinary messages and malformed audit records.
-// The caller retains those in the original PostgreSQL stream.
-func Parse(pg pglog.Entry, text bool) (Entry, bool) {
+// The caller retains those in the original PostgreSQL stream. It accepts
+// entries from any of the pglog scanners; the text scanner already removes
+// the tab PostgreSQL adds to each continuation line.
+func Parse(pg pglog.Entry) (Entry, bool) {
 	payload, ok := strings.CutPrefix(strings.TrimLeft(pg.Message, " \t"), "AUDIT: ")
 	if !ok || (!strings.HasPrefix(payload, "SESSION,") && !strings.HasPrefix(payload, "OBJECT,")) {
 		return Entry{}, false
-	}
-	if text {
-		// PostgreSQL stderr inserts one additional tab after each newline.
-		payload = strings.ReplaceAll(payload, "\n\t", "\n")
 	}
 	r := csv.NewReader(strings.NewReader(payload))
 	fields, err := r.Read()

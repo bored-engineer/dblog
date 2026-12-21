@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"time"
 )
 
 // JSONScanner is a [Scanner] that reads PostgreSQL logs in the "jsonlog"
@@ -37,11 +38,16 @@ func (s *JSONScanner) Scan() bool {
 	if s.err != nil {
 		return false
 	}
+	offset := s.dec.InputOffset()
 	var entry Entry
 	if err := s.dec.Decode(&entry); err == io.EOF {
 		return false
 	} else if err != nil {
-		s.err = fmt.Errorf("failed to decode JSON log entry: %w", err)
+		s.err = fmt.Errorf("failed to decode JSON log entry at byte offset %d: %w", offset, err)
+		return false
+	}
+	if entry.Timestamp.IsZero() {
+		s.err = fmt.Errorf("JSON log entry at byte offset %d has no timestamp", offset)
 		return false
 	}
 	s.entry = entry
@@ -62,7 +68,7 @@ func (s *JSONScanner) Error() error {
 // literal representation used by the jsonlog format.
 type jsonEntry struct {
 	Timestamp    string `json:"timestamp"`
-	SessionStart string `json:"session_start"`
+	SessionStart string `json:"session_start,omitempty"`
 
 	User             string `json:"user,omitempty"`
 	Dbname           string `json:"dbname,omitempty"`
@@ -101,13 +107,20 @@ func (e *Entry) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	timestamp, err := parseTimestamp(je.Timestamp, timestampLayout)
+	timestamp, err := parseTimestamp(je.Timestamp)
 	if err != nil {
-		return err
+		return fmt.Errorf("timestamp: %w", err)
 	}
-	sessionStart, err := parseTimestamp(je.SessionStart, timestampLayoutNoMS)
+	sessionStart, err := parseTimestamp(je.SessionStart)
 	if err != nil {
-		return err
+		return fmt.Errorf("session_start: %w", err)
+	}
+
+	// jsonlog omits state_code for successful completion, which csvlog
+	// and %e write as "00000".
+	stateCode := je.StateCode
+	if stateCode == "" {
+		stateCode = "00000"
 	}
 
 	*e = Entry{
@@ -124,7 +137,7 @@ func (e *Entry) UnmarshalJSON(data []byte) error {
 		VXID:             je.VXID,
 		TXID:             je.TXID,
 		ErrorSeverity:    je.ErrorSeverity,
-		StateCode:        je.StateCode,
+		StateCode:        stateCode,
 		Message:          je.Message,
 		Detail:           je.Detail,
 		Hint:             je.Hint,
@@ -142,4 +155,59 @@ func (e *Entry) UnmarshalJSON(data []byte) error {
 		QueryID:          je.QueryID,
 	}
 	return nil
+}
+
+// MarshalJSON implements [json.Marshaler], writing e in the jsonlog format
+// that [Entry.UnmarshalJSON] reads. Timestamps are written in UTC.
+func (e Entry) MarshalJSON() ([]byte, error) {
+	je := jsonEntry{
+		Timestamp:        formatTimestamp(e.Timestamp, "2006-01-02 15:04:05.000"),
+		SessionStart:     formatTimestamp(e.SessionStart, "2006-01-02 15:04:05"),
+		User:             e.User,
+		Dbname:           e.Dbname,
+		Pid:              e.Pid,
+		RemoteHost:       e.RemoteHost,
+		RemotePort:       e.RemotePort,
+		SessionID:        e.SessionID,
+		LineNum:          e.LineNum,
+		PS:               e.PS,
+		VXID:             e.VXID,
+		TXID:             e.TXID,
+		ErrorSeverity:    e.ErrorSeverity,
+		StateCode:        jsonStateCode(e.StateCode),
+		Message:          e.Message,
+		Detail:           e.Detail,
+		Hint:             e.Hint,
+		InternalQuery:    e.InternalQuery,
+		InternalPosition: e.InternalPosition,
+		Context:          e.Context,
+		Statement:        e.Statement,
+		CursorPosition:   e.CursorPosition,
+		FuncName:         e.FuncName,
+		FileName:         e.FileName,
+		FileLineNum:      e.FileLineNum,
+		ApplicationName:  e.ApplicationName,
+		BackendType:      e.BackendType,
+		LeaderPid:        e.LeaderPid,
+		QueryID:          e.QueryID,
+	}
+	return json.Marshal(je)
+}
+
+// jsonStateCode omits the successful-completion SQLSTATE, as PostgreSQL
+// does.
+func jsonStateCode(code string) string {
+	if code == "00000" {
+		return ""
+	}
+	return code
+}
+
+// formatTimestamp formats t in UTC as PostgreSQL does, or returns "" for the
+// zero time.
+func formatTimestamp(t time.Time, layout string) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format(layout) + " UTC"
 }

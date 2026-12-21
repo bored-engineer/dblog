@@ -2,18 +2,25 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
+	"compress/bzip2"
 	"compress/gzip"
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/bored-engineer/pglog"
 	"github.com/bored-engineer/pglog/pgaudit"
+	kzstd "github.com/klauspost/compress/zstd"
 	"github.com/parquet-go/parquet-go"
 	"github.com/parquet-go/parquet-go/compress/zstd"
 )
@@ -30,16 +37,33 @@ func main() {
 		flag.Usage()
 		os.Exit(2)
 	}
-	if err := run(flag.Args(), *format, *force, os.Stdout); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	err := run(ctx, flag.Args(), *format, *force, os.Stdout)
+	interrupted := ctx.Err() != nil
+	stop()
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
+		if interrupted {
+			os.Exit(130)
+		}
 		os.Exit(1)
 	}
 }
 
 func validFormat(s string) bool { return s == "auto" || s == "text" || s == "csv" || s == "json" }
 
+// compressionSuffixes are stripped before detecting the format; the
+// compression itself is detected from the file's first bytes.
+var compressionSuffixes = []string{".gz", ".zst", ".bz2"}
+
 func detect(path string) string {
-	name := strings.TrimSuffix(strings.ToLower(filepath.Base(path)), ".gz")
+	name := strings.ToLower(filepath.Base(path))
+	for _, suffix := range compressionSuffixes {
+		if trimmed, ok := strings.CutSuffix(name, suffix); ok {
+			name = trimmed
+			break
+		}
+	}
 	switch filepath.Ext(name) {
 	case ".csv", ".csvlog":
 		return "csv"
@@ -47,7 +71,7 @@ func detect(path string) string {
 		return "json"
 	case ".log", ".txt":
 		return "text"
-	case ".zip", ".bz2", ".xz", ".zst", ".parquet":
+	case ".zip", ".bz2", ".xz", ".zst", ".gz", ".parquet":
 		return ""
 	}
 	if strings.HasPrefix(name, "postgresql.log.") {
@@ -56,36 +80,67 @@ func detect(path string) string {
 	return ""
 }
 
-func run(paths []string, format string, force bool, out io.Writer) error {
+func run(ctx context.Context, paths []string, format string, force bool, out io.Writer) error {
 	var errs []error
 	matched := 0
+	visit := func(path string, explicit bool) {
+		if strings.HasSuffix(strings.ToLower(path), ".parquet") {
+			return
+		}
+		kind := detect(path)
+		if kind == "" && !explicit {
+			return
+		}
+		if format != "auto" {
+			kind = format
+		}
+		if kind == "" {
+			errs = append(errs, fmt.Errorf("%s: unknown extension, specify -format", path))
+			return
+		}
+		matched++
+		if err := convert(ctx, path, kind, force, out); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", path, err))
+		}
+	}
 	for _, root := range paths {
-		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if ctx.Err() != nil {
+			break
+		}
+		walkRoot, err := resolveRoot(root)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if walkRoot == "" {
+			// An explicit symlink to a regular file.
+			visit(root, true)
+			continue
+		}
+		// Errors are collected so one unreadable entry does not stop the walk.
+		filepath.WalkDir(walkRoot, func(path string, d fs.DirEntry, err error) error {
+			if ctx.Err() != nil {
+				return filepath.SkipAll
+			}
+			display := path
+			if walkRoot != root {
+				rel, relErr := filepath.Rel(walkRoot, path)
+				if relErr == nil {
+					display = filepath.Join(root, rel)
+				}
+			}
 			if err != nil {
-				return err
-			}
-			if !d.Type().IsRegular() || strings.HasSuffix(strings.ToLower(path), ".parquet") {
+				errs = append(errs, fmt.Errorf("%s: %w", display, unwrapPathError(err)))
 				return nil
 			}
-			kind := detect(path)
-			if kind == "" && root != path {
-				return nil
-			}
-			if format != "auto" {
-				kind = format
-			}
-			if kind == "" {
-				return fmt.Errorf("%s: unknown extension, specify -format", path)
-			}
-			matched++
-			if err := convert(path, kind, force, out); err != nil {
-				errs = append(errs, fmt.Errorf("%s: %w", path, err))
+			if d.Type().IsRegular() {
+				visit(display, path == walkRoot)
 			}
 			return nil
 		})
-		if err != nil {
-			errs = append(errs, err)
-		}
+	}
+	if ctx.Err() != nil {
+		errs = append(errs, errors.New("interrupted"))
 	}
 	if matched == 0 && len(errs) == 0 {
 		return errors.New("no matching log files")
@@ -93,25 +148,87 @@ func run(paths []string, format string, force bool, out io.Writer) error {
 	return errors.Join(errs...)
 }
 
-func convert(path, kind string, force bool, out io.Writer) error {
+// resolveRoot returns the path to walk for a command-line argument. An
+// explicit symlink is followed: to a directory, the resolved directory is
+// returned; to a regular file, "" is returned so the caller converts the
+// link itself and writes outputs beside it.
+func resolveRoot(root string) (string, error) {
+	info, err := os.Lstat(root)
+	if err != nil {
+		return "", err
+	}
+	if info.Mode()&fs.ModeSymlink == 0 {
+		return root, nil
+	}
+	target, err := os.Stat(root)
+	if err != nil {
+		return "", err
+	}
+	switch {
+	case target.Mode().IsRegular():
+		return "", nil
+	case target.IsDir():
+		return filepath.EvalSymlinks(root)
+	}
+	return "", fmt.Errorf("%s: not a regular file or directory", root)
+}
+
+// unwrapPathError drops the path from a *fs.PathError, which the caller
+// already reports.
+func unwrapPathError(err error) error {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		return fmt.Errorf("%s: %w", pe.Op, pe.Err)
+	}
+	return err
+}
+
+// decompress returns a reader for r's contents, detecting gzip, zstd and
+// bzip2 compression from its first bytes. close releases the decoder.
+func decompress(path string, r io.Reader) (io.Reader, func(), error) {
+	br := bufio.NewReader(r)
+	magic, _ := br.Peek(4)
+	nop := func() {}
+	switch {
+	case bytes.HasPrefix(magic, []byte{0x1f, 0x8b}):
+		gz, err := gzip.NewReader(br)
+		if err != nil {
+			return nil, nil, err
+		}
+		return gz, func() { gz.Close() }, nil
+	case bytes.HasPrefix(magic, []byte{0x28, 0xb5, 0x2f, 0xfd}):
+		zr, err := kzstd.NewReader(br, kzstd.WithDecoderConcurrency(1))
+		if err != nil {
+			return nil, nil, err
+		}
+		return zr, zr.Close, nil
+	case bytes.HasPrefix(magic, []byte("BZh")):
+		return bzip2.NewReader(br), nop, nil
+	}
+	lower := strings.ToLower(path)
+	for _, suffix := range compressionSuffixes {
+		if strings.HasSuffix(lower, suffix) {
+			return nil, nil, fmt.Errorf("file name ends in %s but the contents are not %s-compressed", suffix, strings.TrimPrefix(suffix, "."))
+		}
+	}
+	return br, nop, nil
+}
+
+func convert(ctx context.Context, path, kind string, force bool, out io.Writer) error {
 	src, err := os.Open(path)
 	if err != nil {
 		return err
 	}
 	defer src.Close()
-	var input io.Reader = src
-	if strings.HasSuffix(strings.ToLower(path), ".gz") {
-		gz, err := gzip.NewReader(src)
-		if err != nil {
-			return err
-		}
-		defer gz.Close()
-		input = gz
-	}
 	before, err := src.Stat()
 	if err != nil {
 		return err
 	}
+	input, closeInput, err := decompress(path, src)
+	if err != nil {
+		return err
+	}
+	defer closeInput()
 	pg := output[row]{path: path + ".postgres.parquet"}
 	audit := output[auditRow]{path: path + ".pgaudit.parquet"}
 	defer pg.cleanup()
@@ -126,7 +243,8 @@ func convert(path, kind string, force bool, out io.Writer) error {
 		fmt.Fprintln(out, "skipped", path)
 		return nil
 	}
-	if err := writeParquet(input, kind, &pg, &audit); err != nil {
+	skipped, err := writeParquet(ctx, input, kind, &pg, &audit)
+	if err != nil {
 		return err
 	}
 	if err := pg.finish(); err != nil {
@@ -135,6 +253,9 @@ func convert(path, kind string, force bool, out io.Writer) error {
 	if err := audit.finish(); err != nil {
 		return err
 	}
+	if testHookConverted != nil {
+		testHookConverted(path)
+	}
 	after, err := os.Stat(path)
 	if err != nil {
 		return err
@@ -142,11 +263,24 @@ func convert(path, kind string, force bool, out io.Writer) error {
 	if !os.SameFile(before, after) || before.Size() != after.Size() || !before.ModTime().Equal(after.ModTime()) {
 		return errors.New("input changed during conversion")
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if skipped > 0 {
+		fmt.Fprintf(out, "%s: skipped %d unrecognized lines\n", path, skipped)
+	}
 	if err := audit.publish(force, out); err != nil {
 		return err
 	}
 	return pg.publish(force, out)
 }
+
+// flushBytes is the approximate row group size at which output is flushed.
+var flushBytes int64 = 64 << 20
+
+// testHookConverted, if set, runs after a file's outputs are written and
+// before they are checked and published.
+var testHookConverted func(path string)
 
 type output[T any] struct {
 	path     string
@@ -199,7 +333,7 @@ func (o *output[T]) add(r T) error {
 		return err
 	}
 	o.count++
-	if o.count%128 == 0 && o.w.Size()-o.start >= 64<<20 {
+	if o.count%128 == 0 && o.w.Size()-o.start >= flushBytes {
 		if err := o.w.Flush(); err != nil {
 			return err
 		}
@@ -223,31 +357,38 @@ func (o *output[T]) publish(force bool, out io.Writer) error {
 		fmt.Fprintln(out, "skipped", o.path)
 		return nil
 	}
-	if o.tmp == nil {
-		if force && o.existing != nil {
-			current, err := os.Lstat(o.path)
-			if err != nil {
-				return err
-			}
-			if !os.SameFile(o.existing, current) {
-				return fmt.Errorf("output changed: %s", o.path)
-			}
+	if o.existing != nil {
+		// Only -force reaches here with an existing output: replace or
+		// remove it, but only if it is still the file seen at the start.
+		current, err := os.Lstat(o.path)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		if err != nil || !os.SameFile(o.existing, current) {
+			return fmt.Errorf("output changed during conversion: %s", o.path)
+		}
+		if o.tmp == nil {
 			return os.Remove(o.path)
 		}
+		if err := os.Rename(o.tmp.Name(), o.path); err != nil {
+			return err
+		}
+	} else if o.tmp == nil {
 		return nil
-	}
-	publish := os.Link
-	if force {
-		publish = os.Rename
-	}
-	if err := publish(o.tmp.Name(), o.path); err != nil {
-		return err
+	} else {
+		publish := os.Link
+		if force {
+			publish = os.Rename
+		}
+		if err := publish(o.tmp.Name(), o.path); err != nil {
+			return err
+		}
 	}
 	fmt.Fprintf(out, "%s (%d records)\n", o.path, o.count)
 	return nil
 }
 
-func writeParquet(src io.Reader, kind string, pg *output[row], audit *output[auditRow]) error {
+func writeParquet(ctx context.Context, src io.Reader, kind string, pg *output[row], audit *output[auditRow]) (skipped int, err error) {
 	var s pglog.Scanner
 	switch kind {
 	case "text":
@@ -257,30 +398,41 @@ func writeParquet(src io.Reader, kind string, pg *output[row], audit *output[aud
 	case "json":
 		s = pglog.NewJSONScanner(src)
 	default:
-		return fmt.Errorf("unknown format %q", kind)
+		return 0, fmt.Errorf("unknown format %q", kind)
 	}
 	n := 0
 	for s.Scan() {
 		n++
+		if n%1024 == 0 {
+			if err := ctx.Err(); err != nil {
+				return 0, err
+			}
+		}
 		entry := s.Entry()
 		r, err := makeRow(entry)
 		if err != nil {
-			return fmt.Errorf("record %d: %w", n, err)
+			return 0, fmt.Errorf("record %d: %w", n, err)
 		}
-		if a, ok := pgaudit.Parse(entry, kind == "text"); ok {
+		if a, ok := pgaudit.Parse(entry); ok {
 			err = audit.add(makeAuditRow(r, a))
 		} else {
 			err = pg.add(r)
 		}
 		if err != nil {
-			return err
+			return 0, err
 		}
 	}
 	if err := s.Error(); err != nil {
-		return fmt.Errorf("record %d: %w", n+1, err)
+		return 0, fmt.Errorf("record %d: %w", n+1, err)
+	}
+	if ts, ok := s.(*pglog.TextScanner); ok {
+		skipped = ts.Skipped()
 	}
 	if n == 0 {
-		return errors.New("no PostgreSQL records recognized")
+		if skipped > 0 {
+			return 0, fmt.Errorf("no PostgreSQL records recognized in %d lines; check that log_line_prefix is supported", skipped)
+		}
+		return 0, errors.New("no PostgreSQL records recognized")
 	}
-	return nil
+	return skipped, ctx.Err()
 }

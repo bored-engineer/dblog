@@ -16,7 +16,7 @@ go build ./cmd/pglog2parquet
 
 Directories are scanned recursively. Each input produces up to two adjacent files, for example `db.csv.gz.postgres.parquet` and `db.csv.gz.pgaudit.parquet`. Only nonempty streams produce files. Existing files are skipped independently, so a rerun can fill in a missing output. Use `-force` to refresh both outputs and remove a stale output if its stream is now empty. Older unsuffixed `.parquet` outputs remain untouched. Both streams finish before publication. Publication is atomic per file, so rerun after an interrupted publish. Files are written with private permissions through a temporary file in the same directory. Default publication requires hard link support. Errors are reported per file with a nonzero final exit status.
 
-Use completed, UTC logs. The converter checks size, modification time and file identity before publishing. It cannot determine whether a database will append more records later. Empty files and files without recognized records produce an error. SQL and parameters may contain sensitive data.
+Use completed logs with `log_timezone = 'UTC'`. Numeric zone abbreviations such as `-03` are also converted, but named abbreviations such as `PST` or `CEST` produce an error, since their offsets depend on the machine reading them. The converter checks size, modification time and file identity before publishing. It cannot determine whether a database will append more records later. Empty files and files without recognized records produce an error. An unreadable file or directory is reported and the rest of the walk continues. Ctrl-C stops after removing temporary files. SQL and parameters may contain sensitive data.
 
 | Format | Recognized filenames |
 | --- | --- |
@@ -24,9 +24,11 @@ Use completed, UTC logs. The converter checks size, modification time and file i
 | csv | `*.csv`, `*.csvlog` |
 | json | `*.json`, `*.jsonlog`, `*.jsonl` |
 
-All formats accept an additional `.gz` suffix. Structured extensions take priority over the text prefix. Use `-format text`, `-format csv` or `-format json` to override detection. Pass files with nonstandard names explicitly. Directories skip unrelated extensions, symlinks and Parquet outputs.
+All formats accept an additional `.gz`, `.zst` or `.bz2` suffix. Compression is detected from the file contents, so a compressed file without a suffix is also read. Structured extensions take priority over the text prefix. Use `-format text`, `-format csv` or `-format json` to override detection. Pass files with nonstandard names explicitly. Symlinks named on the command line are followed, and outputs are written beside the link. Directories skip unrelated extensions, symlinks and Parquet outputs.
 
-Text parsing supports the following `log_line_prefix` settings. Unrecognized leading lines are skipped. Subsequent unmatched lines continue the previous message.
+Text parsing supports the following `log_line_prefix` settings. Client addresses may be IPv6, and user names may contain `@`. DETAIL, HINT, CONTEXT, STATEMENT, QUERY and LOCATION lines are folded into the `detail`, `hint`, `context`, `statement`, `internal_query` and source location columns of the message they follow, as in csvlog and jsonlog. Tab-indented lines continue the previous field, without the tab. Other unrecognized lines are skipped, and the converter reports how many. Stderr output is normalized to match csvlog and jsonlog: the SQLSTATE that `log_error_verbosity = verbose` writes before a message moves to `state_code`, the `at character N` suffix moves to `cursor_position` or `internal_position`, and `[unknown]` placeholders become null. One difference remains: `%l` counts every prefixed line, including DETAIL and STATEMENT lines, while csvlog and jsonlog count records, so `line_num` values differ between formats.
+
+The parsers are tested against real PostgreSQL 18 and pgAudit 18 output in [testdata/pg18](testdata/pg18), where each capture holds the stderr, csvlog and jsonlog output of the same events. Run `testdata/pg18/generate.sh` to regenerate it; the pgAudit captures are skipped unless pgAudit is installed for that server.
 
 - `%m [%p] `
 - `%t:%r:%u@%d:[%p]:`
@@ -59,8 +61,7 @@ import (
 s := pglog.NewTextScanner(reader)
 for s.Scan() {
     entry := s.Entry()
-    // Pass false for NewCSVScanner and NewJSONScanner.
-    if audit, ok := pgaudit.Parse(entry, true); ok {
+    if audit, ok := pgaudit.Parse(entry); ok {
         // Use audit.Command, audit.Statement and audit.Rows.
         _ = audit
     }

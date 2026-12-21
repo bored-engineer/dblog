@@ -31,7 +31,7 @@ func fullCSVRecord() []string {
 		"alice",                       // user_name
 		"mydb",                        // database_name
 		"1333",                        // process_id
-		"127.0.0.1(54321)",            // connection_from
+		"127.0.0.1:54321",             // connection_from
 		"5f2b1a3c.1335",               // session_id
 		"5",                           // session_line_num
 		"SELECT",                      // command_tag

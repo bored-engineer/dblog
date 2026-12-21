@@ -84,7 +84,8 @@ func (s *CSVScanner) Scan() bool {
 
 	entry, err := parseCSVRecord(record)
 	if err != nil {
-		s.err = err
+		line, _ := s.reader.FieldPos(0)
+		s.err = fmt.Errorf("line %d: %w", line, err)
 		return false
 	}
 	s.entry = *entry
@@ -109,14 +110,24 @@ func field(record []string, idx int) string {
 	return record[idx]
 }
 
+// csvMinColumns is the number of columns up to and including the message,
+// which every csvlog version writes.
+const csvMinColumns = csvMessage + 1
+
 func parseCSVRecord(record []string) (*Entry, error) {
-	timestamp, err := parseTimestamp(field(record, csvLogTime), timestampLayout)
-	if err != nil {
-		return nil, err
+	if len(record) < csvMinColumns {
+		return nil, fmt.Errorf("csvlog record has %d columns, want at least %d", len(record), csvMinColumns)
 	}
-	sessionStart, err := parseTimestamp(field(record, csvSessionStartTime), timestampLayoutNoMS)
+	if record[csvLogTime] == "" {
+		return nil, fmt.Errorf("csvlog record has no log_time")
+	}
+	timestamp, err := parseTimestamp(record[csvLogTime])
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to parse log_time: %w", err)
+	}
+	sessionStart, err := parseTimestamp(field(record, csvSessionStartTime))
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse session_start_time: %w", err)
 	}
 
 	pid, err := parseIntField(field(record, csvProcessID))
@@ -148,7 +159,7 @@ func parseCSVRecord(record []string) (*Entry, error) {
 		return nil, fmt.Errorf("failed to parse query_id: %w", err)
 	}
 
-	remoteHost, remotePort := parseConnectionFrom(field(record, csvConnectionFrom))
+	remoteHost, remotePort := parseCSVConnectionFrom(field(record, csvConnectionFrom))
 	funcName, fileName, fileLineNum := parseLocation(field(record, csvLocation))
 
 	return &Entry{
@@ -207,6 +218,23 @@ func parseConnectionFrom(s string) (host string, port int) {
 			if p, err := strconv.Atoi(s[i+1 : len(s)-1]); err == nil {
 				return s[:i], p
 			}
+		}
+	}
+	return s, 0
+}
+
+// parseCSVConnectionFrom splits the csvlog connection_from column, which
+// PostgreSQL writes as "host:port" (e.g. "127.0.0.1:54321" or
+// "::1:54321"), unlike the "%r" escape's "host(port)". Values with no port, such as
+// "[local]", are returned as the host verbatim.
+func parseCSVConnectionFrom(s string) (host string, port int) {
+	if strings.HasSuffix(s, ")") {
+		// Also accept the "%r" form.
+		return parseConnectionFrom(s)
+	}
+	if i := strings.LastIndexByte(s, ':'); i > 0 && i < len(s)-1 {
+		if p, err := strconv.Atoi(s[i+1:]); err == nil && p >= 0 && s[i+1] != '+' && s[i+1] != '-' {
+			return s[:i], p
 		}
 	}
 	return s, 0

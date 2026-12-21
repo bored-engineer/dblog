@@ -1,6 +1,13 @@
 // Package pglog parses PostgreSQL server logs emitted in the jsonlog,
 // csvlog and stderr (text) log formats into a common [Entry] representation.
 //
+// Timestamps are returned in UTC. Only UTC and numeric zone abbreviations
+// such as "-03" can be interpreted; other abbreviations produce an
+// [UnsupportedZoneError], so set log_timezone = 'UTC'.
+//
+// The csvlog and pgAudit CSV readers use encoding/csv, which turns a
+// carriage return and line feed inside a quoted field into a line feed.
+//
 // See: https://www.postgresql.org/docs/18/runtime-config-logging.html#RUNTIME-CONFIG-LOGGING-JSONLOG
 package pglog
 
@@ -8,64 +15,69 @@ import "time"
 
 // Entry represents a single log entry as described by the jsonlog format,
 // which is a superset of the fields available in the csvlog and text formats.
+// Zero values mean a field was absent. Its JSON encoding is the jsonlog
+// format; see [Entry.MarshalJSON].
 type Entry struct {
 	// Timestamp is the time the log entry was generated, with millisecond precision.
-	Timestamp time.Time `json:"timestamp" parquet:"timestamp,timestamp(millisecond)"`
+	Timestamp time.Time
 	// User is the name of the database user, if any.
-	User string `json:"user,omitempty" parquet:"user,optional"`
+	User string
 	// Dbname is the name of the database, if any.
-	Dbname string `json:"dbname,omitempty" parquet:"dbname,optional"`
+	Dbname string
 	// Pid is the process ID of the backend that produced this entry.
-	Pid int `json:"pid" parquet:"pid"`
+	Pid int
 	// RemoteHost is the client host name or IP address, if any.
-	RemoteHost string `json:"remote_host,omitempty" parquet:"remote_host,optional"`
+	RemoteHost string
 	// RemotePort is the client port number, if any.
-	RemotePort int `json:"remote_port,omitempty" parquet:"remote_port,optional"`
+	RemotePort int
 	// SessionID is the session ID, formatted as a hexadecimal backend start
 	// time followed by the process ID.
-	SessionID string `json:"session_id,omitempty" parquet:"session_id,optional"`
-	// LineNum is the line number within the session, starting at 1.
-	LineNum int64 `json:"line_num,omitempty" parquet:"line_num,optional"`
+	SessionID string
+	// LineNum is the line number within the session, starting at 1. In
+	// csvlog and jsonlog it counts entries; the stderr %l escape counts
+	// every prefixed line, including DETAIL, STATEMENT and similar lines,
+	// so the two numberings differ for the same session.
+	LineNum int64
 	// PS is the current process's ps display, without the application name.
-	PS string `json:"ps,omitempty" parquet:"ps,optional"`
+	PS string
 	// SessionStart is the time the backend session started.
-	SessionStart time.Time `json:"session_start,omitempty" parquet:"session_start,optional,timestamp(millisecond)"`
+	SessionStart time.Time
 	// VXID is the virtual transaction ID.
-	VXID string `json:"vxid,omitempty" parquet:"vxid,optional"`
+	VXID string
 	// TXID is the regular (permanent) transaction ID.
-	TXID int64 `json:"txid,omitempty" parquet:"txid,optional"`
+	TXID int64
 	// ErrorSeverity is the severity of the entry, such as LOG or ERROR.
-	ErrorSeverity string `json:"error_severity,omitempty" parquet:"error_severity,optional,enum"`
+	ErrorSeverity string
 	// StateCode is the SQLSTATE code for the entry.
-	StateCode string `json:"state_code,omitempty" parquet:"state_code,optional"`
+	StateCode string
 	// Message is the log message itself.
-	Message string `json:"message,omitempty" parquet:"message,optional"`
+	Message string
 	// Detail is additional detail about the message, if any.
-	Detail string `json:"detail,omitempty" parquet:"detail,optional"`
+	Detail string
 	// Hint is a hint for resolving the condition, if any.
-	Hint string `json:"hint,omitempty" parquet:"hint,optional"`
+	Hint string
 	// InternalQuery is the internally-generated query that led to this entry, if any.
-	InternalQuery string `json:"internal_query,omitempty" parquet:"internal_query,optional"`
+	InternalQuery string
 	// InternalPosition is the cursor index into InternalQuery.
-	InternalPosition int `json:"internal_position,omitempty" parquet:"internal_position,optional"`
+	InternalPosition int
 	// Context is a stack of the contexts in which the entry occurred, if any.
-	Context string `json:"context,omitempty" parquet:"context,optional"`
+	Context string
 	// Statement is the client-supplied query string, if any.
-	Statement string `json:"statement,omitempty" parquet:"statement,optional"`
+	Statement string
 	// CursorPosition is the cursor index into Statement.
-	CursorPosition int `json:"cursor_position,omitempty" parquet:"cursor_position,optional"`
+	CursorPosition int
 	// FuncName is the name of the source function that produced this entry, if any.
-	FuncName string `json:"func_name,omitempty" parquet:"func_name,optional"`
+	FuncName string
 	// FileName is the name of the source file that produced this entry, if any.
-	FileName string `json:"file_name,omitempty" parquet:"file_name,optional"`
+	FileName string
 	// FileLineNum is the line number of the source file that produced this entry.
-	FileLineNum int `json:"file_line_num,omitempty" parquet:"file_line_num,optional"`
+	FileLineNum int
 	// ApplicationName is the name of the client application, if any.
-	ApplicationName string `json:"application_name,omitempty" parquet:"application_name,optional"`
+	ApplicationName string
 	// BackendType is the type of backend that produced this entry, such as "client backend".
-	BackendType string `json:"backend_type,omitempty" parquet:"backend_type,optional,enum"`
+	BackendType string
 	// LeaderPid is the process ID of the parallel group leader, if this backend is a parallel worker.
-	LeaderPid int `json:"leader_pid,omitempty" parquet:"leader_pid,optional"`
+	LeaderPid int
 	// QueryID is the query identifier, if any.
-	QueryID int64 `json:"query_id,omitempty" parquet:"query_id,optional"`
+	QueryID int64
 }
