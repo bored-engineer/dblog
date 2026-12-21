@@ -1,0 +1,391 @@
+2026-12-21 19:22:14.986 UTC::@:[93965]:4:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f0d:LOG:  00000: PostgreSQL 18.7 (Homebrew) on aarch64-apple-darwin27.2.0, compiled by Apple clang version 21.0.0 (clang-2100.4.1.1), 64-bit startet
+2026-12-21 19:22:14.986 UTC::@:[93965]:5:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f0d:ORT:  PostmasterMain, postmaster.c:1103
+2026-12-21 19:22:14.986 UTC::@:[93965]:6:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f0d:LOG:  00000: erwarte Verbindungen auf IPv4-Adresse >>127.0.0.1<<, Port 54329
+2026-12-21 19:22:14.986 UTC::@:[93965]:7:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f0d:ORT:  ListenServerPort, pqcomm.c:665
+2026-12-21 19:22:14.986 UTC::@:[93965]:8:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f0d:LOG:  00000: erwarte Verbindungen auf IPv6-Adresse >>::1<<, Port 54329
+2026-12-21 19:22:14.986 UTC::@:[93965]:9:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f0d:ORT:  ListenServerPort, pqcomm.c:665
+2026-12-21 19:22:14.991 UTC::@:[93972]:1:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f14:LOG:  00000: Datenbanksystem wurde am 2026-12-21 19:22:14 UTC heruntergefahren
+2026-12-21 19:22:14.991 UTC::@:[93972]:2:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f14:ORT:  StartupXLOG, xlog.c:5508
+2026-12-21 19:22:14.993 UTC::@:[93965]:10:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f0d:LOG:  00000: Datenbanksystem ist bereit, um Verbindungen anzunehmen
+2026-12-21 19:22:14.993 UTC::@:[93965]:11:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f0d:ORT:  process_pm_child_exit, postmaster.c:2347
+2026-12-21 19:22:15.088 UTC:127.0.0.1(61338):[unbekannt]@[unbekannt]:[93977]:1:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f19:[unbekannt]:LOG:  00000: Verbindung empfangen: Host=127.0.0.1 Port=61338
+2026-12-21 19:22:15.088 UTC:127.0.0.1(61338):[unbekannt]@[unbekannt]:[93977]:2:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f19:[unbekannt]:ORT:  BackendInitialize, backend_startup.c:243
+2026-12-21 19:22:15.088 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:3:00000:2026-12-21 19:22:15 UTC:0/1:0:6b297c67.16f19:[unbekannt]:LOG:  00000: Verbindung authentifiziert: Benutzer=>>alice@example.com<< Methode=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-21 19:22:15.088 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:4:00000:2026-12-21 19:22:15 UTC:0/1:0:6b297c67.16f19:[unbekannt]:ORT:  ClientAuthentication, auth.c:660
+2026-12-21 19:22:15.088 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:5:00000:2026-12-21 19:22:15 UTC:0/1:0:6b297c67.16f19:[unbekannt]:LOG:  00000: Verbindung autorisiert: Benutzer=alice@example.com Datenbank=my:db application_name=my:app
+2026-12-21 19:22:15.088 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:6:00000:2026-12-21 19:22:15 UTC:0/1:0:6b297c67.16f19:[unbekannt]:ORT:  PerformAuthentication, postinit.c:309
+2026-12-21 19:22:15.092 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:7:00000:2026-12-21 19:22:15 UTC:0/2:0:6b297c67.16f19:my:app:LOG:  00000: Anweisung: CREATE TABLE IF NOT EXISTS t (id int PRIMARY KEY, note text);
+2026-12-21 19:22:15.092 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:8:00000:2026-12-21 19:22:15 UTC:0/2:0:6b297c67.16f19:my:app:ORT:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.092 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:9:42P07:2026-12-21 19:22:15 UTC:0/2:0:6b297c67.16f19:my:app:HINWEIS:  42P07: Relation »t« existiert bereits, wird übersprungen
+2026-12-21 19:22:15.092 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:10:42P07:2026-12-21 19:22:15 UTC:0/2:0:6b297c67.16f19:my:app:ORT:  transformCreateStmt, parse_utilcmd.c:211
+2026-12-21 19:22:15.092 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:11:00000:2026-12-21 19:22:15 UTC:0/3:0:6b297c67.16f19:my:app:LOG:  00000: Anweisung: TRUNCATE t;
+2026-12-21 19:22:15.092 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:12:00000:2026-12-21 19:22:15 UTC:0/3:0:6b297c67.16f19:my:app:ORT:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.093 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:13:00000:2026-12-21 19:22:15 UTC:0/4:0:6b297c67.16f19:my:app:LOG:  00000: Anweisung: INSERT INTO t VALUES (1, 'one');
+2026-12-21 19:22:15.093 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:14:00000:2026-12-21 19:22:15 UTC:0/4:0:6b297c67.16f19:my:app:ORT:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.094 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:15:00000:2026-12-21 19:22:15 UTC:0/5:0:6b297c67.16f19:my:app:LOG:  00000: Anweisung: INSERT INTO t VALUES (1, 'dup');
+2026-12-21 19:22:15.094 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:16:00000:2026-12-21 19:22:15 UTC:0/5:0:6b297c67.16f19:my:app:ORT:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.094 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:17:23505:2026-12-21 19:22:15 UTC:0/5:765:6b297c67.16f19:my:app:FEHLER:  23505: doppelter Schlüsselwert verletzt Unique-Constraint »t_pkey«
+2026-12-21 19:22:15.094 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:18:23505:2026-12-21 19:22:15 UTC:0/5:765:6b297c67.16f19:my:app:DETAIL:  Schlüssel »(id)=(1)« existiert bereits.
+2026-12-21 19:22:15.094 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:19:23505:2026-12-21 19:22:15 UTC:0/5:765:6b297c67.16f19:my:app:ORT:  _bt_check_unique, nbtinsert.c:673
+2026-12-21 19:22:15.094 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:20:23505:2026-12-21 19:22:15 UTC:0/5:765:6b297c67.16f19:my:app:ANWEISUNG:  INSERT INTO t VALUES (1, 'dup');
+2026-12-21 19:22:15.094 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:21:42601:2026-12-21 19:22:15 UTC:0/6:0:6b297c67.16f19:my:app:FEHLER:  42601: Syntaxfehler bei »SELET« bei Zeichen 1
+2026-12-21 19:22:15.094 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:22:42601:2026-12-21 19:22:15 UTC:0/6:0:6b297c67.16f19:my:app:ORT:  scanner_yyerror, scan.l:1240
+2026-12-21 19:22:15.094 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:23:42601:2026-12-21 19:22:15 UTC:0/6:0:6b297c67.16f19:my:app:ANWEISUNG:  SELET 1;
+2026-12-21 19:22:15.094 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:24:00000:2026-12-21 19:22:15 UTC:0/7:0:6b297c67.16f19:my:app:LOG:  00000: Anweisung: SELECT no_such_fn(1);
+2026-12-21 19:22:15.094 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:25:00000:2026-12-21 19:22:15 UTC:0/7:0:6b297c67.16f19:my:app:ORT:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.094 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:26:42883:2026-12-21 19:22:15 UTC:0/7:0:6b297c67.16f19:my:app:FEHLER:  42883: Funktion no_such_fn(integer) existiert nicht bei Zeichen 8
+2026-12-21 19:22:15.094 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:27:42883:2026-12-21 19:22:15 UTC:0/7:0:6b297c67.16f19:my:app:TIPP:  Keine Funktion stimmt mit dem angegebenen Namen und den Argumenttypen überein. Sie müssen möglicherweise ausdrückliche Typumwandlungen hinzufügen.
+2026-12-21 19:22:15.094 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:28:42883:2026-12-21 19:22:15 UTC:0/7:0:6b297c67.16f19:my:app:ORT:  ParseFuncOrColumn, parse_func.c:636
+2026-12-21 19:22:15.094 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:29:42883:2026-12-21 19:22:15 UTC:0/7:0:6b297c67.16f19:my:app:ANWEISUNG:  SELECT no_such_fn(1);
+2026-12-21 19:22:15.094 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:30:00000:2026-12-21 19:22:15 UTC:0/8:0:6b297c67.16f19:my:app:LOG:  00000: Anweisung: SELECT 'a, "quoted" value',
+		id
+	  FROM t
+	 WHERE note <> 'x';
+2026-12-21 19:22:15.094 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:31:00000:2026-12-21 19:22:15 UTC:0/8:0:6b297c67.16f19:my:app:ORT:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.094 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:32:00000:2026-12-21 19:22:15 UTC:0/9:0:6b297c67.16f19:my:app:LOG:  00000: Anweisung: CREATE OR REPLACE FUNCTION boom() RETURNS int LANGUAGE plpgsql AS $$
+	BEGIN
+	  PERFORM 1 / (SELECT count(*) - count(*) FROM t);
+	  RETURN 1;
+	END $$;
+2026-12-21 19:22:15.094 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:33:00000:2026-12-21 19:22:15 UTC:0/9:0:6b297c67.16f19:my:app:ORT:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.095 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:34:00000:2026-12-21 19:22:15 UTC:0/10:0:6b297c67.16f19:my:app:LOG:  00000: Anweisung: SELECT boom();
+2026-12-21 19:22:15.095 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:35:00000:2026-12-21 19:22:15 UTC:0/10:0:6b297c67.16f19:my:app:ORT:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.096 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:36:22012:2026-12-21 19:22:15 UTC:0/10:0:6b297c67.16f19:my:app:FEHLER:  22012: Division durch Null
+2026-12-21 19:22:15.096 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:37:22012:2026-12-21 19:22:15 UTC:0/10:0:6b297c67.16f19:my:app:ZUSAMMENHANG:  SQL-Anweisung »SELECT 1 / (SELECT count(*) - count(*) FROM t)«
+	PL/pgSQL-Funktion boom() Zeile 3 bei PERFORM
+2026-12-21 19:22:15.096 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:38:22012:2026-12-21 19:22:15 UTC:0/10:0:6b297c67.16f19:my:app:ORT:  int48div, int8.c:1052
+2026-12-21 19:22:15.096 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:39:22012:2026-12-21 19:22:15 UTC:0/10:0:6b297c67.16f19:my:app:ANWEISUNG:  SELECT boom();
+2026-12-21 19:22:15.096 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:40:00000:2026-12-21 19:22:15 UTC:0/11:0:6b297c67.16f19:my:app:LOG:  00000: Anweisung: DO $$ BEGIN
+	  RAISE WARNING 'custom warning' USING DETAIL = E'line one\nline two', HINT = 'a hint';
+	  RAISE NOTICE 'notice with tab:	done';
+	  RAISE EXCEPTION 'custom error, with "quotes"' USING DETAIL = E'detail\n\tindented', HINT = E'hint 1\nhint 2', ERRCODE = 'P0001';
+	END $$;
+2026-12-21 19:22:15.096 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:41:00000:2026-12-21 19:22:15 UTC:0/11:0:6b297c67.16f19:my:app:ORT:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.096 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:42:01000:2026-12-21 19:22:15 UTC:0/11:0:6b297c67.16f19:my:app:WARNUNG:  01000: custom warning
+2026-12-21 19:22:15.096 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:43:01000:2026-12-21 19:22:15 UTC:0/11:0:6b297c67.16f19:my:app:DETAIL:  line one
+	line two
+2026-12-21 19:22:15.096 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:44:01000:2026-12-21 19:22:15 UTC:0/11:0:6b297c67.16f19:my:app:TIPP:  a hint
+2026-12-21 19:22:15.096 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:45:01000:2026-12-21 19:22:15 UTC:0/11:0:6b297c67.16f19:my:app:ZUSAMMENHANG:  PL/pgSQL-Funktion inline_code_block Zeile 2 bei RAISE
+2026-12-21 19:22:15.096 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:46:01000:2026-12-21 19:22:15 UTC:0/11:0:6b297c67.16f19:my:app:ORT:  exec_stmt_raise, pl_exec.c:3939
+2026-12-21 19:22:15.096 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:47:00000:2026-12-21 19:22:15 UTC:0/11:0:6b297c67.16f19:my:app:HINWEIS:  00000: notice with tab:	done
+2026-12-21 19:22:15.096 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:48:00000:2026-12-21 19:22:15 UTC:0/11:0:6b297c67.16f19:my:app:ZUSAMMENHANG:  PL/pgSQL-Funktion inline_code_block Zeile 3 bei RAISE
+2026-12-21 19:22:15.096 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:49:00000:2026-12-21 19:22:15 UTC:0/11:0:6b297c67.16f19:my:app:ORT:  exec_stmt_raise, pl_exec.c:3939
+2026-12-21 19:22:15.096 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:50:P0001:2026-12-21 19:22:15 UTC:0/11:0:6b297c67.16f19:my:app:FEHLER:  P0001: custom error, with "quotes"
+2026-12-21 19:22:15.096 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:51:P0001:2026-12-21 19:22:15 UTC:0/11:0:6b297c67.16f19:my:app:DETAIL:  detail
+		indented
+2026-12-21 19:22:15.096 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:52:P0001:2026-12-21 19:22:15 UTC:0/11:0:6b297c67.16f19:my:app:TIPP:  hint 1
+	hint 2
+2026-12-21 19:22:15.096 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:53:P0001:2026-12-21 19:22:15 UTC:0/11:0:6b297c67.16f19:my:app:ZUSAMMENHANG:  PL/pgSQL-Funktion inline_code_block Zeile 4 bei RAISE
+2026-12-21 19:22:15.096 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:54:P0001:2026-12-21 19:22:15 UTC:0/11:0:6b297c67.16f19:my:app:ORT:  exec_stmt_raise, pl_exec.c:3939
+2026-12-21 19:22:15.096 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:55:P0001:2026-12-21 19:22:15 UTC:0/11:0:6b297c67.16f19:my:app:ANWEISUNG:  DO $$ BEGIN
+	  RAISE WARNING 'custom warning' USING DETAIL = E'line one\nline two', HINT = 'a hint';
+	  RAISE NOTICE 'notice with tab:	done';
+	  RAISE EXCEPTION 'custom error, with "quotes"' USING DETAIL = E'detail\n\tindented', HINT = E'hint 1\nhint 2', ERRCODE = 'P0001';
+	END $$;
+2026-12-21 19:22:15.096 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:56:00000:2026-12-21 19:22:15 UTC:0/12:0:6b297c67.16f19:my:app:LOG:  00000: Anweisung: SELECT 'héllo ☃', E'crlf\r\nend';
+2026-12-21 19:22:15.096 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:57:00000:2026-12-21 19:22:15 UTC:0/12:0:6b297c67.16f19:my:app:ORT:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.096 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:58:00000:2026-12-21 19:22:15 UTC:0/13:0:6b297c67.16f19:my:app:LOG:  00000: Anweisung: CREATE TABLE IF NOT EXISTS big AS SELECT g AS a FROM generate_series(1, 200000) g;
+2026-12-21 19:22:15.096 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:59:00000:2026-12-21 19:22:15 UTC:0/13:0:6b297c67.16f19:my:app:ORT:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.096 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:60:42P07:2026-12-21 19:22:15 UTC:0/13:0:6b297c67.16f19:my:app:HINWEIS:  42P07: Relation »big« existiert bereits, wird übersprungen
+2026-12-21 19:22:15.096 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:61:42P07:2026-12-21 19:22:15 UTC:0/13:0:6b297c67.16f19:my:app:ORT:  CreateTableAsRelExists, createas.c:424
+2026-12-21 19:22:15.097 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:62:00000:2026-12-21 19:22:15 UTC:0/14:0:6b297c67.16f19:my:app:LOG:  00000: Anweisung: SET debug_parallel_query = on;
+2026-12-21 19:22:15.097 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:63:00000:2026-12-21 19:22:15 UTC:0/14:0:6b297c67.16f19:my:app:ORT:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.097 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:64:00000:2026-12-21 19:22:15 UTC:0/15:0:6b297c67.16f19:my:app:LOG:  00000: Anweisung: SET parallel_setup_cost = 0;
+2026-12-21 19:22:15.097 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:65:00000:2026-12-21 19:22:15 UTC:0/15:0:6b297c67.16f19:my:app:ORT:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.097 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:66:00000:2026-12-21 19:22:15 UTC:0/16:0:6b297c67.16f19:my:app:LOG:  00000: Anweisung: SET parallel_tuple_cost = 0;
+2026-12-21 19:22:15.097 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:67:00000:2026-12-21 19:22:15 UTC:0/16:0:6b297c67.16f19:my:app:ORT:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.097 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:68:00000:2026-12-21 19:22:15 UTC:0/17:0:6b297c67.16f19:my:app:LOG:  00000: Anweisung: SELECT sum(1 / (a - a)) FROM big;
+2026-12-21 19:22:15.097 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:69:00000:2026-12-21 19:22:15 UTC:0/17:0:6b297c67.16f19:my:app:ORT:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.100 UTC::@:[93978]:1:22012:2026-12-21 19:22:15 UTC:119/3:0:6b297c67.16f1a:FEHLER:  22012: Division durch Null
+2026-12-21 19:22:15.100 UTC::@:[93978]:2:22012:2026-12-21 19:22:15 UTC:119/3:0:6b297c67.16f1a:ORT:  int4div, int.c:872
+2026-12-21 19:22:15.100 UTC::@:[93978]:3:22012:2026-12-21 19:22:15 UTC:119/3:0:6b297c67.16f1a:ANWEISUNG:  SELECT sum(1 / (a - a)) FROM big;
+2026-12-21 19:22:15.100 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:70:22012:2026-12-21 19:22:15 UTC:0/17:0:6b297c67.16f19:my:app:FEHLER:  22012: Division durch Null
+2026-12-21 19:22:15.100 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:71:22012:2026-12-21 19:22:15 UTC:0/17:0:6b297c67.16f19:my:app:ZUSAMMENHANG:  paralleler Arbeitsprozess
+2026-12-21 19:22:15.100 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:72:22012:2026-12-21 19:22:15 UTC:0/17:0:6b297c67.16f19:my:app:ORT:  int4div, int.c:872
+2026-12-21 19:22:15.100 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:73:22012:2026-12-21 19:22:15 UTC:0/17:0:6b297c67.16f19:my:app:ANWEISUNG:  SELECT sum(1 / (a - a)) FROM big;
+2026-12-21 19:22:15.101 UTC::@:[93965]:12:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f0d:LOG:  00000: Background-Worker >>parallel worker<< (PID 93978) beendete mit Status 1
+2026-12-21 19:22:15.101 UTC::@:[93965]:13:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f0d:ORT:  LogChildExit, postmaster.c:2834
+2026-12-21 19:22:15.101 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:74:00000:2026-12-21 19:22:15 UTC:0/18:0:6b297c67.16f19:my:app:LOG:  00000: Anweisung: RESET debug_parallel_query;
+2026-12-21 19:22:15.101 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:75:00000:2026-12-21 19:22:15 UTC:0/18:0:6b297c67.16f19:my:app:ORT:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.101 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:76:00000:2026-12-21 19:22:15 UTC:0/19:0:6b297c67.16f19:my:app:LOG:  00000: Anweisung: BEGIN;
+2026-12-21 19:22:15.101 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:77:00000:2026-12-21 19:22:15 UTC:0/19:0:6b297c67.16f19:my:app:ORT:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.101 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:78:00000:2026-12-21 19:22:15 UTC:0/19:0:6b297c67.16f19:my:app:LOG:  00000: Anweisung: INSERT INTO t VALUES (2, 'two');
+2026-12-21 19:22:15.101 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:79:00000:2026-12-21 19:22:15 UTC:0/19:0:6b297c67.16f19:my:app:ORT:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.101 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:80:00000:2026-12-21 19:22:15 UTC:0/19:767:6b297c67.16f19:my:app:LOG:  00000: Anweisung: SELECT 1/0;
+2026-12-21 19:22:15.101 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:81:00000:2026-12-21 19:22:15 UTC:0/19:767:6b297c67.16f19:my:app:ORT:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.101 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:82:22012:2026-12-21 19:22:15 UTC:0/19:767:6b297c67.16f19:my:app:FEHLER:  22012: Division durch Null
+2026-12-21 19:22:15.101 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:83:22012:2026-12-21 19:22:15 UTC:0/19:767:6b297c67.16f19:my:app:ORT:  int4div, int.c:872
+2026-12-21 19:22:15.101 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:84:22012:2026-12-21 19:22:15 UTC:0/19:767:6b297c67.16f19:my:app:ANWEISUNG:  SELECT 1/0;
+2026-12-21 19:22:15.101 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:85:00000:2026-12-21 19:22:15 UTC:0/0:767:6b297c67.16f19:my:app:LOG:  00000: Anweisung: ROLLBACK;
+2026-12-21 19:22:15.101 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:86:00000:2026-12-21 19:22:15 UTC:0/0:767:6b297c67.16f19:my:app:ORT:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.101 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:87:00000:2026-12-21 19:22:15 UTC:0/20:0:6b297c67.16f19:my:app:LOG:  00000: Anweisung: CREATE OR REPLACE FUNCTION q() RETURNS void LANGUAGE plpgsql AS $$
+	BEGIN
+	  EXECUTE 'SELECT nosuchcol
+		FROM t';
+	END $$;
+2026-12-21 19:22:15.101 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:88:00000:2026-12-21 19:22:15 UTC:0/20:0:6b297c67.16f19:my:app:ORT:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.101 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:89:00000:2026-12-21 19:22:15 UTC:0/21:0:6b297c67.16f19:my:app:LOG:  00000: Anweisung: SELECT q();
+2026-12-21 19:22:15.101 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:90:00000:2026-12-21 19:22:15 UTC:0/21:0:6b297c67.16f19:my:app:ORT:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.101 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:91:42703:2026-12-21 19:22:15 UTC:0/21:0:6b297c67.16f19:my:app:FEHLER:  42703: Spalte »nosuchcol« existiert nicht bei Zeichen 8
+2026-12-21 19:22:15.101 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:92:42703:2026-12-21 19:22:15 UTC:0/21:0:6b297c67.16f19:my:app:ANFRAGE:  SELECT nosuchcol
+		FROM t
+2026-12-21 19:22:15.101 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:93:42703:2026-12-21 19:22:15 UTC:0/21:0:6b297c67.16f19:my:app:ZUSAMMENHANG:  PL/pgSQL-Funktion q() Zeile 3 bei EXECUTE
+2026-12-21 19:22:15.101 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:94:42703:2026-12-21 19:22:15 UTC:0/21:0:6b297c67.16f19:my:app:ORT:  errorMissingColumn, parse_relation.c:3859
+2026-12-21 19:22:15.101 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:95:42703:2026-12-21 19:22:15 UTC:0/21:0:6b297c67.16f19:my:app:ANWEISUNG:  SELECT q();
+2026-12-21 19:22:15.102 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:96:00000:2026-12-21 19:22:15 UTC:0/22:0:6b297c67.16f19:my:app:LOG:  00000: Anweisung: DO $$ BEGIN PERFORM nosuchcol FROM t; END $$;
+2026-12-21 19:22:15.102 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:97:00000:2026-12-21 19:22:15 UTC:0/22:0:6b297c67.16f19:my:app:ORT:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.102 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:98:42703:2026-12-21 19:22:15 UTC:0/22:0:6b297c67.16f19:my:app:FEHLER:  42703: Spalte »nosuchcol« existiert nicht bei Zeichen 8
+2026-12-21 19:22:15.102 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:99:42703:2026-12-21 19:22:15 UTC:0/22:0:6b297c67.16f19:my:app:ANFRAGE:  SELECT nosuchcol FROM t
+2026-12-21 19:22:15.102 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:100:42703:2026-12-21 19:22:15 UTC:0/22:0:6b297c67.16f19:my:app:ZUSAMMENHANG:  PL/pgSQL-Funktion inline_code_block Zeile 1 bei PERFORM
+2026-12-21 19:22:15.102 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:101:42703:2026-12-21 19:22:15 UTC:0/22:0:6b297c67.16f19:my:app:ORT:  errorMissingColumn, parse_relation.c:3859
+2026-12-21 19:22:15.102 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:102:42703:2026-12-21 19:22:15 UTC:0/22:0:6b297c67.16f19:my:app:ANWEISUNG:  DO $$ BEGIN PERFORM nosuchcol FROM t; END $$;
+2026-12-21 19:22:15.102 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:103:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f19:my:app:LOG:  00000: Verbindungsende: Sitzungszeit: 0:00:00.013 Benutzer=alice@example.com Datenbank=my:db Host=127.0.0.1 port=61338
+2026-12-21 19:22:15.102 UTC:127.0.0.1(61338):alice@example.com@my:db:[93977]:104:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f19:my:app:ORT:  log_disconnections, postgres.c:5201
+2026-12-21 19:22:15.121 UTC:127.0.0.1(61339):[unbekannt]@[unbekannt]:[93980]:1:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f1c:[unbekannt]:LOG:  00000: Verbindung empfangen: Host=127.0.0.1 Port=61339
+2026-12-21 19:22:15.121 UTC:127.0.0.1(61339):[unbekannt]@[unbekannt]:[93980]:2:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f1c:[unbekannt]:ORT:  BackendInitialize, backend_startup.c:243
+2026-12-21 19:22:15.121 UTC:127.0.0.1(61339):postgres@postgres:[93980]:3:00000:2026-12-21 19:22:15 UTC:1/1:0:6b297c67.16f1c:[unbekannt]:LOG:  00000: Verbindung authentifiziert: Benutzer=>>postgres<< Methode=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-21 19:22:15.121 UTC:127.0.0.1(61339):postgres@postgres:[93980]:4:00000:2026-12-21 19:22:15 UTC:1/1:0:6b297c67.16f1c:[unbekannt]:ORT:  ClientAuthentication, auth.c:660
+2026-12-21 19:22:15.121 UTC:127.0.0.1(61339):postgres@postgres:[93980]:5:00000:2026-12-21 19:22:15 UTC:1/1:0:6b297c67.16f1c:[unbekannt]:LOG:  00000: Verbindung autorisiert: Benutzer=postgres Datenbank=postgres application_name=app-fr_FR
+2026-12-21 19:22:15.121 UTC:127.0.0.1(61339):postgres@postgres:[93980]:6:00000:2026-12-21 19:22:15 UTC:1/1:0:6b297c67.16f1c:[unbekannt]:ORT:  PerformAuthentication, postinit.c:309
+2026-12-21 19:22:15.125 UTC:127.0.0.1(61339):postgres@postgres:[93980]:7:00000:2026-12-21 19:22:15 UTC:1/2:0:6b297c67.16f1c:app-fr_FR:LOG:  00000: instruction : SELECT 1/0;
+2026-12-21 19:22:15.125 UTC:127.0.0.1(61339):postgres@postgres:[93980]:8:00000:2026-12-21 19:22:15 UTC:1/2:0:6b297c67.16f1c:app-fr_FR:EMPLACEMENT :  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.125 UTC:127.0.0.1(61339):postgres@postgres:[93980]:9:22012:2026-12-21 19:22:15 UTC:1/2:0:6b297c67.16f1c:app-fr_FR:ERREUR:  22012: division par zéro
+2026-12-21 19:22:15.125 UTC:127.0.0.1(61339):postgres@postgres:[93980]:10:22012:2026-12-21 19:22:15 UTC:1/2:0:6b297c67.16f1c:app-fr_FR:EMPLACEMENT :  int4div, int.c:872
+2026-12-21 19:22:15.125 UTC:127.0.0.1(61339):postgres@postgres:[93980]:11:22012:2026-12-21 19:22:15 UTC:1/2:0:6b297c67.16f1c:app-fr_FR:INSTRUCTION :  SELECT 1/0;
+2026-12-21 19:22:15.125 UTC:127.0.0.1(61339):postgres@postgres:[93980]:12:00000:2026-12-21 19:22:15 UTC:1/3:0:6b297c67.16f1c:app-fr_FR:LOG:  00000: instruction : SELECT no_such_fn();
+2026-12-21 19:22:15.125 UTC:127.0.0.1(61339):postgres@postgres:[93980]:13:00000:2026-12-21 19:22:15 UTC:1/3:0:6b297c67.16f1c:app-fr_FR:EMPLACEMENT :  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.126 UTC:127.0.0.1(61339):postgres@postgres:[93980]:14:42883:2026-12-21 19:22:15 UTC:1/3:0:6b297c67.16f1c:app-fr_FR:ERREUR:  42883: la fonction no_such_fn() n'existe pas au caractère 8
+2026-12-21 19:22:15.126 UTC:127.0.0.1(61339):postgres@postgres:[93980]:15:42883:2026-12-21 19:22:15 UTC:1/3:0:6b297c67.16f1c:app-fr_FR:ASTUCE :  Aucune fonction ne correspond au nom donné et aux types d'arguments.
+	Vous devez ajouter des conversions explicites de type.
+2026-12-21 19:22:15.126 UTC:127.0.0.1(61339):postgres@postgres:[93980]:16:42883:2026-12-21 19:22:15 UTC:1/3:0:6b297c67.16f1c:app-fr_FR:EMPLACEMENT :  ParseFuncOrColumn, parse_func.c:636
+2026-12-21 19:22:15.126 UTC:127.0.0.1(61339):postgres@postgres:[93980]:17:42883:2026-12-21 19:22:15 UTC:1/3:0:6b297c67.16f1c:app-fr_FR:INSTRUCTION :  SELECT no_such_fn();
+2026-12-21 19:22:15.126 UTC:127.0.0.1(61339):postgres@postgres:[93980]:18:00000:2026-12-21 19:22:15 UTC:1/4:0:6b297c67.16f1c:app-fr_FR:LOG:  00000: instruction : DO $$BEGIN RAISE NOTICE 'notice' USING DETAIL = 'detail', HINT = 'hint'; END$$;
+2026-12-21 19:22:15.126 UTC:127.0.0.1(61339):postgres@postgres:[93980]:19:00000:2026-12-21 19:22:15 UTC:1/4:0:6b297c67.16f1c:app-fr_FR:EMPLACEMENT :  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.127 UTC:127.0.0.1(61339):postgres@postgres:[93980]:20:00000:2026-12-21 19:22:15 UTC:1/4:0:6b297c67.16f1c:app-fr_FR:NOTICE:  00000: notice
+2026-12-21 19:22:15.127 UTC:127.0.0.1(61339):postgres@postgres:[93980]:21:00000:2026-12-21 19:22:15 UTC:1/4:0:6b297c67.16f1c:app-fr_FR:DÉTAIL:  detail
+2026-12-21 19:22:15.127 UTC:127.0.0.1(61339):postgres@postgres:[93980]:22:00000:2026-12-21 19:22:15 UTC:1/4:0:6b297c67.16f1c:app-fr_FR:ASTUCE :  hint
+2026-12-21 19:22:15.127 UTC:127.0.0.1(61339):postgres@postgres:[93980]:23:00000:2026-12-21 19:22:15 UTC:1/4:0:6b297c67.16f1c:app-fr_FR:CONTEXTE :  fonction PL/pgSQL inline_code_block, ligne 1 à RAISE
+2026-12-21 19:22:15.127 UTC:127.0.0.1(61339):postgres@postgres:[93980]:24:00000:2026-12-21 19:22:15 UTC:1/4:0:6b297c67.16f1c:app-fr_FR:EMPLACEMENT :  exec_stmt_raise, pl_exec.c:3939
+2026-12-21 19:22:15.127 UTC:127.0.0.1(61339):postgres@postgres:[93980]:25:00000:2026-12-21 19:22:15 UTC:1/5:0:6b297c67.16f1c:app-fr_FR:LOG:  00000: instruction : DO $$BEGIN RAISE WARNING 'warning'; END$$;
+2026-12-21 19:22:15.127 UTC:127.0.0.1(61339):postgres@postgres:[93980]:26:00000:2026-12-21 19:22:15 UTC:1/5:0:6b297c67.16f1c:app-fr_FR:EMPLACEMENT :  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.127 UTC:127.0.0.1(61339):postgres@postgres:[93980]:27:01000:2026-12-21 19:22:15 UTC:1/5:0:6b297c67.16f1c:app-fr_FR:ATTENTION:  01000: warning
+2026-12-21 19:22:15.127 UTC:127.0.0.1(61339):postgres@postgres:[93980]:28:01000:2026-12-21 19:22:15 UTC:1/5:0:6b297c67.16f1c:app-fr_FR:CONTEXTE :  fonction PL/pgSQL inline_code_block, ligne 1 à RAISE
+2026-12-21 19:22:15.127 UTC:127.0.0.1(61339):postgres@postgres:[93980]:29:01000:2026-12-21 19:22:15 UTC:1/5:0:6b297c67.16f1c:app-fr_FR:EMPLACEMENT :  exec_stmt_raise, pl_exec.c:3939
+2026-12-21 19:22:15.127 UTC:127.0.0.1(61339):postgres@postgres:[93980]:30:00000:2026-12-21 19:22:15 UTC:1/6:0:6b297c67.16f1c:app-fr_FR:LOG:  00000: instruction : DO $$BEGIN EXECUTE 'SELECT no_such_column FROM pg_class'; END$$;
+2026-12-21 19:22:15.127 UTC:127.0.0.1(61339):postgres@postgres:[93980]:31:00000:2026-12-21 19:22:15 UTC:1/6:0:6b297c67.16f1c:app-fr_FR:EMPLACEMENT :  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.127 UTC:127.0.0.1(61339):postgres@postgres:[93980]:32:42703:2026-12-21 19:22:15 UTC:1/6:0:6b297c67.16f1c:app-fr_FR:ERREUR:  42703: la colonne « no_such_column » n'existe pas au caractère 8
+2026-12-21 19:22:15.127 UTC:127.0.0.1(61339):postgres@postgres:[93980]:33:42703:2026-12-21 19:22:15 UTC:1/6:0:6b297c67.16f1c:app-fr_FR:REQUÊTE :  SELECT no_such_column FROM pg_class
+2026-12-21 19:22:15.127 UTC:127.0.0.1(61339):postgres@postgres:[93980]:34:42703:2026-12-21 19:22:15 UTC:1/6:0:6b297c67.16f1c:app-fr_FR:CONTEXTE :  fonction PL/pgSQL inline_code_block, ligne 1 à EXECUTE
+2026-12-21 19:22:15.127 UTC:127.0.0.1(61339):postgres@postgres:[93980]:35:42703:2026-12-21 19:22:15 UTC:1/6:0:6b297c67.16f1c:app-fr_FR:EMPLACEMENT :  errorMissingColumn, parse_relation.c:3859
+2026-12-21 19:22:15.127 UTC:127.0.0.1(61339):postgres@postgres:[93980]:36:42703:2026-12-21 19:22:15 UTC:1/6:0:6b297c67.16f1c:app-fr_FR:INSTRUCTION :  DO $$BEGIN EXECUTE 'SELECT no_such_column FROM pg_class'; END$$;
+2026-12-21 19:22:15.127 UTC:127.0.0.1(61339):postgres@postgres:[93980]:37:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f1c:app-fr_FR:LOG:  00000: déconnexion : durée de la session : 0:00:00.006
+	utilisateur=postgres base=postgres hôte=127.0.0.1 port=61339
+2026-12-21 19:22:15.127 UTC:127.0.0.1(61339):postgres@postgres:[93980]:38:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f1c:app-fr_FR:EMPLACEMENT :  log_disconnections, postgres.c:5201
+2026-12-21 19:22:15.146 UTC:127.0.0.1(61340):[unbekannt]@[unbekannt]:[93982]:1:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f1e:[unbekannt]:LOG:  00000: Verbindung empfangen: Host=127.0.0.1 Port=61340
+2026-12-21 19:22:15.146 UTC:127.0.0.1(61340):[unbekannt]@[unbekannt]:[93982]:2:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f1e:[unbekannt]:ORT:  BackendInitialize, backend_startup.c:243
+2026-12-21 19:22:15.146 UTC:127.0.0.1(61340):postgres@postgres:[93982]:3:00000:2026-12-21 19:22:15 UTC:2/1:0:6b297c67.16f1e:[unbekannt]:LOG:  00000: Verbindung authentifiziert: Benutzer=>>postgres<< Methode=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-21 19:22:15.146 UTC:127.0.0.1(61340):postgres@postgres:[93982]:4:00000:2026-12-21 19:22:15 UTC:2/1:0:6b297c67.16f1e:[unbekannt]:ORT:  ClientAuthentication, auth.c:660
+2026-12-21 19:22:15.146 UTC:127.0.0.1(61340):postgres@postgres:[93982]:5:00000:2026-12-21 19:22:15 UTC:2/1:0:6b297c67.16f1e:[unbekannt]:LOG:  00000: Verbindung autorisiert: Benutzer=postgres Datenbank=postgres application_name=app-tr_TR
+2026-12-21 19:22:15.146 UTC:127.0.0.1(61340):postgres@postgres:[93982]:6:00000:2026-12-21 19:22:15 UTC:2/1:0:6b297c67.16f1e:[unbekannt]:ORT:  PerformAuthentication, postinit.c:309
+2026-12-21 19:22:15.148 UTC:127.0.0.1(61340):postgres@postgres:[93982]:7:00000:2026-12-21 19:22:15 UTC:2/2:0:6b297c67.16f1e:app-tr_TR:LOG:  00000: komut: SELECT 1/0;
+2026-12-21 19:22:15.148 UTC:127.0.0.1(61340):postgres@postgres:[93982]:8:00000:2026-12-21 19:22:15 UTC:2/2:0:6b297c67.16f1e:app-tr_TR:YER: exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.148 UTC:127.0.0.1(61340):postgres@postgres:[93982]:9:22012:2026-12-21 19:22:15 UTC:2/2:0:6b297c67.16f1e:app-tr_TR:HATA:  22012: sıfırla bölüm
+2026-12-21 19:22:15.148 UTC:127.0.0.1(61340):postgres@postgres:[93982]:10:22012:2026-12-21 19:22:15 UTC:2/2:0:6b297c67.16f1e:app-tr_TR:YER: int4div, int.c:872
+2026-12-21 19:22:15.148 UTC:127.0.0.1(61340):postgres@postgres:[93982]:11:22012:2026-12-21 19:22:15 UTC:2/2:0:6b297c67.16f1e:app-tr_TR:KOMUT:  SELECT 1/0;
+2026-12-21 19:22:15.148 UTC:127.0.0.1(61340):postgres@postgres:[93982]:12:00000:2026-12-21 19:22:15 UTC:2/3:0:6b297c67.16f1e:app-tr_TR:LOG:  00000: komut: SELECT no_such_fn();
+2026-12-21 19:22:15.148 UTC:127.0.0.1(61340):postgres@postgres:[93982]:13:00000:2026-12-21 19:22:15 UTC:2/3:0:6b297c67.16f1e:app-tr_TR:YER: exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.148 UTC:127.0.0.1(61340):postgres@postgres:[93982]:14:42883:2026-12-21 19:22:15 UTC:2/3:0:6b297c67.16f1e:app-tr_TR:HATA:  42883: no_such_fn() fonksiyonu mevcut değildir 8 karakterinde 
+2026-12-21 19:22:15.148 UTC:127.0.0.1(61340):postgres@postgres:[93982]:15:42883:2026-12-21 19:22:15 UTC:2/3:0:6b297c67.16f1e:app-tr_TR:İPUCU:Verilmiş ad ve argüman tiplerine uyan fonksiyon bulunamamış. Explicit type cast eklemeniz gerekebilir.
+2026-12-21 19:22:15.148 UTC:127.0.0.1(61340):postgres@postgres:[93982]:16:42883:2026-12-21 19:22:15 UTC:2/3:0:6b297c67.16f1e:app-tr_TR:YER: ParseFuncOrColumn, parse_func.c:636
+2026-12-21 19:22:15.148 UTC:127.0.0.1(61340):postgres@postgres:[93982]:17:42883:2026-12-21 19:22:15 UTC:2/3:0:6b297c67.16f1e:app-tr_TR:KOMUT:  SELECT no_such_fn();
+2026-12-21 19:22:15.148 UTC:127.0.0.1(61340):postgres@postgres:[93982]:18:00000:2026-12-21 19:22:15 UTC:2/4:0:6b297c67.16f1e:app-tr_TR:LOG:  00000: komut: DO $$BEGIN RAISE NOTICE 'notice' USING DETAIL = 'detail', HINT = 'hint'; END$$;
+2026-12-21 19:22:15.148 UTC:127.0.0.1(61340):postgres@postgres:[93982]:19:00000:2026-12-21 19:22:15 UTC:2/4:0:6b297c67.16f1e:app-tr_TR:YER: exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.149 UTC:127.0.0.1(61340):postgres@postgres:[93982]:20:00000:2026-12-21 19:22:15 UTC:2/4:0:6b297c67.16f1e:app-tr_TR:NOT:  00000: notice
+2026-12-21 19:22:15.149 UTC:127.0.0.1(61340):postgres@postgres:[93982]:21:00000:2026-12-21 19:22:15 UTC:2/4:0:6b297c67.16f1e:app-tr_TR:AYRINTI:detail
+2026-12-21 19:22:15.149 UTC:127.0.0.1(61340):postgres@postgres:[93982]:22:00000:2026-12-21 19:22:15 UTC:2/4:0:6b297c67.16f1e:app-tr_TR:İPUCU:hint
+2026-12-21 19:22:15.149 UTC:127.0.0.1(61340):postgres@postgres:[93982]:23:00000:2026-12-21 19:22:15 UTC:2/4:0:6b297c67.16f1e:app-tr_TR:ORTAM:inline_code_block PL/pgSQL fonksiyonu, 1. satır, RAISE içinde
+2026-12-21 19:22:15.149 UTC:127.0.0.1(61340):postgres@postgres:[93982]:24:00000:2026-12-21 19:22:15 UTC:2/4:0:6b297c67.16f1e:app-tr_TR:YER: exec_stmt_raise, pl_exec.c:3939
+2026-12-21 19:22:15.149 UTC:127.0.0.1(61340):postgres@postgres:[93982]:25:00000:2026-12-21 19:22:15 UTC:2/5:0:6b297c67.16f1e:app-tr_TR:LOG:  00000: komut: DO $$BEGIN RAISE WARNING 'warning'; END$$;
+2026-12-21 19:22:15.149 UTC:127.0.0.1(61340):postgres@postgres:[93982]:26:00000:2026-12-21 19:22:15 UTC:2/5:0:6b297c67.16f1e:app-tr_TR:YER: exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.149 UTC:127.0.0.1(61340):postgres@postgres:[93982]:27:01000:2026-12-21 19:22:15 UTC:2/5:0:6b297c67.16f1e:app-tr_TR:UYARI:  01000: warning
+2026-12-21 19:22:15.149 UTC:127.0.0.1(61340):postgres@postgres:[93982]:28:01000:2026-12-21 19:22:15 UTC:2/5:0:6b297c67.16f1e:app-tr_TR:ORTAM:inline_code_block PL/pgSQL fonksiyonu, 1. satır, RAISE içinde
+2026-12-21 19:22:15.149 UTC:127.0.0.1(61340):postgres@postgres:[93982]:29:01000:2026-12-21 19:22:15 UTC:2/5:0:6b297c67.16f1e:app-tr_TR:YER: exec_stmt_raise, pl_exec.c:3939
+2026-12-21 19:22:15.149 UTC:127.0.0.1(61340):postgres@postgres:[93982]:30:00000:2026-12-21 19:22:15 UTC:2/6:0:6b297c67.16f1e:app-tr_TR:LOG:  00000: komut: DO $$BEGIN EXECUTE 'SELECT no_such_column FROM pg_class'; END$$;
+2026-12-21 19:22:15.149 UTC:127.0.0.1(61340):postgres@postgres:[93982]:31:00000:2026-12-21 19:22:15 UTC:2/6:0:6b297c67.16f1e:app-tr_TR:YER: exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.149 UTC:127.0.0.1(61340):postgres@postgres:[93982]:32:42703:2026-12-21 19:22:15 UTC:2/6:0:6b297c67.16f1e:app-tr_TR:HATA:  42703: "no_such_column" sütunu mevcut değil 8 karakterinde 
+2026-12-21 19:22:15.149 UTC:127.0.0.1(61340):postgres@postgres:[93982]:33:42703:2026-12-21 19:22:15 UTC:2/6:0:6b297c67.16f1e:app-tr_TR:SORGU:SELECT no_such_column FROM pg_class
+2026-12-21 19:22:15.149 UTC:127.0.0.1(61340):postgres@postgres:[93982]:34:42703:2026-12-21 19:22:15 UTC:2/6:0:6b297c67.16f1e:app-tr_TR:ORTAM:inline_code_block PL/pgSQL fonksiyonu, 1. satır, EXECUTE içinde
+2026-12-21 19:22:15.149 UTC:127.0.0.1(61340):postgres@postgres:[93982]:35:42703:2026-12-21 19:22:15 UTC:2/6:0:6b297c67.16f1e:app-tr_TR:YER: errorMissingColumn, parse_relation.c:3859
+2026-12-21 19:22:15.149 UTC:127.0.0.1(61340):postgres@postgres:[93982]:36:42703:2026-12-21 19:22:15 UTC:2/6:0:6b297c67.16f1e:app-tr_TR:KOMUT:  DO $$BEGIN EXECUTE 'SELECT no_such_column FROM pg_class'; END$$;
+2026-12-21 19:22:15.149 UTC:127.0.0.1(61340):postgres@postgres:[93982]:37:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f1e:app-tr_TR:LOG:  00000: bağlantı bitti: oturum zamanı: 0:00:00.003 user=postgres database=postgres host=127.0.0.1 port=61340
+2026-12-21 19:22:15.149 UTC:127.0.0.1(61340):postgres@postgres:[93982]:38:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f1e:app-tr_TR:YER: log_disconnections, postgres.c:5201
+2026-12-21 19:22:15.168 UTC:127.0.0.1(61341):[unbekannt]@[unbekannt]:[93984]:1:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f20:[unbekannt]:LOG:  00000: Verbindung empfangen: Host=127.0.0.1 Port=61341
+2026-12-21 19:22:15.168 UTC:127.0.0.1(61341):[unbekannt]@[unbekannt]:[93984]:2:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f20:[unbekannt]:ORT:  BackendInitialize, backend_startup.c:243
+2026-12-21 19:22:15.168 UTC:127.0.0.1(61341):postgres@postgres:[93984]:3:00000:2026-12-21 19:22:15 UTC:3/1:0:6b297c67.16f20:[unbekannt]:LOG:  00000: Verbindung authentifiziert: Benutzer=>>postgres<< Methode=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-21 19:22:15.168 UTC:127.0.0.1(61341):postgres@postgres:[93984]:4:00000:2026-12-21 19:22:15 UTC:3/1:0:6b297c67.16f20:[unbekannt]:ORT:  ClientAuthentication, auth.c:660
+2026-12-21 19:22:15.168 UTC:127.0.0.1(61341):postgres@postgres:[93984]:5:00000:2026-12-21 19:22:15 UTC:3/1:0:6b297c67.16f20:[unbekannt]:LOG:  00000: Verbindung autorisiert: Benutzer=postgres Datenbank=postgres application_name=app-ja_JP
+2026-12-21 19:22:15.168 UTC:127.0.0.1(61341):postgres@postgres:[93984]:6:00000:2026-12-21 19:22:15 UTC:3/1:0:6b297c67.16f20:[unbekannt]:ORT:  PerformAuthentication, postinit.c:309
+2026-12-21 19:22:15.170 UTC:127.0.0.1(61341):postgres@postgres:[93984]:7:00000:2026-12-21 19:22:15 UTC:3/2:0:6b297c67.16f20:app-ja_JP:LOG:  00000: 文: SELECT 1/0;
+2026-12-21 19:22:15.170 UTC:127.0.0.1(61341):postgres@postgres:[93984]:8:00000:2026-12-21 19:22:15 UTC:3/2:0:6b297c67.16f20:app-ja_JP:場所:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.170 UTC:127.0.0.1(61341):postgres@postgres:[93984]:9:22012:2026-12-21 19:22:15 UTC:3/2:0:6b297c67.16f20:app-ja_JP:ERROR:  22012: 0 による除算が行われました
+2026-12-21 19:22:15.170 UTC:127.0.0.1(61341):postgres@postgres:[93984]:10:22012:2026-12-21 19:22:15 UTC:3/2:0:6b297c67.16f20:app-ja_JP:場所:  int4div, int.c:872
+2026-12-21 19:22:15.170 UTC:127.0.0.1(61341):postgres@postgres:[93984]:11:22012:2026-12-21 19:22:15 UTC:3/2:0:6b297c67.16f20:app-ja_JP:文:  SELECT 1/0;
+2026-12-21 19:22:15.170 UTC:127.0.0.1(61341):postgres@postgres:[93984]:12:00000:2026-12-21 19:22:15 UTC:3/3:0:6b297c67.16f20:app-ja_JP:LOG:  00000: 文: SELECT no_such_fn();
+2026-12-21 19:22:15.170 UTC:127.0.0.1(61341):postgres@postgres:[93984]:13:00000:2026-12-21 19:22:15 UTC:3/3:0:6b297c67.16f20:app-ja_JP:場所:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.170 UTC:127.0.0.1(61341):postgres@postgres:[93984]:14:42883:2026-12-21 19:22:15 UTC:3/3:0:6b297c67.16f20:app-ja_JP:ERROR:  42883: 関数no_such_fn()は存在しません(8文字目)
+2026-12-21 19:22:15.170 UTC:127.0.0.1(61341):postgres@postgres:[93984]:15:42883:2026-12-21 19:22:15 UTC:3/3:0:6b297c67.16f20:app-ja_JP:ヒント:  指定した名前と引数型に合致する関数がありません。明示的な型変換が必要かもしれません。
+2026-12-21 19:22:15.170 UTC:127.0.0.1(61341):postgres@postgres:[93984]:16:42883:2026-12-21 19:22:15 UTC:3/3:0:6b297c67.16f20:app-ja_JP:場所:  ParseFuncOrColumn, parse_func.c:636
+2026-12-21 19:22:15.170 UTC:127.0.0.1(61341):postgres@postgres:[93984]:17:42883:2026-12-21 19:22:15 UTC:3/3:0:6b297c67.16f20:app-ja_JP:文:  SELECT no_such_fn();
+2026-12-21 19:22:15.170 UTC:127.0.0.1(61341):postgres@postgres:[93984]:18:00000:2026-12-21 19:22:15 UTC:3/4:0:6b297c67.16f20:app-ja_JP:LOG:  00000: 文: DO $$BEGIN RAISE NOTICE 'notice' USING DETAIL = 'detail', HINT = 'hint'; END$$;
+2026-12-21 19:22:15.170 UTC:127.0.0.1(61341):postgres@postgres:[93984]:19:00000:2026-12-21 19:22:15 UTC:3/4:0:6b297c67.16f20:app-ja_JP:場所:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.171 UTC:127.0.0.1(61341):postgres@postgres:[93984]:20:00000:2026-12-21 19:22:15 UTC:3/4:0:6b297c67.16f20:app-ja_JP:NOTICE:  00000: notice
+2026-12-21 19:22:15.171 UTC:127.0.0.1(61341):postgres@postgres:[93984]:21:00000:2026-12-21 19:22:15 UTC:3/4:0:6b297c67.16f20:app-ja_JP:詳細:  detail
+2026-12-21 19:22:15.171 UTC:127.0.0.1(61341):postgres@postgres:[93984]:22:00000:2026-12-21 19:22:15 UTC:3/4:0:6b297c67.16f20:app-ja_JP:ヒント:  hint
+2026-12-21 19:22:15.171 UTC:127.0.0.1(61341):postgres@postgres:[93984]:23:00000:2026-12-21 19:22:15 UTC:3/4:0:6b297c67.16f20:app-ja_JP:文脈:  PL/pgSQL関数inline_code_blockの1行目 - RAISE
+2026-12-21 19:22:15.171 UTC:127.0.0.1(61341):postgres@postgres:[93984]:24:00000:2026-12-21 19:22:15 UTC:3/4:0:6b297c67.16f20:app-ja_JP:場所:  exec_stmt_raise, pl_exec.c:3939
+2026-12-21 19:22:15.171 UTC:127.0.0.1(61341):postgres@postgres:[93984]:25:00000:2026-12-21 19:22:15 UTC:3/5:0:6b297c67.16f20:app-ja_JP:LOG:  00000: 文: DO $$BEGIN RAISE WARNING 'warning'; END$$;
+2026-12-21 19:22:15.171 UTC:127.0.0.1(61341):postgres@postgres:[93984]:26:00000:2026-12-21 19:22:15 UTC:3/5:0:6b297c67.16f20:app-ja_JP:場所:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.171 UTC:127.0.0.1(61341):postgres@postgres:[93984]:27:01000:2026-12-21 19:22:15 UTC:3/5:0:6b297c67.16f20:app-ja_JP:WARNING:  01000: warning
+2026-12-21 19:22:15.171 UTC:127.0.0.1(61341):postgres@postgres:[93984]:28:01000:2026-12-21 19:22:15 UTC:3/5:0:6b297c67.16f20:app-ja_JP:文脈:  PL/pgSQL関数inline_code_blockの1行目 - RAISE
+2026-12-21 19:22:15.171 UTC:127.0.0.1(61341):postgres@postgres:[93984]:29:01000:2026-12-21 19:22:15 UTC:3/5:0:6b297c67.16f20:app-ja_JP:場所:  exec_stmt_raise, pl_exec.c:3939
+2026-12-21 19:22:15.171 UTC:127.0.0.1(61341):postgres@postgres:[93984]:30:00000:2026-12-21 19:22:15 UTC:3/6:0:6b297c67.16f20:app-ja_JP:LOG:  00000: 文: DO $$BEGIN EXECUTE 'SELECT no_such_column FROM pg_class'; END$$;
+2026-12-21 19:22:15.171 UTC:127.0.0.1(61341):postgres@postgres:[93984]:31:00000:2026-12-21 19:22:15 UTC:3/6:0:6b297c67.16f20:app-ja_JP:場所:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.171 UTC:127.0.0.1(61341):postgres@postgres:[93984]:32:42703:2026-12-21 19:22:15 UTC:3/6:0:6b297c67.16f20:app-ja_JP:ERROR:  42703: 列"no_such_column"は存在しません(8文字目)
+2026-12-21 19:22:15.171 UTC:127.0.0.1(61341):postgres@postgres:[93984]:33:42703:2026-12-21 19:22:15 UTC:3/6:0:6b297c67.16f20:app-ja_JP:問い合わせ:  SELECT no_such_column FROM pg_class
+2026-12-21 19:22:15.171 UTC:127.0.0.1(61341):postgres@postgres:[93984]:34:42703:2026-12-21 19:22:15 UTC:3/6:0:6b297c67.16f20:app-ja_JP:文脈:  PL/pgSQL関数inline_code_blockの1行目 - EXECUTE
+2026-12-21 19:22:15.171 UTC:127.0.0.1(61341):postgres@postgres:[93984]:35:42703:2026-12-21 19:22:15 UTC:3/6:0:6b297c67.16f20:app-ja_JP:場所:  errorMissingColumn, parse_relation.c:3859
+2026-12-21 19:22:15.171 UTC:127.0.0.1(61341):postgres@postgres:[93984]:36:42703:2026-12-21 19:22:15 UTC:3/6:0:6b297c67.16f20:app-ja_JP:文:  DO $$BEGIN EXECUTE 'SELECT no_such_column FROM pg_class'; END$$;
+2026-12-21 19:22:15.171 UTC:127.0.0.1(61341):postgres@postgres:[93984]:37:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f20:app-ja_JP:LOG:  00000: 接続を切断: セッション時間: 0:00:00.003 ユーザー=postgres データベース=postgres ホスト=127.0.0.1 port=61341
+2026-12-21 19:22:15.171 UTC:127.0.0.1(61341):postgres@postgres:[93984]:38:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f20:app-ja_JP:場所:  log_disconnections, postgres.c:5201
+2026-12-21 19:22:15.190 UTC:127.0.0.1(61342):[unbekannt]@[unbekannt]:[93986]:1:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f22:[unbekannt]:LOG:  00000: Verbindung empfangen: Host=127.0.0.1 Port=61342
+2026-12-21 19:22:15.190 UTC:127.0.0.1(61342):[unbekannt]@[unbekannt]:[93986]:2:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f22:[unbekannt]:ORT:  BackendInitialize, backend_startup.c:243
+2026-12-21 19:22:15.190 UTC:127.0.0.1(61342):postgres@postgres:[93986]:3:00000:2026-12-21 19:22:15 UTC:4/1:0:6b297c67.16f22:[unbekannt]:LOG:  00000: Verbindung authentifiziert: Benutzer=>>postgres<< Methode=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-21 19:22:15.190 UTC:127.0.0.1(61342):postgres@postgres:[93986]:4:00000:2026-12-21 19:22:15 UTC:4/1:0:6b297c67.16f22:[unbekannt]:ORT:  ClientAuthentication, auth.c:660
+2026-12-21 19:22:15.190 UTC:127.0.0.1(61342):postgres@postgres:[93986]:5:00000:2026-12-21 19:22:15 UTC:4/1:0:6b297c67.16f22:[unbekannt]:LOG:  00000: Verbindung autorisiert: Benutzer=postgres Datenbank=postgres application_name=app-ko_KR
+2026-12-21 19:22:15.190 UTC:127.0.0.1(61342):postgres@postgres:[93986]:6:00000:2026-12-21 19:22:15 UTC:4/1:0:6b297c67.16f22:[unbekannt]:ORT:  PerformAuthentication, postinit.c:309
+2026-12-21 19:22:15.192 UTC:127.0.0.1(61342):postgres@postgres:[93986]:7:00000:2026-12-21 19:22:15 UTC:4/2:0:6b297c67.16f22:app-ko_KR:로그:  00000: 명령 구문: SELECT 1/0;
+2026-12-21 19:22:15.192 UTC:127.0.0.1(61342):postgres@postgres:[93986]:8:00000:2026-12-21 19:22:15 UTC:4/2:0:6b297c67.16f22:app-ko_KR:위치: exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.192 UTC:127.0.0.1(61342):postgres@postgres:[93986]:9:22012:2026-12-21 19:22:15 UTC:4/2:0:6b297c67.16f22:app-ko_KR:오류:  22012: 0으로는 나눌수 없습니다.
+2026-12-21 19:22:15.192 UTC:127.0.0.1(61342):postgres@postgres:[93986]:10:22012:2026-12-21 19:22:15 UTC:4/2:0:6b297c67.16f22:app-ko_KR:위치: int4div, int.c:872
+2026-12-21 19:22:15.192 UTC:127.0.0.1(61342):postgres@postgres:[93986]:11:22012:2026-12-21 19:22:15 UTC:4/2:0:6b297c67.16f22:app-ko_KR:명령 구문:  SELECT 1/0;
+2026-12-21 19:22:15.192 UTC:127.0.0.1(61342):postgres@postgres:[93986]:12:00000:2026-12-21 19:22:15 UTC:4/3:0:6b297c67.16f22:app-ko_KR:로그:  00000: 명령 구문: SELECT no_such_fn();
+2026-12-21 19:22:15.192 UTC:127.0.0.1(61342):postgres@postgres:[93986]:13:00000:2026-12-21 19:22:15 UTC:4/3:0:6b297c67.16f22:app-ko_KR:위치: exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.192 UTC:127.0.0.1(61342):postgres@postgres:[93986]:14:42883:2026-12-21 19:22:15 UTC:4/3:0:6b297c67.16f22:app-ko_KR:오류:  42883: no_such_fn() 이름의 함수가 없음 8 번째 문자 부근
+2026-12-21 19:22:15.192 UTC:127.0.0.1(61342):postgres@postgres:[93986]:15:42883:2026-12-21 19:22:15 UTC:4/3:0:6b297c67.16f22:app-ko_KR:힌트:  지정된 이름 및 인자 자료형과 일치하는 함수가 없습니다. 명시적 형변환자를 추가해야 할 수도 있습니다.
+2026-12-21 19:22:15.192 UTC:127.0.0.1(61342):postgres@postgres:[93986]:16:42883:2026-12-21 19:22:15 UTC:4/3:0:6b297c67.16f22:app-ko_KR:위치: ParseFuncOrColumn, parse_func.c:636
+2026-12-21 19:22:15.192 UTC:127.0.0.1(61342):postgres@postgres:[93986]:17:42883:2026-12-21 19:22:15 UTC:4/3:0:6b297c67.16f22:app-ko_KR:명령 구문:  SELECT no_such_fn();
+2026-12-21 19:22:15.192 UTC:127.0.0.1(61342):postgres@postgres:[93986]:18:00000:2026-12-21 19:22:15 UTC:4/4:0:6b297c67.16f22:app-ko_KR:로그:  00000: 명령 구문: DO $$BEGIN RAISE NOTICE 'notice' USING DETAIL = 'detail', HINT = 'hint'; END$$;
+2026-12-21 19:22:15.192 UTC:127.0.0.1(61342):postgres@postgres:[93986]:19:00000:2026-12-21 19:22:15 UTC:4/4:0:6b297c67.16f22:app-ko_KR:위치: exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.193 UTC:127.0.0.1(61342):postgres@postgres:[93986]:20:00000:2026-12-21 19:22:15 UTC:4/4:0:6b297c67.16f22:app-ko_KR:알림:  00000: notice
+2026-12-21 19:22:15.193 UTC:127.0.0.1(61342):postgres@postgres:[93986]:21:00000:2026-12-21 19:22:15 UTC:4/4:0:6b297c67.16f22:app-ko_KR:상세정보:  detail
+2026-12-21 19:22:15.193 UTC:127.0.0.1(61342):postgres@postgres:[93986]:22:00000:2026-12-21 19:22:15 UTC:4/4:0:6b297c67.16f22:app-ko_KR:힌트:  hint
+2026-12-21 19:22:15.193 UTC:127.0.0.1(61342):postgres@postgres:[93986]:23:00000:2026-12-21 19:22:15 UTC:4/4:0:6b297c67.16f22:app-ko_KR:내용:  PL/pgSQL 함수 "inline_code_block" 의 1번째 RAISE
+2026-12-21 19:22:15.193 UTC:127.0.0.1(61342):postgres@postgres:[93986]:24:00000:2026-12-21 19:22:15 UTC:4/4:0:6b297c67.16f22:app-ko_KR:위치: exec_stmt_raise, pl_exec.c:3939
+2026-12-21 19:22:15.193 UTC:127.0.0.1(61342):postgres@postgres:[93986]:25:00000:2026-12-21 19:22:15 UTC:4/5:0:6b297c67.16f22:app-ko_KR:로그:  00000: 명령 구문: DO $$BEGIN RAISE WARNING 'warning'; END$$;
+2026-12-21 19:22:15.193 UTC:127.0.0.1(61342):postgres@postgres:[93986]:26:00000:2026-12-21 19:22:15 UTC:4/5:0:6b297c67.16f22:app-ko_KR:위치: exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.193 UTC:127.0.0.1(61342):postgres@postgres:[93986]:27:01000:2026-12-21 19:22:15 UTC:4/5:0:6b297c67.16f22:app-ko_KR:경고:  01000: warning
+2026-12-21 19:22:15.193 UTC:127.0.0.1(61342):postgres@postgres:[93986]:28:01000:2026-12-21 19:22:15 UTC:4/5:0:6b297c67.16f22:app-ko_KR:내용:  PL/pgSQL 함수 "inline_code_block" 의 1번째 RAISE
+2026-12-21 19:22:15.193 UTC:127.0.0.1(61342):postgres@postgres:[93986]:29:01000:2026-12-21 19:22:15 UTC:4/5:0:6b297c67.16f22:app-ko_KR:위치: exec_stmt_raise, pl_exec.c:3939
+2026-12-21 19:22:15.193 UTC:127.0.0.1(61342):postgres@postgres:[93986]:30:00000:2026-12-21 19:22:15 UTC:4/6:0:6b297c67.16f22:app-ko_KR:로그:  00000: 명령 구문: DO $$BEGIN EXECUTE 'SELECT no_such_column FROM pg_class'; END$$;
+2026-12-21 19:22:15.193 UTC:127.0.0.1(61342):postgres@postgres:[93986]:31:00000:2026-12-21 19:22:15 UTC:4/6:0:6b297c67.16f22:app-ko_KR:위치: exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.193 UTC:127.0.0.1(61342):postgres@postgres:[93986]:32:42703:2026-12-21 19:22:15 UTC:4/6:0:6b297c67.16f22:app-ko_KR:오류:  42703: "no_such_column" 이름의 칼럼은 없습니다 8 번째 문자 부근
+2026-12-21 19:22:15.193 UTC:127.0.0.1(61342):postgres@postgres:[93986]:33:42703:2026-12-21 19:22:15 UTC:4/6:0:6b297c67.16f22:app-ko_KR:쿼리:SELECT no_such_column FROM pg_class
+2026-12-21 19:22:15.193 UTC:127.0.0.1(61342):postgres@postgres:[93986]:34:42703:2026-12-21 19:22:15 UTC:4/6:0:6b297c67.16f22:app-ko_KR:내용:  PL/pgSQL 함수 "inline_code_block" 의 1번째 EXECUTE
+2026-12-21 19:22:15.193 UTC:127.0.0.1(61342):postgres@postgres:[93986]:35:42703:2026-12-21 19:22:15 UTC:4/6:0:6b297c67.16f22:app-ko_KR:위치: errorMissingColumn, parse_relation.c:3859
+2026-12-21 19:22:15.193 UTC:127.0.0.1(61342):postgres@postgres:[93986]:36:42703:2026-12-21 19:22:15 UTC:4/6:0:6b297c67.16f22:app-ko_KR:명령 구문:  DO $$BEGIN EXECUTE 'SELECT no_such_column FROM pg_class'; END$$;
+2026-12-21 19:22:15.194 UTC:127.0.0.1(61342):postgres@postgres:[93986]:37:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f22:app-ko_KR:로그:  00000: 연결종료: 세션 시간: 0:00:00.003 사용자=postgres 데이터베이스=postgres 호스트=127.0.0.1 port=61342
+2026-12-21 19:22:15.194 UTC:127.0.0.1(61342):postgres@postgres:[93986]:38:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f22:app-ko_KR:위치: log_disconnections, postgres.c:5201
+2026-12-21 19:22:15.213 UTC:127.0.0.1(61343):[unbekannt]@[unbekannt]:[93988]:1:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f24:[unbekannt]:LOG:  00000: Verbindung empfangen: Host=127.0.0.1 Port=61343
+2026-12-21 19:22:15.213 UTC:127.0.0.1(61343):[unbekannt]@[unbekannt]:[93988]:2:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f24:[unbekannt]:ORT:  BackendInitialize, backend_startup.c:243
+2026-12-21 19:22:15.213 UTC:127.0.0.1(61343):postgres@postgres:[93988]:3:00000:2026-12-21 19:22:15 UTC:5/1:0:6b297c67.16f24:[unbekannt]:LOG:  00000: Verbindung authentifiziert: Benutzer=>>postgres<< Methode=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-21 19:22:15.213 UTC:127.0.0.1(61343):postgres@postgres:[93988]:4:00000:2026-12-21 19:22:15 UTC:5/1:0:6b297c67.16f24:[unbekannt]:ORT:  ClientAuthentication, auth.c:660
+2026-12-21 19:22:15.213 UTC:127.0.0.1(61343):postgres@postgres:[93988]:5:00000:2026-12-21 19:22:15 UTC:5/1:0:6b297c67.16f24:[unbekannt]:LOG:  00000: Verbindung autorisiert: Benutzer=postgres Datenbank=postgres application_name=app-ru_RU
+2026-12-21 19:22:15.213 UTC:127.0.0.1(61343):postgres@postgres:[93988]:6:00000:2026-12-21 19:22:15 UTC:5/1:0:6b297c67.16f24:[unbekannt]:ORT:  PerformAuthentication, postinit.c:309
+2026-12-21 19:22:15.215 UTC:127.0.0.1(61343):postgres@postgres:[93988]:7:00000:2026-12-21 19:22:15 UTC:5/2:0:6b297c67.16f24:app-ru_RU:СООБЩЕНИЕ:  00000: оператор: SELECT 1/0;
+2026-12-21 19:22:15.215 UTC:127.0.0.1(61343):postgres@postgres:[93988]:8:00000:2026-12-21 19:22:15 UTC:5/2:0:6b297c67.16f24:app-ru_RU:ПОЛОЖЕНИЕ: exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.215 UTC:127.0.0.1(61343):postgres@postgres:[93988]:9:22012:2026-12-21 19:22:15 UTC:5/2:0:6b297c67.16f24:app-ru_RU:ОШИБКА:  22012: деление на ноль
+2026-12-21 19:22:15.215 UTC:127.0.0.1(61343):postgres@postgres:[93988]:10:22012:2026-12-21 19:22:15 UTC:5/2:0:6b297c67.16f24:app-ru_RU:ПОЛОЖЕНИЕ: int4div, int.c:872
+2026-12-21 19:22:15.215 UTC:127.0.0.1(61343):postgres@postgres:[93988]:11:22012:2026-12-21 19:22:15 UTC:5/2:0:6b297c67.16f24:app-ru_RU:ОПЕРАТОР:  SELECT 1/0;
+2026-12-21 19:22:15.215 UTC:127.0.0.1(61343):postgres@postgres:[93988]:12:00000:2026-12-21 19:22:15 UTC:5/3:0:6b297c67.16f24:app-ru_RU:СООБЩЕНИЕ:  00000: оператор: SELECT no_such_fn();
+2026-12-21 19:22:15.215 UTC:127.0.0.1(61343):postgres@postgres:[93988]:13:00000:2026-12-21 19:22:15 UTC:5/3:0:6b297c67.16f24:app-ru_RU:ПОЛОЖЕНИЕ: exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.215 UTC:127.0.0.1(61343):postgres@postgres:[93988]:14:42883:2026-12-21 19:22:15 UTC:5/3:0:6b297c67.16f24:app-ru_RU:ОШИБКА:  42883: функция no_such_fn() не существует (символ 8)
+2026-12-21 19:22:15.215 UTC:127.0.0.1(61343):postgres@postgres:[93988]:15:42883:2026-12-21 19:22:15 UTC:5/3:0:6b297c67.16f24:app-ru_RU:ПОДСКАЗКА:  Функция с данными именем и типами аргументов не найдена. Возможно, вам следует добавить явные приведения типов.
+2026-12-21 19:22:15.215 UTC:127.0.0.1(61343):postgres@postgres:[93988]:16:42883:2026-12-21 19:22:15 UTC:5/3:0:6b297c67.16f24:app-ru_RU:ПОЛОЖЕНИЕ: ParseFuncOrColumn, parse_func.c:636
+2026-12-21 19:22:15.215 UTC:127.0.0.1(61343):postgres@postgres:[93988]:17:42883:2026-12-21 19:22:15 UTC:5/3:0:6b297c67.16f24:app-ru_RU:ОПЕРАТОР:  SELECT no_such_fn();
+2026-12-21 19:22:15.215 UTC:127.0.0.1(61343):postgres@postgres:[93988]:18:00000:2026-12-21 19:22:15 UTC:5/4:0:6b297c67.16f24:app-ru_RU:СООБЩЕНИЕ:  00000: оператор: DO $$BEGIN RAISE NOTICE 'notice' USING DETAIL = 'detail', HINT = 'hint'; END$$;
+2026-12-21 19:22:15.215 UTC:127.0.0.1(61343):postgres@postgres:[93988]:19:00000:2026-12-21 19:22:15 UTC:5/4:0:6b297c67.16f24:app-ru_RU:ПОЛОЖЕНИЕ: exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.216 UTC:127.0.0.1(61343):postgres@postgres:[93988]:20:00000:2026-12-21 19:22:15 UTC:5/4:0:6b297c67.16f24:app-ru_RU:ЗАМЕЧАНИЕ:  00000: notice
+2026-12-21 19:22:15.216 UTC:127.0.0.1(61343):postgres@postgres:[93988]:21:00000:2026-12-21 19:22:15 UTC:5/4:0:6b297c67.16f24:app-ru_RU:ПОДРОБНОСТИ:  detail
+2026-12-21 19:22:15.216 UTC:127.0.0.1(61343):postgres@postgres:[93988]:22:00000:2026-12-21 19:22:15 UTC:5/4:0:6b297c67.16f24:app-ru_RU:ПОДСКАЗКА:  hint
+2026-12-21 19:22:15.216 UTC:127.0.0.1(61343):postgres@postgres:[93988]:23:00000:2026-12-21 19:22:15 UTC:5/4:0:6b297c67.16f24:app-ru_RU:КОНТЕКСТ:  функция PL/pgSQL inline_code_block, строка 1, оператор RAISE
+2026-12-21 19:22:15.216 UTC:127.0.0.1(61343):postgres@postgres:[93988]:24:00000:2026-12-21 19:22:15 UTC:5/4:0:6b297c67.16f24:app-ru_RU:ПОЛОЖЕНИЕ: exec_stmt_raise, pl_exec.c:3939
+2026-12-21 19:22:15.216 UTC:127.0.0.1(61343):postgres@postgres:[93988]:25:00000:2026-12-21 19:22:15 UTC:5/5:0:6b297c67.16f24:app-ru_RU:СООБЩЕНИЕ:  00000: оператор: DO $$BEGIN RAISE WARNING 'warning'; END$$;
+2026-12-21 19:22:15.216 UTC:127.0.0.1(61343):postgres@postgres:[93988]:26:00000:2026-12-21 19:22:15 UTC:5/5:0:6b297c67.16f24:app-ru_RU:ПОЛОЖЕНИЕ: exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.216 UTC:127.0.0.1(61343):postgres@postgres:[93988]:27:01000:2026-12-21 19:22:15 UTC:5/5:0:6b297c67.16f24:app-ru_RU:ПРЕДУПРЕЖДЕНИЕ:  01000: warning
+2026-12-21 19:22:15.216 UTC:127.0.0.1(61343):postgres@postgres:[93988]:28:01000:2026-12-21 19:22:15 UTC:5/5:0:6b297c67.16f24:app-ru_RU:КОНТЕКСТ:  функция PL/pgSQL inline_code_block, строка 1, оператор RAISE
+2026-12-21 19:22:15.216 UTC:127.0.0.1(61343):postgres@postgres:[93988]:29:01000:2026-12-21 19:22:15 UTC:5/5:0:6b297c67.16f24:app-ru_RU:ПОЛОЖЕНИЕ: exec_stmt_raise, pl_exec.c:3939
+2026-12-21 19:22:15.216 UTC:127.0.0.1(61343):postgres@postgres:[93988]:30:00000:2026-12-21 19:22:15 UTC:5/6:0:6b297c67.16f24:app-ru_RU:СООБЩЕНИЕ:  00000: оператор: DO $$BEGIN EXECUTE 'SELECT no_such_column FROM pg_class'; END$$;
+2026-12-21 19:22:15.216 UTC:127.0.0.1(61343):postgres@postgres:[93988]:31:00000:2026-12-21 19:22:15 UTC:5/6:0:6b297c67.16f24:app-ru_RU:ПОЛОЖЕНИЕ: exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.216 UTC:127.0.0.1(61343):postgres@postgres:[93988]:32:42703:2026-12-21 19:22:15 UTC:5/6:0:6b297c67.16f24:app-ru_RU:ОШИБКА:  42703: столбец "no_such_column" не существует (символ 8)
+2026-12-21 19:22:15.216 UTC:127.0.0.1(61343):postgres@postgres:[93988]:33:42703:2026-12-21 19:22:15 UTC:5/6:0:6b297c67.16f24:app-ru_RU:ЗАПРОС:  SELECT no_such_column FROM pg_class
+2026-12-21 19:22:15.216 UTC:127.0.0.1(61343):postgres@postgres:[93988]:34:42703:2026-12-21 19:22:15 UTC:5/6:0:6b297c67.16f24:app-ru_RU:КОНТЕКСТ:  функция PL/pgSQL inline_code_block, строка 1, оператор EXECUTE
+2026-12-21 19:22:15.216 UTC:127.0.0.1(61343):postgres@postgres:[93988]:35:42703:2026-12-21 19:22:15 UTC:5/6:0:6b297c67.16f24:app-ru_RU:ПОЛОЖЕНИЕ: errorMissingColumn, parse_relation.c:3859
+2026-12-21 19:22:15.216 UTC:127.0.0.1(61343):postgres@postgres:[93988]:36:42703:2026-12-21 19:22:15 UTC:5/6:0:6b297c67.16f24:app-ru_RU:ОПЕРАТОР:  DO $$BEGIN EXECUTE 'SELECT no_such_column FROM pg_class'; END$$;
+2026-12-21 19:22:15.216 UTC:127.0.0.1(61343):postgres@postgres:[93988]:37:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f24:app-ru_RU:СООБЩЕНИЕ:  00000: отключение: время сеанса: 0:00:00.003 пользователь=postgres база данных=postgres компьютер=127.0.0.1 port=61343
+2026-12-21 19:22:15.216 UTC:127.0.0.1(61343):postgres@postgres:[93988]:38:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f24:app-ru_RU:ПОЛОЖЕНИЕ: log_disconnections, postgres.c:5201
+2026-12-21 19:22:15.236 UTC:::1(61344):[unbekannt]@[unbekannt]:[93990]:1:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f26:[unbekannt]:LOG:  00000: Verbindung empfangen: Host=::1 Port=61344
+2026-12-21 19:22:15.236 UTC:::1(61344):[unbekannt]@[unbekannt]:[93990]:2:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f26:[unbekannt]:ORT:  BackendInitialize, backend_startup.c:243
+2026-12-21 19:22:15.236 UTC:::1(61344):postgres@postgres:[93990]:3:00000:2026-12-21 19:22:15 UTC:6/1:0:6b297c67.16f26:[unbekannt]:LOG:  00000: Verbindung authentifiziert: Benutzer=>>postgres<< Methode=trust (/var/lib/postgresql/18/data/pg_hba.conf:121)
+2026-12-21 19:22:15.236 UTC:::1(61344):postgres@postgres:[93990]:4:00000:2026-12-21 19:22:15 UTC:6/1:0:6b297c67.16f26:[unbekannt]:ORT:  ClientAuthentication, auth.c:660
+2026-12-21 19:22:15.236 UTC:::1(61344):postgres@postgres:[93990]:5:00000:2026-12-21 19:22:15 UTC:6/1:0:6b297c67.16f26:[unbekannt]:LOG:  00000: Verbindung autorisiert: Benutzer=postgres Datenbank=postgres application_name=LOG
+2026-12-21 19:22:15.236 UTC:::1(61344):postgres@postgres:[93990]:6:00000:2026-12-21 19:22:15 UTC:6/1:0:6b297c67.16f26:[unbekannt]:ORT:  PerformAuthentication, postinit.c:309
+2026-12-21 19:22:15.237 UTC:::1(61344):postgres@postgres:[93990]:7:00000:2026-12-21 19:22:15 UTC:6/2:0:6b297c67.16f26:LOG:LOG:  00000: Anweisung: SELECT 1
+2026-12-21 19:22:15.237 UTC:::1(61344):postgres@postgres:[93990]:8:00000:2026-12-21 19:22:15 UTC:6/2:0:6b297c67.16f26:LOG:ORT:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.237 UTC:::1(61344):postgres@postgres:[93990]:9:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f26:LOG:LOG:  00000: Verbindungsende: Sitzungszeit: 0:00:00.001 Benutzer=postgres Datenbank=postgres Host=::1 port=61344
+2026-12-21 19:22:15.237 UTC:::1(61344):postgres@postgres:[93990]:10:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f26:LOG:ORT:  log_disconnections, postgres.c:5201
+2026-12-21 19:22:15.256 UTC:::1(61345):[unbekannt]@[unbekannt]:[93992]:1:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f28:[unbekannt]:LOG:  00000: Verbindung empfangen: Host=::1 Port=61345
+2026-12-21 19:22:15.256 UTC:::1(61345):[unbekannt]@[unbekannt]:[93992]:2:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f28:[unbekannt]:ORT:  BackendInitialize, backend_startup.c:243
+2026-12-21 19:22:15.257 UTC:::1(61345):postgres@postgres:[93992]:3:00000:2026-12-21 19:22:15 UTC:7/1:0:6b297c67.16f28:[unbekannt]:LOG:  00000: Verbindung authentifiziert: Benutzer=>>postgres<< Methode=trust (/var/lib/postgresql/18/data/pg_hba.conf:121)
+2026-12-21 19:22:15.257 UTC:::1(61345):postgres@postgres:[93992]:4:00000:2026-12-21 19:22:15 UTC:7/1:0:6b297c67.16f28:[unbekannt]:ORT:  ClientAuthentication, auth.c:660
+2026-12-21 19:22:15.257 UTC:::1(61345):postgres@postgres:[93992]:5:00000:2026-12-21 19:22:15 UTC:7/1:0:6b297c67.16f28:[unbekannt]:LOG:  00000: Verbindung autorisiert: Benutzer=postgres Datenbank=postgres
+2026-12-21 19:22:15.257 UTC:::1(61345):postgres@postgres:[93992]:6:00000:2026-12-21 19:22:15 UTC:7/1:0:6b297c67.16f28:[unbekannt]:ORT:  PerformAuthentication, postinit.c:309
+2026-12-21 19:22:15.258 UTC:::1(61345):postgres@postgres:[93992]:7:00000:2026-12-21 19:22:15 UTC:7/2:0:6b297c67.16f28:[unbekannt]:LOG:  00000: Anweisung: SELECT 2
+2026-12-21 19:22:15.258 UTC:::1(61345):postgres@postgres:[93992]:8:00000:2026-12-21 19:22:15 UTC:7/2:0:6b297c67.16f28:[unbekannt]:ORT:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.258 UTC:::1(61345):postgres@postgres:[93992]:9:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f28:[unbekannt]:LOG:  00000: Verbindungsende: Sitzungszeit: 0:00:00.001 Benutzer=postgres Datenbank=postgres Host=::1 port=61345
+2026-12-21 19:22:15.258 UTC:::1(61345):postgres@postgres:[93992]:10:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f28:[unbekannt]:ORT:  log_disconnections, postgres.c:5201
+2026-12-21 19:22:15.276 UTC:127.0.0.1(61346):[unbekannt]@[unbekannt]:[93994]:1:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f2a:[unbekannt]:LOG:  00000: Verbindung empfangen: Host=127.0.0.1 Port=61346
+2026-12-21 19:22:15.276 UTC:127.0.0.1(61346):[unbekannt]@[unbekannt]:[93994]:2:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f2a:[unbekannt]:ORT:  BackendInitialize, backend_startup.c:243
+2026-12-21 19:22:15.277 UTC:127.0.0.1(61346):postgres@no_such_db:[93994]:3:00000:2026-12-21 19:22:15 UTC:8/1:0:6b297c67.16f2a:[unbekannt]:LOG:  00000: Verbindung authentifiziert: Benutzer=>>postgres<< Methode=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-21 19:22:15.277 UTC:127.0.0.1(61346):postgres@no_such_db:[93994]:4:00000:2026-12-21 19:22:15 UTC:8/1:0:6b297c67.16f2a:[unbekannt]:ORT:  ClientAuthentication, auth.c:660
+2026-12-21 19:22:15.277 UTC:127.0.0.1(61346):postgres@no_such_db:[93994]:5:00000:2026-12-21 19:22:15 UTC:8/1:0:6b297c67.16f2a:[unbekannt]:LOG:  00000: Verbindung autorisiert: Benutzer=postgres Datenbank=no_such_db application_name=psql
+2026-12-21 19:22:15.277 UTC:127.0.0.1(61346):postgres@no_such_db:[93994]:6:00000:2026-12-21 19:22:15 UTC:8/1:0:6b297c67.16f2a:[unbekannt]:ORT:  PerformAuthentication, postinit.c:309
+2026-12-21 19:22:15.277 UTC:127.0.0.1(61346):postgres@no_such_db:[93994]:7:3D000:2026-12-21 19:22:15 UTC:8/1:0:6b297c67.16f2a:[unbekannt]:FATAL:  3D000: Datenbank >>no_such_db<< existiert nicht
+2026-12-21 19:22:15.277 UTC:127.0.0.1(61346):postgres@no_such_db:[93994]:8:3D000:2026-12-21 19:22:15 UTC:8/1:0:6b297c67.16f2a:[unbekannt]:ORT:  InitPostgres, postinit.c:1016
+2026-12-21 19:22:15.295 UTC:127.0.0.1(61347):[unbekannt]@[unbekannt]:[93996]:1:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f2c:[unbekannt]:LOG:  00000: Verbindung empfangen: Host=127.0.0.1 Port=61347
+2026-12-21 19:22:15.295 UTC:127.0.0.1(61347):[unbekannt]@[unbekannt]:[93996]:2:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f2c:[unbekannt]:ORT:  BackendInitialize, backend_startup.c:243
+2026-12-21 19:22:15.296 UTC:127.0.0.1(61347):postgres@postgres:[93996]:3:00000:2026-12-21 19:22:15 UTC:9/1:0:6b297c67.16f2c:[unbekannt]:LOG:  00000: Verbindung authentifiziert: Benutzer=>>postgres<< Methode=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-21 19:22:15.296 UTC:127.0.0.1(61347):postgres@postgres:[93996]:4:00000:2026-12-21 19:22:15 UTC:9/1:0:6b297c67.16f2c:[unbekannt]:ORT:  ClientAuthentication, auth.c:660
+2026-12-21 19:22:15.296 UTC:127.0.0.1(61347):postgres@postgres:[93996]:5:00000:2026-12-21 19:22:15 UTC:9/1:0:6b297c67.16f2c:[unbekannt]:LOG:  00000: Verbindung autorisiert: Benutzer=postgres Datenbank=postgres application_name=psql
+2026-12-21 19:22:15.296 UTC:127.0.0.1(61347):postgres@postgres:[93996]:6:00000:2026-12-21 19:22:15 UTC:9/1:0:6b297c67.16f2c:[unbekannt]:ORT:  PerformAuthentication, postinit.c:309
+2026-12-21 19:22:15.297 UTC:127.0.0.1(61347):postgres@postgres:[93996]:7:00000:2026-12-21 19:22:15 UTC:9/2:0:6b297c67.16f2c:psql:LOG:  00000: Anweisung: CHECKPOINT
+2026-12-21 19:22:15.297 UTC:127.0.0.1(61347):postgres@postgres:[93996]:8:00000:2026-12-21 19:22:15 UTC:9/2:0:6b297c67.16f2c:psql:ORT:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:15.297 UTC::@:[93970]:1:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f12:LOG:  00000: Checkpoint beginnt: immediate force wait
+2026-12-21 19:22:15.297 UTC::@:[93970]:2:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f12:ORT:  LogCheckpointStart, xlog.c:6708
+2026-12-21 19:22:15.299 UTC::@:[93970]:3:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f12:LOG:  00000: Checkpoint komplett: 15 Puffer geschrieben (0.1%), 3 SLRU-Puffer geschrieben; 0 WAL-Datei(en) hinzugef"ugt, 0 entfernt, 0 wiederverwendet; Schreiben=0,001 s, Sync=0,001 s, gesamt=0,003 s; sync. Dateien=16, l"angste=0,001 s, Durchschnitt=0.001 s; Entfernung=75 kB, Sch"atzung=75 kB; LSN=0/2CCB890, Redo-LSN=0/2CCB838
+2026-12-21 19:22:15.299 UTC::@:[93970]:4:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f12:ORT:  LogCheckpointEnd, xlog.c:6810
+2026-12-21 19:22:15.299 UTC:127.0.0.1(61347):postgres@postgres:[93996]:9:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f2c:psql:LOG:  00000: Verbindungsende: Sitzungszeit: 0:00:00.004 Benutzer=postgres Datenbank=postgres Host=127.0.0.1 port=61347
+2026-12-21 19:22:15.299 UTC:127.0.0.1(61347):postgres@postgres:[93996]:10:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f2c:psql:ORT:  log_disconnections, postgres.c:5201
+2026-12-21 19:22:15.304 UTC::@:[93965]:14:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f0d:LOG:  00000: schnelles Herunterfahren verlangt
+2026-12-21 19:22:15.304 UTC::@:[93965]:15:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f0d:ORT:  process_pm_shutdown_request, postmaster.c:2153
+2026-12-21 19:22:15.304 UTC::@:[93965]:16:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f0d:LOG:  00000: etwaige aktive Transaktionen werden abgebrochen
+2026-12-21 19:22:15.304 UTC::@:[93965]:17:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f0d:ORT:  process_pm_shutdown_request, postmaster.c:2171
+2026-12-21 19:22:15.305 UTC::@:[93965]:18:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f0d:LOG:  00000: Background-Worker >>logical replication launcher<< (PID 93975) beendete mit Status 1
+2026-12-21 19:22:15.305 UTC::@:[93965]:19:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f0d:ORT:  LogChildExit, postmaster.c:2834
+2026-12-21 19:22:15.305 UTC::@:[93970]:5:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f12:LOG:  00000: fahre herunter
+2026-12-21 19:22:15.305 UTC::@:[93970]:6:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f12:ORT:  ShutdownXLOG, xlog.c:6649
+2026-12-21 19:22:15.305 UTC::@:[93970]:7:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f12:LOG:  00000: Checkpoint beginnt: shutdown immediate
+2026-12-21 19:22:15.305 UTC::@:[93970]:8:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f12:ORT:  LogCheckpointStart, xlog.c:6708
+2026-12-21 19:22:15.306 UTC::@:[93970]:9:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f12:LOG:  00000: Checkpoint komplett: 0 Puffer geschrieben (0.0%), 0 SLRU-Puffer geschrieben; 0 WAL-Datei(en) hinzugef"ugt, 0 entfernt, 0 wiederverwendet; Schreiben=0,001 s, Sync=0,000 s, gesamt=0,001 s; sync. Dateien=0, l"angste=0,000 s, Durchschnitt=0.000 s; Entfernung=0 kB, Sch"atzung=67 kB; LSN=0/2CCB908, Redo-LSN=0/2CCB908
+2026-12-21 19:22:15.306 UTC::@:[93970]:10:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f12:ORT:  LogCheckpointEnd, xlog.c:6810
+2026-12-21 19:22:15.308 UTC::@:[93965]:20:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f0d:LOG:  00000: Datenbanksystem ist heruntergefahren
+2026-12-21 19:22:15.308 UTC::@:[93965]:21:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f0d:ORT:  UnlinkLockFiles, miscinit.c:1198

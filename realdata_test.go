@@ -32,6 +32,10 @@ var realCaptures = []struct {
 	{"standard", time.Millisecond, false, false, true},
 	{"pgaudit-rds", time.Second, true, false, false},
 	{"pgaudit-verbose", time.Millisecond, true, true, true},
+	// backtraces, carriage returns, and bytes that are not UTF-8
+	{"edge", time.Millisecond, true, true, true},
+	// lc_messages in German, French, Turkish, Japanese, Korean and Russian
+	{"localized", time.Millisecond, true, true, true},
 }
 
 func loadReal[S Scanner](t *testing.T, path string, newScanner func(io.Reader) S) ([]Entry, S) {
@@ -69,6 +73,11 @@ func TestRealLogsAgreeAcrossFormats(t *testing.T) {
 					t.Errorf("entry %d: no line number", i)
 				}
 				got.LineNum = 0
+				// Only stderr records backtraces.
+				if got.Backtrace != "" && got.ErrorSeverity != "ERROR" {
+					t.Errorf("entry %d: backtrace on a %s", i, got.ErrorSeverity)
+				}
+				got.Backtrace = ""
 				if want := textView(csvs[i], c.precision, c.connection, c.session, c.sqlstate); !reflect.DeepEqual(got, want) {
 					t.Errorf("entry %d:\nwant %+v\ntext %+v", i, want, got)
 				}
@@ -115,28 +124,44 @@ func textView(e Entry, precision time.Duration, connection, session, sqlstate bo
 }
 
 func TestRealLogsCoverage(t *testing.T) {
-	entries, _ := loadReal(t, filepath.Join("testdata", "pg18", "verbose", "postgresql.log"), NewTextScanner)
+	var entries []Entry
+	for _, dir := range []string{"verbose", "edge", "localized"} {
+		e, _ := loadReal(t, filepath.Join("testdata", "pg18", dir, "postgresql.log"), NewTextScanner)
+		entries = append(entries, e...)
+	}
 	has := map[string]bool{}
 	for _, e := range entries {
 		for name, ok := range map[string]bool{
-			"detail":            e.Detail != "",
-			"multi-line detail": strings.Contains(e.Detail, "\n"),
-			"hint":              e.Hint != "",
-			"context":           e.Context != "",
-			"statement":         e.Statement != "",
-			"internal query":    e.InternalQuery != "",
-			"internal position": e.InternalPosition != 0,
-			"cursor position":   e.CursorPosition != 0,
-			"location":          e.FileName != "",
-			"ipv6":              e.RemoteHost == "::1",
-			"user with @":       e.User == "alice@example.com",
-			"database with :":   e.Dbname == "my:db",
-			"app with :":        e.ApplicationName == "my:app",
-			"app named LOG":     e.ApplicationName == "LOG",
-			"FATAL":             e.ErrorSeverity == "FATAL",
-			"WARNING":           e.ErrorSeverity == "WARNING",
-			"NOTICE":            e.ErrorSeverity == "NOTICE",
-			"txid":              e.TXID != 0,
+			"detail":             e.Detail != "",
+			"multi-line detail":  strings.Contains(e.Detail, "\n"),
+			"hint":               e.Hint != "",
+			"context":            e.Context != "",
+			"statement":          e.Statement != "",
+			"internal query":     e.InternalQuery != "",
+			"internal position":  e.InternalPosition != 0,
+			"cursor position":    e.CursorPosition != 0,
+			"location":           e.FileName != "",
+			"ipv6":               e.RemoteHost == "::1",
+			"user with @":        e.User == "alice@example.com",
+			"database with :":    e.Dbname == "my:db",
+			"app with :":         e.ApplicationName == "my:app",
+			"app named LOG":      e.ApplicationName == "LOG",
+			"FATAL":              e.ErrorSeverity == "FATAL",
+			"WARNING":            e.ErrorSeverity == "WARNING",
+			"NOTICE":             e.ErrorSeverity == "NOTICE",
+			"txid":               e.TXID != 0,
+			"backtrace":          strings.HasPrefix(e.Backtrace, "2 ") && strings.Contains(e.Backtrace, "\n3 "),
+			"CRLF in statement":  strings.Contains(e.Statement, "'crlf\r\nline' AS a,\r\n 1/0"),
+			"bare CR":            strings.Contains(e.Message, "'bare\rcr'"),
+			"invalid UTF-8":      strings.Contains(e.Message, "caf\xe9 \xff\xfe"),
+			"error in SQL_ASCII": e.Dbname == "ascii_db" && strings.Contains(e.Message, "nosuch_caf\xe9"),
+			"German":             strings.Contains(e.Message, "Division durch Null"),
+			"French hint":        e.Hint != "" && e.ApplicationName == "app-fr_FR",
+			"Turkish detail":     e.Detail == "detail" && e.ApplicationName == "app-tr_TR",
+			"Japanese position":  e.CursorPosition != 0 && e.ApplicationName == "app-ja_JP",
+			"Korean location":    e.FileName != "" && e.ApplicationName == "app-ko_KR",
+			"Russian context":    e.Context != "" && e.ApplicationName == "app-ru_RU",
+			"translated query":   e.InternalQuery != "" && e.InternalPosition != 0 && e.ApplicationName == "app-fr_FR",
 		} {
 			has[name] = has[name] || ok
 		}
@@ -145,5 +170,40 @@ func TestRealLogsCoverage(t *testing.T) {
 		if !ok {
 			t.Errorf("fixtures no longer exercise %s", name)
 		}
+	}
+}
+
+// PostgreSQL on Windows writes its log files in text mode, which turns
+// every line feed, those inside values included, into CRLF.
+func TestRealLogsWindowsLineEndings(t *testing.T) {
+	for _, c := range realCaptures {
+		t.Run(c.dir, func(t *testing.T) {
+			base := filepath.Join("testdata", "pg18", c.dir, "postgresql")
+			for _, f := range []struct {
+				ext        string
+				newScanner func(io.Reader) Scanner
+			}{
+				{".csv", func(r io.Reader) Scanner { return NewCSVScanner(r) }},
+				{".json", func(r io.Reader) Scanner { return NewJSONScanner(r) }},
+				{".log", func(r io.Reader) Scanner { return NewTextScanner(r) }},
+			} {
+				b, err := os.ReadFile(base + f.ext)
+				if err != nil {
+					t.Fatal(err)
+				}
+				want, err := collect(f.newScanner(strings.NewReader(string(b))))
+				if err != nil {
+					t.Fatal(err)
+				}
+				windows := strings.ReplaceAll(string(b), "\n", "\r\n")
+				got, err := collect(f.newScanner(strings.NewReader(windows)))
+				if err != nil {
+					t.Fatalf("%s: %v", f.ext, err)
+				}
+				if !reflect.DeepEqual(got, want) {
+					t.Errorf("%s: CRLF file reads differently", f.ext)
+				}
+			}
+		})
 	}
 }

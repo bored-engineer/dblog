@@ -271,7 +271,7 @@ func TestScanTimestamp(t *testing.T) {
 	}
 }
 
-func TestIsSeverity(t *testing.T) {
+func TestCutSeverityWords(t *testing.T) {
 	testCases := []struct {
 		s    string
 		want bool
@@ -294,8 +294,9 @@ func TestIsSeverity(t *testing.T) {
 	}
 	for _, tc := range testCases {
 		t.Run(tc.s, func(t *testing.T) {
-			if got := isSeverity(tc.s); got != tc.want {
-				t.Errorf("isSeverity(%q) = %v, want %v", tc.s, got, tc.want)
+			_, _, got := cutSeverity(tc.s + ":  message")
+			if got != tc.want {
+				t.Errorf("cutSeverity(%q) ok = %v, want %v", tc.s+":  message", got, tc.want)
 			}
 		})
 	}

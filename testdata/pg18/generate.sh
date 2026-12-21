@@ -3,9 +3,13 @@
 # Each subdirectory holds the stderr, csvlog and jsonlog output of the same
 # events under one log_line_prefix. Requires PostgreSQL 18; set PG_BIN to
 # its bin directory if initdb is not on PATH. The pgaudit-* captures also
-# need pgAudit 18 installed for that server.
+# need pgAudit 18 installed for that server, and the localized capture
+# needs PostgreSQL built with NLS and the de_DE, fr_FR, tr_TR, ja_JP, ko_KR
+# and ru_RU UTF-8 locales. Set CAPTURES to a space-separated list of
+# capture names to regenerate only those.
 #
 #   testdata/pg18/generate.sh
+#   CAPTURES='edge localized' testdata/pg18/generate.sh
 set -euo pipefail
 export LC_ALL=C
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -38,6 +42,9 @@ CONF
 
 capture() {
 	local name=$1 prefix=$2 opts=${3:-} workload=${4:-workload}
+	if [ -n "${CAPTURES:-}" ] && [[ " $CAPTURES " != *" $name "* ]]; then
+		return
+	fi
 	rm -rf "$DATA/log"
 	"${BIN}pg_ctl" -D "$DATA" -o "-c log_line_prefix='$prefix' $opts" -w -l "$WORK/startup.log" start >/dev/null
 	local psql="${BIN}psql -X -q -p $PORT"
@@ -49,6 +56,9 @@ capture() {
 		$psql -h 127.0.0.1 -U postgres -d 'my:db' -f "$HERE/pgaudit-setup.sql" >/dev/null 2>&1
 	fi
 	PGAPPNAME='my:app' $psql -h 127.0.0.1 -U 'alice@example.com' -d 'my:db' -f "$HERE/$workload.sql" >/dev/null 2>&1 || true
+	if [ -f "$HERE/$name.sh" ]; then
+		. "$HERE/$name.sh"
+	fi
 	PGAPPNAME='LOG' $psql -h ::1 -U postgres -d postgres -c 'SELECT 1' >/dev/null 2>&1
 	PGAPPNAME='' $psql -h ::1 -U postgres -d postgres -c 'SELECT 2' >/dev/null 2>&1
 	$psql -h 127.0.0.1 -U postgres -d no_such_db -c 'SELECT 1' >/dev/null 2>&1 || true
@@ -64,6 +74,8 @@ capture verbose '%m:%r:%u@%d:[%p]:%l:%e:%s:%v:%x:%c:%q%a:'
 capture simple '%t:%r:%u@%d:[%p]:'
 capture standard '%m [%p] '
 capture terse '%m:%r:%u@%d:[%p]:%l:%e:%s:%v:%x:%c:%q%a:' '-c log_error_verbosity=default'
+capture edge '%m:%r:%u@%d:[%p]:%l:%e:%s:%v:%x:%c:%q%a:' "-c backtrace_functions=int4div"
+capture localized '%m:%r:%u@%d:[%p]:%l:%e:%s:%v:%x:%c:%q%a:' "-c lc_messages=de_DE.UTF-8"
 
 # pgAudit captures need the extension built for this server.
 if ls "$("${BIN}pg_config" --pkglibdir)"/pgaudit.* >/dev/null 2>&1; then

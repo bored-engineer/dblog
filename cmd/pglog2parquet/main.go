@@ -243,7 +243,7 @@ func convert(ctx context.Context, path, kind string, force bool, out io.Writer) 
 		fmt.Fprintln(out, "skipped", path)
 		return nil
 	}
-	skipped, err := writeParquet(ctx, input, kind, &pg, &audit)
+	stats, err := writeParquet(ctx, input, kind, &pg, &audit)
 	if err != nil {
 		return err
 	}
@@ -266,8 +266,11 @@ func convert(ctx context.Context, path, kind string, force bool, out io.Writer) 
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if skipped > 0 {
-		fmt.Fprintf(out, "%s: skipped %d unrecognized lines\n", path, skipped)
+	if stats.skipped > 0 {
+		fmt.Fprintf(out, "%s: skipped %d unrecognized lines\n", path, stats.skipped)
+	}
+	if stats.repaired > 0 {
+		fmt.Fprintf(out, "%s: replaced invalid UTF-8 with U+FFFD in %d records\n", path, stats.repaired)
 	}
 	if err := audit.publish(force, out); err != nil {
 		return err
@@ -388,7 +391,15 @@ func (o *output[T]) publish(force bool, out io.Writer) error {
 	return nil
 }
 
-func writeParquet(ctx context.Context, src io.Reader, kind string, pg *output[row], audit *output[auditRow]) (skipped int, err error) {
+// convertStats counts what writeParquet could not carry over unchanged.
+type convertStats struct {
+	// skipped counts text log lines that matched no supported prefix.
+	skipped int
+	// repaired counts records with bytes that were not valid UTF-8.
+	repaired int
+}
+
+func writeParquet(ctx context.Context, src io.Reader, kind string, pg *output[row], audit *output[auditRow]) (stats convertStats, err error) {
 	var s pglog.Scanner
 	switch kind {
 	case "text":
@@ -398,20 +409,25 @@ func writeParquet(ctx context.Context, src io.Reader, kind string, pg *output[ro
 	case "json":
 		s = pglog.NewJSONScanner(src)
 	default:
-		return 0, fmt.Errorf("unknown format %q", kind)
+		return convertStats{}, fmt.Errorf("unknown format %q", kind)
 	}
 	n := 0
 	for s.Scan() {
 		n++
 		if n%1024 == 0 {
 			if err := ctx.Err(); err != nil {
-				return 0, err
+				return convertStats{}, err
 			}
 		}
 		entry := s.Entry()
+		// Parquet strings must be UTF-8. A database whose encoding is not
+		// UTF-8 can log other bytes, which the scanners keep.
+		if repairUTF8(&entry) {
+			stats.repaired++
+		}
 		r, err := makeRow(entry)
 		if err != nil {
-			return 0, fmt.Errorf("record %d: %w", n, err)
+			return convertStats{}, fmt.Errorf("record %d: %w", n, err)
 		}
 		if a, ok := pgaudit.Parse(entry); ok {
 			err = audit.add(makeAuditRow(r, a))
@@ -419,20 +435,20 @@ func writeParquet(ctx context.Context, src io.Reader, kind string, pg *output[ro
 			err = pg.add(r)
 		}
 		if err != nil {
-			return 0, err
+			return convertStats{}, err
 		}
 	}
 	if err := s.Error(); err != nil {
-		return 0, fmt.Errorf("record %d: %w", n+1, err)
+		return convertStats{}, fmt.Errorf("record %d: %w", n+1, err)
 	}
 	if ts, ok := s.(*pglog.TextScanner); ok {
-		skipped = ts.Skipped()
+		stats.skipped = ts.Skipped()
 	}
 	if n == 0 {
-		if skipped > 0 {
-			return 0, fmt.Errorf("no PostgreSQL records recognized in %d lines; check that log_line_prefix is supported", skipped)
+		if stats.skipped > 0 {
+			return convertStats{}, fmt.Errorf("no PostgreSQL records recognized in %d lines; check that log_line_prefix is supported", stats.skipped)
 		}
-		return 0, errors.New("no PostgreSQL records recognized")
+		return convertStats{}, errors.New("no PostgreSQL records recognized")
 	}
-	return skipped, ctx.Err()
+	return stats, ctx.Err()
 }

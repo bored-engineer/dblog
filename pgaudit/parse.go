@@ -3,13 +3,12 @@
 package pgaudit
 
 import (
-	"encoding/csv"
-	"io"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/bored-engineer/pglog"
+	"github.com/bored-engineer/pglog/internal/pgcsv"
 )
 
 // Entry combines session context with pgAudit's nine fields and optional
@@ -45,12 +44,10 @@ func Parse(pg pglog.Entry) (Entry, bool) {
 	if !ok || (!strings.HasPrefix(payload, "SESSION,") && !strings.HasPrefix(payload, "OBJECT,")) {
 		return Entry{}, false
 	}
-	r := csv.NewReader(strings.NewReader(payload))
-	fields, err := r.Read()
+	// pgAudit quotes a field only when it holds a comma, quote, line feed
+	// or carriage return; quoted fields keep their carriage returns.
+	fields, err := pgcsv.Split(payload)
 	if err != nil || (len(fields) != 9 && len(fields) != 10) || fields[3] == "" || fields[4] == "" {
-		return Entry{}, false
-	}
-	if _, err := r.Read(); err != io.EOF {
 		return Entry{}, false
 	}
 	id, err := strconv.ParseInt(fields[1], 10, 64)

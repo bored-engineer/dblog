@@ -26,13 +26,19 @@ Use completed logs with `log_timezone = 'UTC'`. Numeric zone abbreviations such 
 
 All formats accept an additional `.gz`, `.zst` or `.bz2` suffix. Compression is detected from the file contents, so a compressed file without a suffix is also read. Structured extensions take priority over the text prefix. Use `-format text`, `-format csv` or `-format json` to override detection. Pass files with nonstandard names explicitly. Symlinks named on the command line are followed, and outputs are written beside the link. Directories skip unrelated extensions, symlinks and Parquet outputs.
 
-Text parsing supports the following `log_line_prefix` settings. Client addresses may be IPv6, and user names may contain `@`. DETAIL, HINT, CONTEXT, STATEMENT, QUERY and LOCATION lines are folded into the `detail`, `hint`, `context`, `statement`, `internal_query` and source location columns of the message they follow, as in csvlog and jsonlog. Tab-indented lines continue the previous field, without the tab. Other unrecognized lines are skipped, and the converter reports how many. Stderr output is normalized to match csvlog and jsonlog: the SQLSTATE that `log_error_verbosity = verbose` writes before a message moves to `state_code`, the `at character N` suffix moves to `cursor_position` or `internal_position`, and `[unknown]` placeholders become null. One difference remains: `%l` counts every prefixed line, including DETAIL and STATEMENT lines, while csvlog and jsonlog count records, so `line_num` values differ between formats.
-
-The parsers are tested against real PostgreSQL 18 and pgAudit 18 output in [testdata/pg18](testdata/pg18), where each capture holds the stderr, csvlog and jsonlog output of the same events. Run `testdata/pg18/generate.sh` to regenerate it; the pgAudit captures are skipped unless pgAudit is installed for that server.
+Text parsing supports the following `log_line_prefix` settings. Client addresses may be IPv6, and user names may contain `@`. DETAIL, HINT, CONTEXT, STATEMENT, QUERY and LOCATION lines are folded into the `detail`, `hint`, `context`, `statement`, `internal_query` and source location columns of the message they follow, as in csvlog and jsonlog. BACKTRACE lines, written when `backtrace_functions` matches, go to a `backtrace` column that only stderr logs fill. Severities and labels may be in any of the languages PostgreSQL 18 translates them into (`lc_messages`); severities are reported in English in every format, as jsonlog writes them. Lines may be any length. Tab-indented lines continue the previous field, without the tab. Other unrecognized lines are skipped, and the converter reports how many. Stderr output is normalized to match csvlog and jsonlog: the SQLSTATE that `log_error_verbosity = verbose` writes before a message moves to `state_code`, the `at character N` suffix moves to `cursor_position` or `internal_position`, and `[unknown]` placeholders, in any language, become null. One difference remains: `%l` counts every prefixed line, including DETAIL and STATEMENT lines, while csvlog and jsonlog count records, so `line_num` values differ between formats.
 
 - `%m [%p] `
 - `%t:%r:%u@%d:[%p]:`
 - `%m:%r:%u@%d:[%p]:%l:%e:%s:%v:%x:%c:%q%a:`
+
+The parsers are tested against real PostgreSQL 18 and pgAudit 18 output in [testdata/pg18](testdata/pg18), where each capture holds the stderr, csvlog and jsonlog output of the same events. Run `testdata/pg18/generate.sh` to regenerate it; the pgAudit captures are skipped unless pgAudit is installed for that server, and `CAPTURES='edge localized'` limits it to the named captures. The `edge` capture holds backtraces, statements with carriage returns, and Latin-1 bytes from a `SQL_ASCII` database; `localized` logs in six languages. If a PostgreSQL release changes its translations, regenerate [translations.go](translations.go) from its message catalogs:
+
+```bash
+go run ./internal/gentranslations -locale "$(pg_config --localedir)" -o translations.go
+```
+
+Values keep the bytes PostgreSQL wrote. A carriage return inside a statement is kept in all three formats, and a file written by PostgreSQL on Windows, where every line ends in CRLF, is recognized and read as if it ended lines with line feeds. A database whose encoding is not UTF-8 can log bytes that are not valid UTF-8; the parsers keep them, including in jsonlog, and the converter replaces them with U+FFFD, since Parquet strings must be UTF-8, and reports how many records it changed.
 
 ## Output
 

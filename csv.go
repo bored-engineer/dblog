@@ -1,11 +1,12 @@
 package pglog
 
 import (
-	"encoding/csv"
 	"fmt"
 	"io"
 	"strconv"
 	"strings"
+
+	"github.com/bored-engineer/pglog/internal/pgcsv"
 )
 
 // csvColumns is the number of columns in the csvlog format, in order.
@@ -44,9 +45,15 @@ const (
 // CSVScanner is a [Scanner] that reads PostgreSQL logs in the "csvlog"
 // log_destination format.
 //
+// Quoted fields keep any carriage returns they hold. A file written by
+// PostgreSQL on Windows, where every line feed becomes CRLF, is recognized
+// from its first 64 KiB and read as if it ended lines with line feeds. A
+// severity written in another language, as csvlog does when lc_messages
+// is set, is given in English, as in jsonlog.
+//
 // See: https://www.postgresql.org/docs/18/runtime-config-logging.html#RUNTIME-CONFIG-LOGGING-CSVLOG
 type CSVScanner struct {
-	reader *csv.Reader
+	reader *pgcsv.Reader
 	entry  Entry
 	err    error
 }
@@ -62,9 +69,7 @@ func NewCSVScanner(r io.Reader) *CSVScanner {
 
 // Reset implements [Scanner].
 func (s *CSVScanner) Reset(r io.Reader) {
-	reader := csv.NewReader(r)
-	reader.FieldsPerRecord = -1 // older versions of PostgreSQL have fewer columns
-	s.reader = reader
+	s.reader = pgcsv.NewReader(pgcsv.NormalizeNewlines(r))
 	s.entry = Entry{}
 	s.err = nil
 }
@@ -84,8 +89,7 @@ func (s *CSVScanner) Scan() bool {
 
 	entry, err := parseCSVRecord(record)
 	if err != nil {
-		line, _ := s.reader.FieldPos(0)
-		s.err = fmt.Errorf("line %d: %w", line, err)
+		s.err = fmt.Errorf("line %d: %w", s.reader.Line(), err)
 		return false
 	}
 	s.entry = *entry
@@ -175,7 +179,7 @@ func parseCSVRecord(record []string) (*Entry, error) {
 		SessionStart:     sessionStart,
 		VXID:             field(record, csvVirtualTransactionID),
 		TXID:             txid,
-		ErrorSeverity:    field(record, csvErrorSeverity),
+		ErrorSeverity:    csvSeverity(field(record, csvErrorSeverity)),
 		StateCode:        field(record, csvSQLStateCode),
 		Message:          field(record, csvMessage),
 		Detail:           field(record, csvDetail),
@@ -193,6 +197,15 @@ func parseCSVRecord(record []string) (*Entry, error) {
 		LeaderPid:        leaderPid,
 		QueryID:          queryID,
 	}, nil
+}
+
+// csvSeverity returns the English name of a csvlog error_severity, which
+// PostgreSQL translates into the lc_messages language.
+func csvSeverity(s string) string {
+	if name, ok := severityWords[s]; ok {
+		return name
+	}
+	return s
 }
 
 func parseIntField(s string) (int, error) {

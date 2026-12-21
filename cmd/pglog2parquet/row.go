@@ -3,7 +3,9 @@ package main
 import (
 	"fmt"
 	"math"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/bored-engineer/pglog"
 	"github.com/bored-engineer/pglog/pgaudit"
@@ -40,6 +42,7 @@ type row struct {
 	BackendType      string     `parquet:"backend_type,optional,dict"`
 	LeaderPID        int32      `parquet:"leader_pid,optional"`
 	QueryID          int64      `parquet:"query_id,optional"`
+	Backtrace        string     `parquet:"backtrace,optional"`
 }
 
 type auditRow struct {
@@ -119,12 +122,31 @@ func makeRow(e pglog.Entry) (row, error) {
 		BackendType:      e.BackendType,
 		LeaderPID:        int32(e.LeaderPid),
 		QueryID:          e.QueryID,
+		Backtrace:        e.Backtrace,
 	}
 	if !e.SessionStart.IsZero() {
 		t := e.SessionStart
 		r.SessionStart = &t
 	}
 	return r, nil
+}
+
+// repairUTF8 replaces each run of bytes in e's strings that is not valid
+// UTF-8 with U+FFFD, reporting whether there were any.
+func repairUTF8(e *pglog.Entry) bool {
+	repaired := false
+	for _, f := range []*string{
+		&e.User, &e.Dbname, &e.RemoteHost, &e.SessionID, &e.PS, &e.VXID,
+		&e.ErrorSeverity, &e.StateCode, &e.Message, &e.Detail, &e.Hint,
+		&e.InternalQuery, &e.Context, &e.Statement, &e.FuncName, &e.FileName,
+		&e.ApplicationName, &e.BackendType, &e.Backtrace,
+	} {
+		if !utf8.ValidString(*f) {
+			*f = strings.ToValidUTF8(*f, "\uFFFD")
+			repaired = true
+		}
+	}
+	return repaired
 }
 
 func makeAuditRow(r row, a pgaudit.Entry) auditRow {

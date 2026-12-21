@@ -5,8 +5,10 @@
 // such as "-03" can be interpreted; other abbreviations produce an
 // [UnsupportedZoneError], so set log_timezone = 'UTC'.
 //
-// The csvlog and pgAudit CSV readers use encoding/csv, which turns a
-// carriage return and line feed inside a quoted field into a line feed.
+// Values keep the bytes PostgreSQL wrote, carriage returns and any bytes
+// that are not valid UTF-8 included, as a database whose encoding is not
+// UTF-8 may produce. A file written by PostgreSQL on Windows, where every
+// line ends with CRLF, is read as if it ended lines with a line feed.
 //
 // See: https://www.postgresql.org/docs/18/runtime-config-logging.html#RUNTIME-CONFIG-LOGGING-JSONLOG
 package pglog
@@ -80,4 +82,8 @@ type Entry struct {
 	LeaderPid int
 	// QueryID is the query identifier, if any.
 	QueryID int64
+	// Backtrace is the stack trace PostgreSQL logs when backtrace_functions
+	// names the function that raised the error, one frame per line. Only
+	// the stderr format records it.
+	Backtrace string
 }

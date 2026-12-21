@@ -6,18 +6,25 @@ import (
 	"io"
 	"strconv"
 	"strings"
+
+	"github.com/bored-engineer/pglog/internal/pgcsv"
 )
 
 // TextScanner is a [Scanner] that reads PostgreSQL logs written to stderr
 // using '%m [%p] ', '%t:%r:%u@%d:[%p]:' or
 // '%m:%r:%u@%d:[%p]:%l:%e:%s:%v:%x:%c:%q%a:' log_line_prefix formats.
 //
-// PostgreSQL writes the DETAIL, HINT, CONTEXT, STATEMENT, QUERY and LOCATION
-// parts of a message as separate prefixed lines. When such a line follows
-// an entry from the same process it is folded into that entry's Detail,
-// Hint, Context, Statement, InternalQuery or FuncName/FileName/FileLineNum
-// fields, matching the csvlog and jsonlog formats. Otherwise it is returned
-// as an entry of its own with that word as its ErrorSeverity.
+// PostgreSQL writes the DETAIL, HINT, CONTEXT, STATEMENT, QUERY, LOCATION
+// and BACKTRACE parts of a message as separate prefixed lines. When such a
+// line follows an entry from the same process it is folded into that
+// entry's Detail, Hint, Context, Statement, InternalQuery,
+// FuncName/FileName/FileLineNum or Backtrace fields, matching the csvlog
+// and jsonlog formats. Otherwise it is returned as an entry of its own with
+// that word as its ErrorSeverity.
+//
+// The severities and labels may be in any language PostgreSQL 18 ships a
+// translation for, as set by lc_messages; ErrorSeverity is always given in
+// English, as in jsonlog.
 //
 // PostgreSQL indents every additional line of a multi-line field with a
 // tab. Such lines are appended to the field they continue, without the
@@ -32,12 +39,19 @@ import (
 // user, database and application name become empty. LineNum is the %l
 // value, which counts prefixed lines rather than entries.
 //
+// Lines end at a line feed and may be of any length. A carriage return
+// before it is kept as part of the value, since PostgreSQL writes one only
+// when the logged text has one. A file written by PostgreSQL on Windows,
+// where every line feed becomes CRLF, is recognized from its first 64 KiB
+// and read as if it ended lines with line feeds.
+//
 // An entry is only returned by Scan once the next entry begins or the input
 // is exhausted.
 //
 // See: https://www.postgresql.org/docs/18/runtime-config-logging.html#RUNTIME-CONFIG-LOGGING-WHERE-TO-LOG
 type TextScanner struct {
-	scanner *bufio.Scanner
+	reader  *bufio.Reader
+	lineBuf []byte
 	pending *Entry
 	// field is the pending entry's field that indented continuation lines
 	// extend; buf holds its value until it is flushed. A nil field means
@@ -62,9 +76,8 @@ func NewTextScanner(r io.Reader) *TextScanner {
 
 // Reset implements [Scanner].
 func (s *TextScanner) Reset(r io.Reader) {
-	scanner := bufio.NewScanner(r)
-	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
-	s.scanner = scanner
+	s.reader = bufio.NewReaderSize(pgcsv.NormalizeNewlines(r), 64*1024)
+	s.lineBuf = s.lineBuf[:0]
 	s.pending = nil
 	s.field = nil
 	s.buf.Reset()
@@ -88,15 +101,15 @@ func (s *TextScanner) Scan() bool {
 	}
 
 	for !s.eof {
-		if !s.scanner.Scan() {
+		line, err := s.readLine()
+		if err != nil {
 			s.eof = true
-			if err := s.scanner.Err(); err != nil {
+			if err != io.EOF {
 				s.err = fmt.Errorf("failed to scan text log after line %d: %w", s.line, err)
 			}
 			break
 		}
 		s.line++
-		line := s.scanner.Text()
 
 		entry, err := parseTextLine(line)
 		if err != nil {
@@ -137,6 +150,42 @@ func (s *TextScanner) Scan() bool {
 	return false
 }
 
+// maxRetainedLine is the largest line buffer kept between lines.
+const maxRetainedLine = 1 << 20
+
+// readLine returns the next line without its line feed, or io.EOF.
+func (s *TextScanner) readLine() (string, error) {
+	s.lineBuf = s.lineBuf[:0]
+	for {
+		chunk, err := s.reader.ReadSlice('\n')
+		s.lineBuf = append(s.lineBuf, chunk...)
+		switch err {
+		case bufio.ErrBufferFull:
+			continue
+		case nil:
+			line := string(s.lineBuf[:len(s.lineBuf)-1])
+			s.trimLineBuf()
+			return line, nil
+		case io.EOF:
+			if len(s.lineBuf) == 0 {
+				return "", io.EOF
+			}
+			line := string(s.lineBuf)
+			s.trimLineBuf()
+			return line, nil
+		default:
+			return "", err
+		}
+	}
+}
+
+// trimLineBuf releases a buffer grown by an unusually long line.
+func (s *TextScanner) trimLineBuf() {
+	if cap(s.lineBuf) > maxRetainedLine {
+		s.lineBuf = nil
+	}
+}
+
 // startField directs continuation lines to field, which starts as value.
 func (s *TextScanner) startField(field *string, value string) {
 	s.flush()
@@ -172,6 +221,8 @@ func (s *TextScanner) fold(aux *Entry) bool {
 		field = &p.Statement
 	case "QUERY":
 		field = &p.InternalQuery
+	case "BACKTRACE":
+		field = &p.Backtrace
 	case "LOCATION":
 		s.flush()
 		p.FuncName, p.FileName, p.FileLineNum = parseLocation(aux.Message)
@@ -199,37 +250,63 @@ func (s *TextScanner) Error() error {
 	return s.err
 }
 
-// isSeverity reports whether s is a word PostgreSQL may write after the
-// log_line_prefix: an error severity level, or the label of one of the
-// auxiliary lines that follow a message. PostgreSQL writes "DEBUG" for
-// every debug level; the numbered forms are accepted for compatibility.
-func isSeverity(s string) bool {
-	switch s {
-	case "LOG", "ERROR", "FATAL", "PANIC", "WARNING", "NOTICE", "INFO",
-		"DEBUG", "DEBUG1", "DEBUG2", "DEBUG3", "DEBUG4", "DEBUG5",
-		"DETAIL", "HINT", "CONTEXT", "STATEMENT", "QUERY", "LOCATION":
-		return true
-	}
-	return false
+// auxLabel is the English name of an auxiliary line's label and the
+// number of spaces PostgreSQL writes after its colon.
+type auxLabel struct {
+	name   string
+	spaces int
 }
 
-// cutSeverity splits "SEVERITY:  message" into its severity and message.
-// PostgreSQL always follows the colon with two spaces, so a severity word
-// followed by anything else, as in an application_name of "LOG", is not
-// taken for one.
+// severityName returns the English name of the severity word PostgreSQL
+// writes before a message, in any language it ships. PostgreSQL writes
+// "DEBUG" for every debug level; the numbered forms are accepted for
+// compatibility.
+func severityName(word string) (string, bool) {
+	if name, ok := severityWords[word]; ok {
+		return name, true
+	}
+	switch word {
+	case "DEBUG1", "DEBUG2", "DEBUG3", "DEBUG4", "DEBUG5":
+		return word, true
+	}
+	return "", false
+}
+
+// cutSeverity splits "SEVERITY:  message", or an auxiliary line such as
+// "DETAIL:  detail", into its English severity or label and its message.
+// PostgreSQL always follows a severity's colon with two spaces, so a
+// severity word followed by anything else, as in an application_name of
+// "LOG", is not taken for one; one space is accepted for compatibility.
 func cutSeverity(s string) (severity, message string, ok bool) {
 	i := strings.IndexByte(s, ':')
-	if i < 0 || !isSeverity(s[:i]) {
+	if i < 0 {
 		return "", "", false
 	}
-	rest := s[i+1:]
+	if name, ok := severityName(s[:i]); ok {
+		m, ok := cutSpaces(s[i+1:], 2)
+		return name, m, ok
+	} else if l, ok := auxLabels[s[:i+1]]; ok {
+		if l.spaces == 0 {
+			// Some translations write no space after the colon.
+			return l.name, s[i+1:], true
+		}
+		m, ok := cutSpaces(s[i+1:], l.spaces)
+		return l.name, m, ok
+	}
+	return "", "", false
+}
+
+// cutSpaces strips the n spaces PostgreSQL writes after a label's colon, or
+// failing that one space. It returns false if rest neither is empty nor
+// starts with a space.
+func cutSpaces(rest string, n int) (string, bool) {
 	if rest != "" && rest[0] != ' ' {
-		return "", "", false
+		return "", false
 	}
-	if m, ok := strings.CutPrefix(rest, "  "); ok {
-		return s[:i], m, true
+	if m, ok := strings.CutPrefix(rest, strings.Repeat(" ", n)); ok {
+		return m, true
 	}
-	return s[:i], strings.TrimPrefix(rest, " "), true
+	return strings.TrimPrefix(rest, " "), true
 }
 
 // scanTimestamp checks for the fixed-width timestamp emitted by the '%t'
@@ -529,16 +606,13 @@ func cutApplicationName(s string) (applicationName, severity, message string, ok
 	return "", "", "", false
 }
 
-// unknownField is what the %u, %d and %a escapes print before the value is
-// known, or for an empty application_name; csvlog and jsonlog leave those
-// fields empty.
-const unknownField = "[unknown]"
-
 // normalizeTextEntry makes a stderr entry match its csvlog and jsonlog
 // equivalents.
 func normalizeTextEntry(e *Entry) {
 	for _, f := range []*string{&e.User, &e.Dbname, &e.ApplicationName} {
-		if *f == unknownField {
+		// unknownFields holds the "[unknown]" placeholder the %u, %d and
+		// %a escapes print, in each language.
+		if unknownFields[*f] {
 			*f = ""
 		}
 	}
@@ -557,7 +631,7 @@ func normalizeTextEntry(e *Entry) {
 // the preceding message rather than starting a new one.
 func isAuxiliary(severity string) bool {
 	switch severity {
-	case "DETAIL", "HINT", "CONTEXT", "STATEMENT", "QUERY", "LOCATION":
+	case "DETAIL", "HINT", "CONTEXT", "STATEMENT", "QUERY", "LOCATION", "BACKTRACE":
 		return true
 	}
 	return false
@@ -587,30 +661,18 @@ func cutSQLState(message string) (code, rest string, ok bool) {
 }
 
 // finishTextEntry moves the " at character N" suffix PostgreSQL appends to a
-// stderr message into the position field csvlog and jsonlog report it in.
-// PostgreSQL prints the client statement's cursor position if it has one,
-// and otherwise the internal query's, so the position is attributed to the
-// internal query only when the entry has one.
+// stderr message, in any language, into the position field csvlog and
+// jsonlog report it in. PostgreSQL prints the client statement's cursor
+// position if it has one, and otherwise the internal query's, so the
+// position is attributed to the internal query only when the entry has
+// one. It also drops the line feed PostgreSQL starts a backtrace with.
 func finishTextEntry(e *Entry) {
+	e.Backtrace = strings.TrimPrefix(e.Backtrace, "\n")
 	if isAuxiliary(e.ErrorSeverity) {
 		return
 	}
-	const marker = " at character "
-	i := strings.LastIndex(e.Message, marker)
-	if i < 0 {
-		return
-	}
-	digits := e.Message[i+len(marker):]
-	if digits == "" || digits[0] == '0' || len(digits) > 10 {
-		return
-	}
-	for _, c := range digits {
-		if c < '0' || c > '9' {
-			return
-		}
-	}
-	pos, err := strconv.Atoi(digits)
-	if err != nil {
+	message, pos, ok := cutPosition(e.Message)
+	if !ok {
 		return
 	}
 	if e.InternalQuery != "" && e.InternalPosition == 0 {
@@ -620,5 +682,34 @@ func finishTextEntry(e *Entry) {
 	} else {
 		return
 	}
-	e.Message = e.Message[:i]
+	e.Message = message
+}
+
+// cutPosition splits a cursor position suffix such as " at character 8",
+// in any language, from message.
+func cutPosition(message string) (rest string, pos int, ok bool) {
+	for _, f := range positionFormats {
+		before, ok := strings.CutSuffix(message, f[1])
+		if !ok {
+			continue
+		}
+		i := len(before)
+		for i > 0 && before[i-1] >= '0' && before[i-1] <= '9' {
+			i--
+		}
+		digits := before[i:]
+		if digits == "" || digits[0] == '0' || len(digits) > 10 {
+			continue
+		}
+		rest, ok := strings.CutSuffix(before[:i], f[0])
+		if !ok {
+			continue
+		}
+		pos, err := strconv.Atoi(digits)
+		if err != nil {
+			continue
+		}
+		return rest, pos, true
+	}
+	return message, 0, false
 }

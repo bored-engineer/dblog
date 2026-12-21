@@ -284,3 +284,109 @@ func TestJSONDefaultStateCode(t *testing.T) {
 		t.Fatalf("got %+v, %v", entries, err)
 	}
 }
+
+func TestTranslatedText(t *testing.T) {
+	const p = "2026-12-21 19:22:15.126 UTC:127.0.0.1(61339):postgres@postgres:[93980]:"
+	const tail = ":42883:2026-12-21 19:22:15 UTC:1/3:0:6b297c67.16f1c:app:"
+	in := strings.Join([]string{
+		p + "1" + tail + "FEHLER:  42883: Funktion f() existiert nicht bei Zeichen 8",
+		p + "2" + tail + "TIPP:  Ein Tipp.",
+		p + "3" + tail + "ORT:  ParseFuncOrColumn, parse_func.c:629",
+		p + "4" + tail + "ANWEISUNG:  SELECT f()",
+		p + "5" + tail + "HATA:  42883: hata 9 karakterinde ",
+		p + "6" + tail + "AYRINTI:ayrıntı",
+		p + "7" + tail + "SORGU:SELECT x",
+		p + "8" + tail + "ERROR:  42883: エラー(12文字目)",
+		p + "9" + tail + "ОШИБКА:  42883: ошибка (символ 3)",
+		p + "10" + tail + "PILE D'APPEL : \n\t1 frame\n\t2 frame",
+		p + "11" + tail + "გაფრთხილება:  ambiguous",
+		"2026-12-21 19:22:15.088 UTC:127.0.0.1(61338):[unbekannt]@[unbekannt]:[93977]:1:00000:2026-12-21 19:22:15 UTC::0:6b297c67.16f19:[unbekannt]:LOG:  00000: Verbindung empfangen",
+	}, "\n") + "\n"
+	entries, err := collect(NewTextScanner(strings.NewReader(in)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 6 {
+		t.Fatalf("got %d entries: %+v", len(entries), entries)
+	}
+	de, tr, ja, ru, ka, unknown := entries[0], entries[1], entries[2], entries[3], entries[4], entries[5]
+	if de.ErrorSeverity != "ERROR" || de.Message != "Funktion f() existiert nicht" || de.CursorPosition != 8 ||
+		de.Hint != "Ein Tipp." || de.FuncName != "ParseFuncOrColumn" || de.FileLineNum != 629 || de.Statement != "SELECT f()" {
+		t.Errorf("German: %+v", de)
+	}
+	// With an internal query, the position belongs to it.
+	if tr.ErrorSeverity != "ERROR" || tr.Message != "hata" || tr.InternalPosition != 9 || tr.Detail != "ayrıntı" ||
+		tr.InternalQuery != "SELECT x" {
+		t.Errorf("Turkish: %+v", tr)
+	}
+	if ja.Message != "エラー" || ja.CursorPosition != 12 {
+		t.Errorf("Japanese: %+v", ja)
+	}
+	if ru.ErrorSeverity != "ERROR" || ru.Message != "ошибка" || ru.CursorPosition != 3 || ru.Backtrace != "1 frame\n2 frame" {
+		t.Errorf("Russian with French backtrace: %+v", ru)
+	}
+	// Georgian uses one word for NOTICE and WARNING.
+	if ka.ErrorSeverity != "გაფრთხილება" || ka.Message != "ambiguous" {
+		t.Errorf("Georgian: %+v", ka)
+	}
+	if unknown.User != "" || unknown.Dbname != "" || unknown.ApplicationName != "" || unknown.Message != "Verbindung empfangen" {
+		t.Errorf("translated [unknown]: %+v", unknown)
+	}
+}
+
+func TestCutPosition(t *testing.T) {
+	testCases := []struct {
+		in, rest string
+		pos      int
+	}{
+		{"x at character 8", "x", 8},
+		{"x at character 08", "x at character 08", 0},
+		{"x at character ", "x at character ", 0},
+		{"x bei Zeichen 12", "x", 12},
+		{"x 5 karakterinde ", "x", 5},
+		{"x(3文字目)", "x", 3},
+		{"x 在第 4 個字元處", "x", 4},
+		{"x 7 번째 문자 부근", "x", 7},
+		{"no position", "no position", 0},
+	}
+	for _, tc := range testCases {
+		rest, pos, ok := cutPosition(tc.in)
+		if rest != tc.rest || pos != tc.pos || ok != (tc.pos != 0) {
+			t.Errorf("cutPosition(%q) = %q, %d, %v", tc.in, rest, pos, ok)
+		}
+	}
+}
+
+func TestTextLongLine(t *testing.T) {
+	// PostgreSQL logs statements of up to 1 GB on one line.
+	statement := "INSERT INTO t VALUES " + strings.Repeat("(1),", 5<<20) + "(1)"
+	in := "2026-07-18 03:10:56.123 UTC [1] LOG:  statement: " + statement + "\n" +
+		"2026-07-18 03:10:56.124 UTC [1] LOG:  next\n"
+	entries, err := collect(NewTextScanner(strings.NewReader(in)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 2 || entries[0].Message != "statement: "+statement || entries[1].Message != "next" {
+		t.Fatalf("got %d entries", len(entries))
+	}
+}
+
+func TestTextCarriageReturns(t *testing.T) {
+	in := "2026-07-18 03:10:56.123 UTC [1] LOG:  statement: SELECT 'a\r\n\tb',\r\n\t 1\n" +
+		"2026-07-18 03:10:56.123 UTC [1] LOG:  bare\rcr\n"
+	entries, err := collect(NewTextScanner(strings.NewReader(in)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 2 || entries[0].Message != "statement: SELECT 'a\r\nb',\r\n 1" || entries[1].Message != "bare\rcr" {
+		t.Fatalf("got %+v", entries)
+	}
+}
+
+func TestCSVTranslatedSeverity(t *testing.T) {
+	in := `2026-12-21 19:11:29.590 UTC,"postgres","postgres",93088,"127.0.0.1:61280",6b297a71.16ba0,4,"SELECT",2026-12-21 19:11:29 UTC,3/3,0,FEHLER,22012,"Division durch Null",,,,,,"SELECT 1/0",,,"psql","client backend",,0` + "\n"
+	entries, err := collect(NewCSVScanner(strings.NewReader(in)))
+	if err != nil || len(entries) != 1 || entries[0].ErrorSeverity != "ERROR" {
+		t.Fatalf("got %+v, %v", entries, err)
+	}
+}

@@ -1,0 +1,382 @@
+2026-12-21 19:22:14.116 UTC::@:[93914]:4:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16eda:LOG:  00000: starting PostgreSQL 18.7 (Homebrew) on aarch64-apple-darwin27.2.0, compiled by Apple clang version 21.0.0 (clang-2100.4.1.1), 64-bit
+2026-12-21 19:22:14.116 UTC::@:[93914]:5:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16eda:LOCATION:  PostmasterMain, postmaster.c:1103
+2026-12-21 19:22:14.116 UTC::@:[93914]:6:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16eda:LOG:  00000: listening on IPv4 address "127.0.0.1", port 54329
+2026-12-21 19:22:14.116 UTC::@:[93914]:7:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16eda:LOCATION:  ListenServerPort, pqcomm.c:665
+2026-12-21 19:22:14.117 UTC::@:[93914]:8:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16eda:LOG:  00000: listening on IPv6 address "::1", port 54329
+2026-12-21 19:22:14.117 UTC::@:[93914]:9:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16eda:LOCATION:  ListenServerPort, pqcomm.c:665
+2026-12-21 19:22:14.121 UTC::@:[93921]:1:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16ee1:LOG:  00000: database system was shut down at 2026-12-21 19:22:14 UTC
+2026-12-21 19:22:14.121 UTC::@:[93921]:2:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16ee1:LOCATION:  StartupXLOG, xlog.c:5508
+2026-12-21 19:22:14.122 UTC::@:[93914]:10:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16eda:LOG:  00000: database system is ready to accept connections
+2026-12-21 19:22:14.122 UTC::@:[93914]:11:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16eda:LOCATION:  process_pm_child_exit, postmaster.c:2347
+2026-12-21 19:22:14.223 UTC:127.0.0.1(61326):[unknown]@[unknown]:[93926]:1:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16ee6:[unknown]:LOG:  00000: connection received: host=127.0.0.1 port=61326
+2026-12-21 19:22:14.223 UTC:127.0.0.1(61326):[unknown]@[unknown]:[93926]:2:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16ee6:[unknown]:LOCATION:  BackendInitialize, backend_startup.c:243
+2026-12-21 19:22:14.223 UTC:127.0.0.1(61326):postgres@postgres:[93926]:3:00000:2026-12-21 19:22:14 UTC:0/1:0:6b297c66.16ee6:[unknown]:LOG:  00000: connection authenticated: user="postgres" method=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-21 19:22:14.223 UTC:127.0.0.1(61326):postgres@postgres:[93926]:4:00000:2026-12-21 19:22:14 UTC:0/1:0:6b297c66.16ee6:[unknown]:LOCATION:  ClientAuthentication, auth.c:660
+2026-12-21 19:22:14.223 UTC:127.0.0.1(61326):postgres@postgres:[93926]:5:00000:2026-12-21 19:22:14 UTC:0/1:0:6b297c66.16ee6:[unknown]:LOG:  00000: connection authorized: user=postgres database=postgres application_name=psql
+2026-12-21 19:22:14.223 UTC:127.0.0.1(61326):postgres@postgres:[93926]:6:00000:2026-12-21 19:22:14 UTC:0/1:0:6b297c66.16ee6:[unknown]:LOCATION:  PerformAuthentication, postinit.c:309
+2026-12-21 19:22:14.226 UTC:127.0.0.1(61326):postgres@postgres:[93926]:7:00000:2026-12-21 19:22:14 UTC:0/2:0:6b297c66.16ee6:psql:LOG:  00000: statement: CREATE ROLE "alice@example.com" LOGIN;
+2026-12-21 19:22:14.226 UTC:127.0.0.1(61326):postgres@postgres:[93926]:8:00000:2026-12-21 19:22:14 UTC:0/2:0:6b297c66.16ee6:psql:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.226 UTC:127.0.0.1(61326):postgres@postgres:[93926]:9:00000:2026-12-21 19:22:14 UTC:0/3:0:6b297c66.16ee6:psql:LOG:  00000: statement: CREATE DATABASE "my:db" OWNER "alice@example.com";
+2026-12-21 19:22:14.226 UTC:127.0.0.1(61326):postgres@postgres:[93926]:10:00000:2026-12-21 19:22:14 UTC:0/3:0:6b297c66.16ee6:psql:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.276 UTC:127.0.0.1(61326):postgres@postgres:[93926]:11:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16ee6:psql:LOG:  00000: disconnection: session time: 0:00:00.053 user=postgres database=postgres host=127.0.0.1 port=61326
+2026-12-21 19:22:14.276 UTC:127.0.0.1(61326):postgres@postgres:[93926]:12:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16ee6:psql:LOCATION:  log_disconnections, postgres.c:5201
+2026-12-21 19:22:14.297 UTC:127.0.0.1(61327):[unknown]@[unknown]:[93929]:1:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16ee9:[unknown]:LOG:  00000: connection received: host=127.0.0.1 port=61327
+2026-12-21 19:22:14.297 UTC:127.0.0.1(61327):[unknown]@[unknown]:[93929]:2:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16ee9:[unknown]:LOCATION:  BackendInitialize, backend_startup.c:243
+2026-12-21 19:22:14.298 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:3:00000:2026-12-21 19:22:14 UTC:1/1:0:6b297c66.16ee9:[unknown]:LOG:  00000: connection authenticated: user="alice@example.com" method=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-21 19:22:14.298 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:4:00000:2026-12-21 19:22:14 UTC:1/1:0:6b297c66.16ee9:[unknown]:LOCATION:  ClientAuthentication, auth.c:660
+2026-12-21 19:22:14.298 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:5:00000:2026-12-21 19:22:14 UTC:1/1:0:6b297c66.16ee9:[unknown]:LOG:  00000: connection authorized: user=alice@example.com database=my:db application_name=my:app
+2026-12-21 19:22:14.298 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:6:00000:2026-12-21 19:22:14 UTC:1/1:0:6b297c66.16ee9:[unknown]:LOCATION:  PerformAuthentication, postinit.c:309
+2026-12-21 19:22:14.300 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:7:00000:2026-12-21 19:22:14 UTC:1/2:0:6b297c66.16ee9:my:app:LOG:  00000: statement: CREATE TABLE IF NOT EXISTS t (id int PRIMARY KEY, note text);
+2026-12-21 19:22:14.300 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:8:00000:2026-12-21 19:22:14 UTC:1/2:0:6b297c66.16ee9:my:app:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.302 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:9:00000:2026-12-21 19:22:14 UTC:1/3:0:6b297c66.16ee9:my:app:LOG:  00000: statement: TRUNCATE t;
+2026-12-21 19:22:14.302 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:10:00000:2026-12-21 19:22:14 UTC:1/3:0:6b297c66.16ee9:my:app:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.303 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:11:00000:2026-12-21 19:22:14 UTC:1/4:0:6b297c66.16ee9:my:app:LOG:  00000: statement: INSERT INTO t VALUES (1, 'one');
+2026-12-21 19:22:14.303 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:12:00000:2026-12-21 19:22:14 UTC:1/4:0:6b297c66.16ee9:my:app:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.303 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:13:00000:2026-12-21 19:22:14 UTC:1/5:0:6b297c66.16ee9:my:app:LOG:  00000: statement: INSERT INTO t VALUES (1, 'dup');
+2026-12-21 19:22:14.303 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:14:00000:2026-12-21 19:22:14 UTC:1/5:0:6b297c66.16ee9:my:app:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.303 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:15:23505:2026-12-21 19:22:14 UTC:1/5:757:6b297c66.16ee9:my:app:ERROR:  23505: duplicate key value violates unique constraint "t_pkey"
+2026-12-21 19:22:14.303 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:16:23505:2026-12-21 19:22:14 UTC:1/5:757:6b297c66.16ee9:my:app:DETAIL:  Key (id)=(1) already exists.
+2026-12-21 19:22:14.303 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:17:23505:2026-12-21 19:22:14 UTC:1/5:757:6b297c66.16ee9:my:app:LOCATION:  _bt_check_unique, nbtinsert.c:673
+2026-12-21 19:22:14.303 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:18:23505:2026-12-21 19:22:14 UTC:1/5:757:6b297c66.16ee9:my:app:STATEMENT:  INSERT INTO t VALUES (1, 'dup');
+2026-12-21 19:22:14.303 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:19:42601:2026-12-21 19:22:14 UTC:1/6:0:6b297c66.16ee9:my:app:ERROR:  42601: syntax error at or near "SELET" at character 1
+2026-12-21 19:22:14.303 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:20:42601:2026-12-21 19:22:14 UTC:1/6:0:6b297c66.16ee9:my:app:LOCATION:  scanner_yyerror, scan.l:1240
+2026-12-21 19:22:14.303 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:21:42601:2026-12-21 19:22:14 UTC:1/6:0:6b297c66.16ee9:my:app:STATEMENT:  SELET 1;
+2026-12-21 19:22:14.303 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:22:00000:2026-12-21 19:22:14 UTC:1/7:0:6b297c66.16ee9:my:app:LOG:  00000: statement: SELECT no_such_fn(1);
+2026-12-21 19:22:14.303 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:23:00000:2026-12-21 19:22:14 UTC:1/7:0:6b297c66.16ee9:my:app:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.304 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:24:42883:2026-12-21 19:22:14 UTC:1/7:0:6b297c66.16ee9:my:app:ERROR:  42883: function no_such_fn(integer) does not exist at character 8
+2026-12-21 19:22:14.304 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:25:42883:2026-12-21 19:22:14 UTC:1/7:0:6b297c66.16ee9:my:app:HINT:  No function matches the given name and argument types. You might need to add explicit type casts.
+2026-12-21 19:22:14.304 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:26:42883:2026-12-21 19:22:14 UTC:1/7:0:6b297c66.16ee9:my:app:LOCATION:  ParseFuncOrColumn, parse_func.c:636
+2026-12-21 19:22:14.304 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:27:42883:2026-12-21 19:22:14 UTC:1/7:0:6b297c66.16ee9:my:app:STATEMENT:  SELECT no_such_fn(1);
+2026-12-21 19:22:14.304 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:28:00000:2026-12-21 19:22:14 UTC:1/8:0:6b297c66.16ee9:my:app:LOG:  00000: statement: SELECT 'a, "quoted" value',
+		id
+	  FROM t
+	 WHERE note <> 'x';
+2026-12-21 19:22:14.304 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:29:00000:2026-12-21 19:22:14 UTC:1/8:0:6b297c66.16ee9:my:app:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.304 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:30:00000:2026-12-21 19:22:14 UTC:1/9:0:6b297c66.16ee9:my:app:LOG:  00000: statement: CREATE OR REPLACE FUNCTION boom() RETURNS int LANGUAGE plpgsql AS $$
+	BEGIN
+	  PERFORM 1 / (SELECT count(*) - count(*) FROM t);
+	  RETURN 1;
+	END $$;
+2026-12-21 19:22:14.304 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:31:00000:2026-12-21 19:22:14 UTC:1/9:0:6b297c66.16ee9:my:app:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.305 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:32:00000:2026-12-21 19:22:14 UTC:1/10:0:6b297c66.16ee9:my:app:LOG:  00000: statement: SELECT boom();
+2026-12-21 19:22:14.305 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:33:00000:2026-12-21 19:22:14 UTC:1/10:0:6b297c66.16ee9:my:app:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.305 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:34:22012:2026-12-21 19:22:14 UTC:1/10:0:6b297c66.16ee9:my:app:ERROR:  22012: division by zero
+2026-12-21 19:22:14.305 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:35:22012:2026-12-21 19:22:14 UTC:1/10:0:6b297c66.16ee9:my:app:CONTEXT:  SQL statement "SELECT 1 / (SELECT count(*) - count(*) FROM t)"
+	PL/pgSQL function boom() line 3 at PERFORM
+2026-12-21 19:22:14.305 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:36:22012:2026-12-21 19:22:14 UTC:1/10:0:6b297c66.16ee9:my:app:LOCATION:  int48div, int8.c:1052
+2026-12-21 19:22:14.305 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:37:22012:2026-12-21 19:22:14 UTC:1/10:0:6b297c66.16ee9:my:app:STATEMENT:  SELECT boom();
+2026-12-21 19:22:14.305 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:38:00000:2026-12-21 19:22:14 UTC:1/11:0:6b297c66.16ee9:my:app:LOG:  00000: statement: DO $$ BEGIN
+	  RAISE WARNING 'custom warning' USING DETAIL = E'line one\nline two', HINT = 'a hint';
+	  RAISE NOTICE 'notice with tab:	done';
+	  RAISE EXCEPTION 'custom error, with "quotes"' USING DETAIL = E'detail\n\tindented', HINT = E'hint 1\nhint 2', ERRCODE = 'P0001';
+	END $$;
+2026-12-21 19:22:14.305 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:39:00000:2026-12-21 19:22:14 UTC:1/11:0:6b297c66.16ee9:my:app:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.305 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:40:01000:2026-12-21 19:22:14 UTC:1/11:0:6b297c66.16ee9:my:app:WARNING:  01000: custom warning
+2026-12-21 19:22:14.305 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:41:01000:2026-12-21 19:22:14 UTC:1/11:0:6b297c66.16ee9:my:app:DETAIL:  line one
+	line two
+2026-12-21 19:22:14.305 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:42:01000:2026-12-21 19:22:14 UTC:1/11:0:6b297c66.16ee9:my:app:HINT:  a hint
+2026-12-21 19:22:14.305 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:43:01000:2026-12-21 19:22:14 UTC:1/11:0:6b297c66.16ee9:my:app:CONTEXT:  PL/pgSQL function inline_code_block line 2 at RAISE
+2026-12-21 19:22:14.305 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:44:01000:2026-12-21 19:22:14 UTC:1/11:0:6b297c66.16ee9:my:app:LOCATION:  exec_stmt_raise, pl_exec.c:3939
+2026-12-21 19:22:14.305 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:45:00000:2026-12-21 19:22:14 UTC:1/11:0:6b297c66.16ee9:my:app:NOTICE:  00000: notice with tab:	done
+2026-12-21 19:22:14.305 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:46:00000:2026-12-21 19:22:14 UTC:1/11:0:6b297c66.16ee9:my:app:CONTEXT:  PL/pgSQL function inline_code_block line 3 at RAISE
+2026-12-21 19:22:14.305 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:47:00000:2026-12-21 19:22:14 UTC:1/11:0:6b297c66.16ee9:my:app:LOCATION:  exec_stmt_raise, pl_exec.c:3939
+2026-12-21 19:22:14.305 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:48:P0001:2026-12-21 19:22:14 UTC:1/11:0:6b297c66.16ee9:my:app:ERROR:  P0001: custom error, with "quotes"
+2026-12-21 19:22:14.305 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:49:P0001:2026-12-21 19:22:14 UTC:1/11:0:6b297c66.16ee9:my:app:DETAIL:  detail
+		indented
+2026-12-21 19:22:14.305 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:50:P0001:2026-12-21 19:22:14 UTC:1/11:0:6b297c66.16ee9:my:app:HINT:  hint 1
+	hint 2
+2026-12-21 19:22:14.305 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:51:P0001:2026-12-21 19:22:14 UTC:1/11:0:6b297c66.16ee9:my:app:CONTEXT:  PL/pgSQL function inline_code_block line 4 at RAISE
+2026-12-21 19:22:14.305 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:52:P0001:2026-12-21 19:22:14 UTC:1/11:0:6b297c66.16ee9:my:app:LOCATION:  exec_stmt_raise, pl_exec.c:3939
+2026-12-21 19:22:14.305 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:53:P0001:2026-12-21 19:22:14 UTC:1/11:0:6b297c66.16ee9:my:app:STATEMENT:  DO $$ BEGIN
+	  RAISE WARNING 'custom warning' USING DETAIL = E'line one\nline two', HINT = 'a hint';
+	  RAISE NOTICE 'notice with tab:	done';
+	  RAISE EXCEPTION 'custom error, with "quotes"' USING DETAIL = E'detail\n\tindented', HINT = E'hint 1\nhint 2', ERRCODE = 'P0001';
+	END $$;
+2026-12-21 19:22:14.305 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:54:00000:2026-12-21 19:22:14 UTC:1/12:0:6b297c66.16ee9:my:app:LOG:  00000: statement: SELECT 'hÃ©llo â˜ƒ', E'crlf\r\nend';
+2026-12-21 19:22:14.305 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:55:00000:2026-12-21 19:22:14 UTC:1/12:0:6b297c66.16ee9:my:app:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.305 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:56:00000:2026-12-21 19:22:14 UTC:1/13:0:6b297c66.16ee9:my:app:LOG:  00000: statement: CREATE TABLE IF NOT EXISTS big AS SELECT g AS a FROM generate_series(1, 200000) g;
+2026-12-21 19:22:14.305 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:57:00000:2026-12-21 19:22:14 UTC:1/13:0:6b297c66.16ee9:my:app:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.468 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:58:00000:2026-12-21 19:22:14 UTC:1/14:0:6b297c66.16ee9:my:app:LOG:  00000: statement: SET debug_parallel_query = on;
+2026-12-21 19:22:14.468 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:59:00000:2026-12-21 19:22:14 UTC:1/14:0:6b297c66.16ee9:my:app:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.468 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:60:00000:2026-12-21 19:22:14 UTC:1/15:0:6b297c66.16ee9:my:app:LOG:  00000: statement: SET parallel_setup_cost = 0;
+2026-12-21 19:22:14.468 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:61:00000:2026-12-21 19:22:14 UTC:1/15:0:6b297c66.16ee9:my:app:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.469 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:62:00000:2026-12-21 19:22:14 UTC:1/16:0:6b297c66.16ee9:my:app:LOG:  00000: statement: SET parallel_tuple_cost = 0;
+2026-12-21 19:22:14.469 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:63:00000:2026-12-21 19:22:14 UTC:1/16:0:6b297c66.16ee9:my:app:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.469 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:64:00000:2026-12-21 19:22:14 UTC:1/17:0:6b297c66.16ee9:my:app:LOG:  00000: statement: SELECT sum(1 / (a - a)) FROM big;
+2026-12-21 19:22:14.469 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:65:00000:2026-12-21 19:22:14 UTC:1/17:0:6b297c66.16ee9:my:app:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.478 UTC::@:[93930]:1:22012:2026-12-21 19:22:14 UTC:119/3:0:6b297c66.16eea:ERROR:  22012: division by zero
+2026-12-21 19:22:14.478 UTC::@:[93930]:2:22012:2026-12-21 19:22:14 UTC:119/3:0:6b297c66.16eea:LOCATION:  int4div, int.c:872
+2026-12-21 19:22:14.478 UTC::@:[93930]:3:22012:2026-12-21 19:22:14 UTC:119/3:0:6b297c66.16eea:BACKTRACE:  
+	2   postgres                            0x0000000100b33d08 int4div.cold.2 + 44
+	3   postgres                            0x00000001009cdc54 int4inc + 0
+	4   postgres                            0x00000001007ddb9c ExecInterpExpr + 1040
+	5   postgres                            0x00000001007f5b18 ExecAgg + 940
+	6   postgres                            0x00000001007e4eec standard_ExecutorRun + 296
+	7   postgres                            0x00000001007e8a90 ParallelQueryMain + 584
+	8   postgres                            0x00000001006db2f0 ParallelWorkerMain + 944
+	9   postgres                            0x00000001008e70a4 BackgroundWorkerMain + 404
+	10  postgres                            0x00000001008e941c postmaster_child_launch + 300
+	11  postgres                            0x00000001008ec030 maybe_start_bgworkers + 468
+	12  postgres                            0x00000001008ed5ec ServerLoop + 5384
+	13  postgres                            0x00000001008eb428 PostmasterMain + 3464
+	14  postgres                            0x000000010082f7b8 main + 628
+	15  dyld                                0x0000000195264d7c start + 6652
+2026-12-21 19:22:14.478 UTC::@:[93930]:4:22012:2026-12-21 19:22:14 UTC:119/3:0:6b297c66.16eea:STATEMENT:  SELECT sum(1 / (a - a)) FROM big;
+2026-12-21 19:22:14.479 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:66:22012:2026-12-21 19:22:14 UTC:1/17:0:6b297c66.16ee9:my:app:ERROR:  22012: division by zero
+2026-12-21 19:22:14.479 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:67:22012:2026-12-21 19:22:14 UTC:1/17:0:6b297c66.16ee9:my:app:CONTEXT:  parallel worker
+2026-12-21 19:22:14.479 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:68:22012:2026-12-21 19:22:14 UTC:1/17:0:6b297c66.16ee9:my:app:LOCATION:  int4div, int.c:872
+2026-12-21 19:22:14.479 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:69:22012:2026-12-21 19:22:14 UTC:1/17:0:6b297c66.16ee9:my:app:BACKTRACE:  
+	2   postgres                            0x00000001006dad40 ProcessParallelMessages + 640
+	3   postgres                            0x000000010096f2f0 ProcessInterrupts + 796
+	4   postgres                            0x00000001007fbf88 ExecGather + 544
+	5   postgres                            0x00000001007e4eec standard_ExecutorRun + 296
+	6   postgres                            0x00000001009749ac PortalRunSelect + 224
+	7   postgres                            0x000000010097466c PortalRun + 476
+	8   postgres                            0x0000000100973804 exec_simple_query + 900
+	9   postgres                            0x00000001009717b4 PostgresMain + 2924
+	10  postgres                            0x000000010096d464 BackendInitialize + 0
+	11  postgres                            0x00000001008e941c postmaster_child_launch + 300
+	12  postgres                            0x00000001008ed240 ServerLoop + 4444
+	13  postgres                            0x00000001008eb428 PostmasterMain + 3464
+	14  postgres                            0x000000010082f7b8 main + 628
+	15  dyld                                0x0000000195264d7c start + 6652
+2026-12-21 19:22:14.479 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:70:22012:2026-12-21 19:22:14 UTC:1/17:0:6b297c66.16ee9:my:app:STATEMENT:  SELECT sum(1 / (a - a)) FROM big;
+2026-12-21 19:22:14.479 UTC::@:[93914]:12:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16eda:LOG:  00000: background worker "parallel worker" (PID 93930) exited with exit code 1
+2026-12-21 19:22:14.479 UTC::@:[93914]:13:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16eda:LOCATION:  LogChildExit, postmaster.c:2834
+2026-12-21 19:22:14.479 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:71:00000:2026-12-21 19:22:14 UTC:1/18:0:6b297c66.16ee9:my:app:LOG:  00000: statement: RESET debug_parallel_query;
+2026-12-21 19:22:14.479 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:72:00000:2026-12-21 19:22:14 UTC:1/18:0:6b297c66.16ee9:my:app:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.479 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:73:00000:2026-12-21 19:22:14 UTC:1/19:0:6b297c66.16ee9:my:app:LOG:  00000: statement: BEGIN;
+2026-12-21 19:22:14.479 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:74:00000:2026-12-21 19:22:14 UTC:1/19:0:6b297c66.16ee9:my:app:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.479 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:75:00000:2026-12-21 19:22:14 UTC:1/19:0:6b297c66.16ee9:my:app:LOG:  00000: statement: INSERT INTO t VALUES (2, 'two');
+2026-12-21 19:22:14.479 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:76:00000:2026-12-21 19:22:14 UTC:1/19:0:6b297c66.16ee9:my:app:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.479 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:77:00000:2026-12-21 19:22:14 UTC:1/19:760:6b297c66.16ee9:my:app:LOG:  00000: statement: SELECT 1/0;
+2026-12-21 19:22:14.479 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:78:00000:2026-12-21 19:22:14 UTC:1/19:760:6b297c66.16ee9:my:app:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.480 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:79:22012:2026-12-21 19:22:14 UTC:1/19:760:6b297c66.16ee9:my:app:ERROR:  22012: division by zero
+2026-12-21 19:22:14.480 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:80:22012:2026-12-21 19:22:14 UTC:1/19:760:6b297c66.16ee9:my:app:LOCATION:  int4div, int.c:872
+2026-12-21 19:22:14.480 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:81:22012:2026-12-21 19:22:14 UTC:1/19:760:6b297c66.16ee9:my:app:BACKTRACE:  
+	2   postgres                            0x0000000100b33d08 int4div.cold.2 + 44
+	3   postgres                            0x00000001009cdc54 int4inc + 0
+	4   postgres                            0x00000001007ddb9c ExecInterpExpr + 1040
+	5   postgres                            0x00000001008c8c88 evaluate_expr + 144
+	6   postgres                            0x00000001008c9c40 simplify_function + 664
+	7   postgres                            0x00000001008c7820 eval_const_expressions_mutator + 1008
+	8   postgres                            0x0000000100848e58 expression_tree_mutator_impl + 1072
+	9   postgres                            0x00000001008490f4 expression_tree_mutator_impl + 1740
+	10  postgres                            0x00000001008c7424 eval_const_expressions + 60
+	11  postgres                            0x00000001008b28c8 preprocess_expression + 96
+	12  postgres                            0x00000001008b210c subquery_planner + 1284
+	13  postgres                            0x00000001008b1804 standard_planner + 312
+	14  postgres                            0x00000001008b16ac planner + 36
+	15  postgres                            0x000000010096fc4c pg_plan_query + 128
+	16  postgres                            0x000000010096fd64 pg_plan_queries + 176
+	17  postgres                            0x000000010097370c exec_simple_query + 652
+	18  postgres                            0x00000001009717b4 PostgresMain + 2924
+	19  postgres                            0x000000010096d464 BackendInitialize + 0
+	20  postgres                            0x00000001008e941c postmaster_child_launch + 300
+	21  postgres                            0x00000001008ed240 ServerLoop + 4444
+	22  postgres                            0x00000001008eb428 PostmasterMain + 3464
+	23  postgres                            0x000000010082f7b8 main + 628
+	24  dyld                                0x0000000195264d7c start + 6652
+2026-12-21 19:22:14.480 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:82:22012:2026-12-21 19:22:14 UTC:1/19:760:6b297c66.16ee9:my:app:STATEMENT:  SELECT 1/0;
+2026-12-21 19:22:14.480 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:83:00000:2026-12-21 19:22:14 UTC:1/0:760:6b297c66.16ee9:my:app:LOG:  00000: statement: ROLLBACK;
+2026-12-21 19:22:14.480 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:84:00000:2026-12-21 19:22:14 UTC:1/0:760:6b297c66.16ee9:my:app:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.480 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:85:00000:2026-12-21 19:22:14 UTC:1/20:0:6b297c66.16ee9:my:app:LOG:  00000: statement: CREATE OR REPLACE FUNCTION q() RETURNS void LANGUAGE plpgsql AS $$
+	BEGIN
+	  EXECUTE 'SELECT nosuchcol
+		FROM t';
+	END $$;
+2026-12-21 19:22:14.480 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:86:00000:2026-12-21 19:22:14 UTC:1/20:0:6b297c66.16ee9:my:app:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.480 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:87:00000:2026-12-21 19:22:14 UTC:1/21:0:6b297c66.16ee9:my:app:LOG:  00000: statement: SELECT q();
+2026-12-21 19:22:14.480 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:88:00000:2026-12-21 19:22:14 UTC:1/21:0:6b297c66.16ee9:my:app:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.480 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:89:42703:2026-12-21 19:22:14 UTC:1/21:0:6b297c66.16ee9:my:app:ERROR:  42703: column "nosuchcol" does not exist at character 8
+2026-12-21 19:22:14.480 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:90:42703:2026-12-21 19:22:14 UTC:1/21:0:6b297c66.16ee9:my:app:QUERY:  SELECT nosuchcol
+		FROM t
+2026-12-21 19:22:14.480 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:91:42703:2026-12-21 19:22:14 UTC:1/21:0:6b297c66.16ee9:my:app:CONTEXT:  PL/pgSQL function q() line 3 at EXECUTE
+2026-12-21 19:22:14.480 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:92:42703:2026-12-21 19:22:14 UTC:1/21:0:6b297c66.16ee9:my:app:LOCATION:  errorMissingColumn, parse_relation.c:3859
+2026-12-21 19:22:14.480 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:93:42703:2026-12-21 19:22:14 UTC:1/21:0:6b297c66.16ee9:my:app:STATEMENT:  SELECT q();
+2026-12-21 19:22:14.480 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:94:00000:2026-12-21 19:22:14 UTC:1/22:0:6b297c66.16ee9:my:app:LOG:  00000: statement: DO $$ BEGIN PERFORM nosuchcol FROM t; END $$;
+2026-12-21 19:22:14.480 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:95:00000:2026-12-21 19:22:14 UTC:1/22:0:6b297c66.16ee9:my:app:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.480 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:96:42703:2026-12-21 19:22:14 UTC:1/22:0:6b297c66.16ee9:my:app:ERROR:  42703: column "nosuchcol" does not exist at character 8
+2026-12-21 19:22:14.480 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:97:42703:2026-12-21 19:22:14 UTC:1/22:0:6b297c66.16ee9:my:app:QUERY:  SELECT nosuchcol FROM t
+2026-12-21 19:22:14.480 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:98:42703:2026-12-21 19:22:14 UTC:1/22:0:6b297c66.16ee9:my:app:CONTEXT:  PL/pgSQL function inline_code_block line 1 at PERFORM
+2026-12-21 19:22:14.480 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:99:42703:2026-12-21 19:22:14 UTC:1/22:0:6b297c66.16ee9:my:app:LOCATION:  errorMissingColumn, parse_relation.c:3859
+2026-12-21 19:22:14.480 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:100:42703:2026-12-21 19:22:14 UTC:1/22:0:6b297c66.16ee9:my:app:STATEMENT:  DO $$ BEGIN PERFORM nosuchcol FROM t; END $$;
+2026-12-21 19:22:14.480 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:101:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16ee9:my:app:LOG:  00000: disconnection: session time: 0:00:00.182 user=alice@example.com database=my:db host=127.0.0.1 port=61327
+2026-12-21 19:22:14.480 UTC:127.0.0.1(61327):alice@example.com@my:db:[93929]:102:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16ee9:my:app:LOCATION:  log_disconnections, postgres.c:5201
+2026-12-21 19:22:14.500 UTC:127.0.0.1(61328):[unknown]@[unknown]:[93932]:1:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16eec:[unknown]:LOG:  00000: connection received: host=127.0.0.1 port=61328
+2026-12-21 19:22:14.500 UTC:127.0.0.1(61328):[unknown]@[unknown]:[93932]:2:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16eec:[unknown]:LOCATION:  BackendInitialize, backend_startup.c:243
+2026-12-21 19:22:14.500 UTC:127.0.0.1(61328):postgres@postgres:[93932]:3:00000:2026-12-21 19:22:14 UTC:2/1:0:6b297c66.16eec:[unknown]:LOG:  00000: connection authenticated: user="postgres" method=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-21 19:22:14.500 UTC:127.0.0.1(61328):postgres@postgres:[93932]:4:00000:2026-12-21 19:22:14 UTC:2/1:0:6b297c66.16eec:[unknown]:LOCATION:  ClientAuthentication, auth.c:660
+2026-12-21 19:22:14.500 UTC:127.0.0.1(61328):postgres@postgres:[93932]:5:00000:2026-12-21 19:22:14 UTC:2/1:0:6b297c66.16eec:[unknown]:LOG:  00000: connection authorized: user=postgres database=postgres application_name=psql
+2026-12-21 19:22:14.500 UTC:127.0.0.1(61328):postgres@postgres:[93932]:6:00000:2026-12-21 19:22:14 UTC:2/1:0:6b297c66.16eec:[unknown]:LOCATION:  PerformAuthentication, postinit.c:309
+2026-12-21 19:22:14.501 UTC:127.0.0.1(61328):postgres@postgres:[93932]:7:00000:2026-12-21 19:22:14 UTC:2/2:0:6b297c66.16eec:psql:LOG:  00000: statement: SELECT 1/0
+2026-12-21 19:22:14.501 UTC:127.0.0.1(61328):postgres@postgres:[93932]:8:00000:2026-12-21 19:22:14 UTC:2/2:0:6b297c66.16eec:psql:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.502 UTC:127.0.0.1(61328):postgres@postgres:[93932]:9:22012:2026-12-21 19:22:14 UTC:2/2:0:6b297c66.16eec:psql:ERROR:  22012: division by zero
+2026-12-21 19:22:14.502 UTC:127.0.0.1(61328):postgres@postgres:[93932]:10:22012:2026-12-21 19:22:14 UTC:2/2:0:6b297c66.16eec:psql:LOCATION:  int4div, int.c:872
+2026-12-21 19:22:14.502 UTC:127.0.0.1(61328):postgres@postgres:[93932]:11:22012:2026-12-21 19:22:14 UTC:2/2:0:6b297c66.16eec:psql:BACKTRACE:  
+	2   postgres                            0x0000000100b33d08 int4div.cold.2 + 44
+	3   postgres                            0x00000001009cdc54 int4inc + 0
+	4   postgres                            0x00000001007ddb9c ExecInterpExpr + 1040
+	5   postgres                            0x00000001008c8c88 evaluate_expr + 144
+	6   postgres                            0x00000001008c9c40 simplify_function + 664
+	7   postgres                            0x00000001008c7820 eval_const_expressions_mutator + 1008
+	8   postgres                            0x0000000100848e58 expression_tree_mutator_impl + 1072
+	9   postgres                            0x00000001008490f4 expression_tree_mutator_impl + 1740
+	10  postgres                            0x00000001008c7424 eval_const_expressions + 60
+	11  postgres                            0x00000001008b28c8 preprocess_expression + 96
+	12  postgres                            0x00000001008b210c subquery_planner + 1284
+	13  postgres                            0x00000001008b1804 standard_planner + 312
+	14  postgres                            0x00000001008b16ac planner + 36
+	15  postgres                            0x000000010096fc4c pg_plan_query + 128
+	16  postgres                            0x000000010096fd64 pg_plan_queries + 176
+	17  postgres                            0x000000010097370c exec_simple_query + 652
+	18  postgres                            0x00000001009717b4 PostgresMain + 2924
+	19  postgres                            0x000000010096d464 BackendInitialize + 0
+	20  postgres                            0x00000001008e941c postmaster_child_launch + 300
+	21  postgres                            0x00000001008ed240 ServerLoop + 4444
+	22  postgres                            0x00000001008eb428 PostmasterMain + 3464
+	23  postgres                            0x000000010082f7b8 main + 628
+	24  dyld                                0x0000000195264d7c start + 6652
+2026-12-21 19:22:14.502 UTC:127.0.0.1(61328):postgres@postgres:[93932]:12:22012:2026-12-21 19:22:14 UTC:2/2:0:6b297c66.16eec:psql:STATEMENT:  SELECT 1/0
+2026-12-21 19:22:14.502 UTC:127.0.0.1(61328):postgres@postgres:[93932]:13:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16eec:psql:LOG:  00000: disconnection: session time: 0:00:00.002 user=postgres database=postgres host=127.0.0.1 port=61328
+2026-12-21 19:22:14.502 UTC:127.0.0.1(61328):postgres@postgres:[93932]:14:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16eec:psql:LOCATION:  log_disconnections, postgres.c:5201
+2026-12-21 19:22:14.521 UTC:127.0.0.1(61329):[unknown]@[unknown]:[93935]:1:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16eef:[unknown]:LOG:  00000: connection received: host=127.0.0.1 port=61329
+2026-12-21 19:22:14.521 UTC:127.0.0.1(61329):[unknown]@[unknown]:[93935]:2:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16eef:[unknown]:LOCATION:  BackendInitialize, backend_startup.c:243
+2026-12-21 19:22:14.521 UTC:127.0.0.1(61329):postgres@postgres:[93935]:3:00000:2026-12-21 19:22:14 UTC:3/1:0:6b297c66.16eef:[unknown]:LOG:  00000: connection authenticated: user="postgres" method=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-21 19:22:14.521 UTC:127.0.0.1(61329):postgres@postgres:[93935]:4:00000:2026-12-21 19:22:14 UTC:3/1:0:6b297c66.16eef:[unknown]:LOCATION:  ClientAuthentication, auth.c:660
+2026-12-21 19:22:14.521 UTC:127.0.0.1(61329):postgres@postgres:[93935]:5:00000:2026-12-21 19:22:14 UTC:3/1:0:6b297c66.16eef:[unknown]:LOG:  00000: connection authorized: user=postgres database=postgres application_name=psql
+2026-12-21 19:22:14.521 UTC:127.0.0.1(61329):postgres@postgres:[93935]:6:00000:2026-12-21 19:22:14 UTC:3/1:0:6b297c66.16eef:[unknown]:LOCATION:  PerformAuthentication, postinit.c:309
+2026-12-21 19:22:14.521 UTC:127.0.0.1(61329):postgres@postgres:[93935]:7:00000:2026-12-21 19:22:14 UTC:3/2:0:6b297c66.16eef:psql:LOG:  00000: statement: SELECT 'crlf
+	line' AS a,
+	 1/0
+2026-12-21 19:22:14.521 UTC:127.0.0.1(61329):postgres@postgres:[93935]:8:00000:2026-12-21 19:22:14 UTC:3/2:0:6b297c66.16eef:psql:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.522 UTC:127.0.0.1(61329):postgres@postgres:[93935]:9:22012:2026-12-21 19:22:14 UTC:3/2:0:6b297c66.16eef:psql:ERROR:  22012: division by zero
+2026-12-21 19:22:14.522 UTC:127.0.0.1(61329):postgres@postgres:[93935]:10:22012:2026-12-21 19:22:14 UTC:3/2:0:6b297c66.16eef:psql:LOCATION:  int4div, int.c:872
+2026-12-21 19:22:14.522 UTC:127.0.0.1(61329):postgres@postgres:[93935]:11:22012:2026-12-21 19:22:14 UTC:3/2:0:6b297c66.16eef:psql:BACKTRACE:  
+	2   postgres                            0x0000000100b33d08 int4div.cold.2 + 44
+	3   postgres                            0x00000001009cdc54 int4inc + 0
+	4   postgres                            0x00000001007ddb9c ExecInterpExpr + 1040
+	5   postgres                            0x00000001008c8c88 evaluate_expr + 144
+	6   postgres                            0x00000001008c9c40 simplify_function + 664
+	7   postgres                            0x00000001008c7820 eval_const_expressions_mutator + 1008
+	8   postgres                            0x0000000100848e58 expression_tree_mutator_impl + 1072
+	9   postgres                            0x00000001008490f4 expression_tree_mutator_impl + 1740
+	10  postgres                            0x00000001008c7424 eval_const_expressions + 60
+	11  postgres                            0x00000001008b28c8 preprocess_expression + 96
+	12  postgres                            0x00000001008b210c subquery_planner + 1284
+	13  postgres                            0x00000001008b1804 standard_planner + 312
+	14  postgres                            0x00000001008b16ac planner + 36
+	15  postgres                            0x000000010096fc4c pg_plan_query + 128
+	16  postgres                            0x000000010096fd64 pg_plan_queries + 176
+	17  postgres                            0x000000010097370c exec_simple_query + 652
+	18  postgres                            0x00000001009717b4 PostgresMain + 2924
+	19  postgres                            0x000000010096d464 BackendInitialize + 0
+	20  postgres                            0x00000001008e941c postmaster_child_launch + 300
+	21  postgres                            0x00000001008ed240 ServerLoop + 4444
+	22  postgres                            0x00000001008eb428 PostmasterMain + 3464
+	23  postgres                            0x000000010082f7b8 main + 628
+	24  dyld                                0x0000000195264d7c start + 6652
+2026-12-21 19:22:14.522 UTC:127.0.0.1(61329):postgres@postgres:[93935]:12:22012:2026-12-21 19:22:14 UTC:3/2:0:6b297c66.16eef:psql:STATEMENT:  SELECT 'crlf
+	line' AS a,
+	 1/0
+2026-12-21 19:22:14.522 UTC:127.0.0.1(61329):postgres@postgres:[93935]:13:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16eef:psql:LOG:  00000: disconnection: session time: 0:00:00.001 user=postgres database=postgres host=127.0.0.1 port=61329
+2026-12-21 19:22:14.522 UTC:127.0.0.1(61329):postgres@postgres:[93935]:14:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16eef:psql:LOCATION:  log_disconnections, postgres.c:5201
+2026-12-21 19:22:14.541 UTC:127.0.0.1(61330):[unknown]@[unknown]:[93938]:1:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16ef2:[unknown]:LOG:  00000: connection received: host=127.0.0.1 port=61330
+2026-12-21 19:22:14.541 UTC:127.0.0.1(61330):[unknown]@[unknown]:[93938]:2:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16ef2:[unknown]:LOCATION:  BackendInitialize, backend_startup.c:243
+2026-12-21 19:22:14.542 UTC:127.0.0.1(61330):postgres@postgres:[93938]:3:00000:2026-12-21 19:22:14 UTC:4/1:0:6b297c66.16ef2:[unknown]:LOG:  00000: connection authenticated: user="postgres" method=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-21 19:22:14.542 UTC:127.0.0.1(61330):postgres@postgres:[93938]:4:00000:2026-12-21 19:22:14 UTC:4/1:0:6b297c66.16ef2:[unknown]:LOCATION:  ClientAuthentication, auth.c:660
+2026-12-21 19:22:14.542 UTC:127.0.0.1(61330):postgres@postgres:[93938]:5:00000:2026-12-21 19:22:14 UTC:4/1:0:6b297c66.16ef2:[unknown]:LOG:  00000: connection authorized: user=postgres database=postgres application_name=psql
+2026-12-21 19:22:14.542 UTC:127.0.0.1(61330):postgres@postgres:[93938]:6:00000:2026-12-21 19:22:14 UTC:4/1:0:6b297c66.16ef2:[unknown]:LOCATION:  PerformAuthentication, postinit.c:309
+2026-12-21 19:22:14.542 UTC:127.0.0.1(61330):postgres@postgres:[93938]:7:00000:2026-12-21 19:22:14 UTC:4/2:0:6b297c66.16ef2:psql:LOG:  00000: statement: SELECT 'barecr' AS a, 'tab	here' AS b
+2026-12-21 19:22:14.542 UTC:127.0.0.1(61330):postgres@postgres:[93938]:8:00000:2026-12-21 19:22:14 UTC:4/2:0:6b297c66.16ef2:psql:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.542 UTC:127.0.0.1(61330):postgres@postgres:[93938]:9:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16ef2:psql:LOG:  00000: disconnection: session time: 0:00:00.001 user=postgres database=postgres host=127.0.0.1 port=61330
+2026-12-21 19:22:14.542 UTC:127.0.0.1(61330):postgres@postgres:[93938]:10:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16ef2:psql:LOCATION:  log_disconnections, postgres.c:5201
+2026-12-21 19:22:14.561 UTC:127.0.0.1(61331):[unknown]@[unknown]:[93940]:1:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16ef4:[unknown]:LOG:  00000: connection received: host=127.0.0.1 port=61331
+2026-12-21 19:22:14.561 UTC:127.0.0.1(61331):[unknown]@[unknown]:[93940]:2:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16ef4:[unknown]:LOCATION:  BackendInitialize, backend_startup.c:243
+2026-12-21 19:22:14.561 UTC:127.0.0.1(61331):postgres@postgres:[93940]:3:00000:2026-12-21 19:22:14 UTC:5/1:0:6b297c66.16ef4:[unknown]:LOG:  00000: connection authenticated: user="postgres" method=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-21 19:22:14.561 UTC:127.0.0.1(61331):postgres@postgres:[93940]:4:00000:2026-12-21 19:22:14 UTC:5/1:0:6b297c66.16ef4:[unknown]:LOCATION:  ClientAuthentication, auth.c:660
+2026-12-21 19:22:14.561 UTC:127.0.0.1(61331):postgres@postgres:[93940]:5:00000:2026-12-21 19:22:14 UTC:5/1:0:6b297c66.16ef4:[unknown]:LOG:  00000: connection authorized: user=postgres database=postgres application_name=psql
+2026-12-21 19:22:14.561 UTC:127.0.0.1(61331):postgres@postgres:[93940]:6:00000:2026-12-21 19:22:14 UTC:5/1:0:6b297c66.16ef4:[unknown]:LOCATION:  PerformAuthentication, postinit.c:309
+2026-12-21 19:22:14.562 UTC:127.0.0.1(61331):postgres@postgres:[93940]:7:00000:2026-12-21 19:22:14 UTC:5/2:0:6b297c66.16ef4:psql:LOG:  00000: statement: CREATE DATABASE ascii_db ENCODING 'SQL_ASCII' TEMPLATE template0 LC_COLLATE 'C' LC_CTYPE 'C'
+2026-12-21 19:22:14.562 UTC:127.0.0.1(61331):postgres@postgres:[93940]:8:00000:2026-12-21 19:22:14 UTC:5/2:0:6b297c66.16ef4:psql:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.609 UTC:127.0.0.1(61331):postgres@postgres:[93940]:9:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16ef4:psql:LOG:  00000: disconnection: session time: 0:00:00.048 user=postgres database=postgres host=127.0.0.1 port=61331
+2026-12-21 19:22:14.609 UTC:127.0.0.1(61331):postgres@postgres:[93940]:10:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16ef4:psql:LOCATION:  log_disconnections, postgres.c:5201
+2026-12-21 19:22:14.630 UTC:127.0.0.1(61332):[unknown]@[unknown]:[93943]:1:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16ef7:[unknown]:LOG:  00000: connection received: host=127.0.0.1 port=61332
+2026-12-21 19:22:14.630 UTC:127.0.0.1(61332):[unknown]@[unknown]:[93943]:2:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16ef7:[unknown]:LOCATION:  BackendInitialize, backend_startup.c:243
+2026-12-21 19:22:14.630 UTC:127.0.0.1(61332):postgres@ascii_db:[93943]:3:00000:2026-12-21 19:22:14 UTC:6/1:0:6b297c66.16ef7:[unknown]:LOG:  00000: connection authenticated: user="postgres" method=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-21 19:22:14.630 UTC:127.0.0.1(61332):postgres@ascii_db:[93943]:4:00000:2026-12-21 19:22:14 UTC:6/1:0:6b297c66.16ef7:[unknown]:LOCATION:  ClientAuthentication, auth.c:660
+2026-12-21 19:22:14.630 UTC:127.0.0.1(61332):postgres@ascii_db:[93943]:5:00000:2026-12-21 19:22:14 UTC:6/1:0:6b297c66.16ef7:[unknown]:LOG:  00000: connection authorized: user=postgres database=ascii_db application_name=psql
+2026-12-21 19:22:14.630 UTC:127.0.0.1(61332):postgres@ascii_db:[93943]:6:00000:2026-12-21 19:22:14 UTC:6/1:0:6b297c66.16ef7:[unknown]:LOCATION:  PerformAuthentication, postinit.c:309
+2026-12-21 19:22:14.632 UTC:127.0.0.1(61332):postgres@ascii_db:[93943]:7:00000:2026-12-21 19:22:14 UTC:6/2:0:6b297c66.16ef7:psql:LOG:  00000: statement: SELECT 'latin1 café ÿþ' AS bytes
+2026-12-21 19:22:14.632 UTC:127.0.0.1(61332):postgres@ascii_db:[93943]:8:00000:2026-12-21 19:22:14 UTC:6/2:0:6b297c66.16ef7:psql:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.633 UTC:127.0.0.1(61332):postgres@ascii_db:[93943]:9:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16ef7:psql:LOG:  00000: disconnection: session time: 0:00:00.002 user=postgres database=ascii_db host=127.0.0.1 port=61332
+2026-12-21 19:22:14.633 UTC:127.0.0.1(61332):postgres@ascii_db:[93943]:10:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16ef7:psql:LOCATION:  log_disconnections, postgres.c:5201
+2026-12-21 19:22:14.652 UTC:127.0.0.1(61333):[unknown]@[unknown]:[93946]:1:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16efa:[unknown]:LOG:  00000: connection received: host=127.0.0.1 port=61333
+2026-12-21 19:22:14.652 UTC:127.0.0.1(61333):[unknown]@[unknown]:[93946]:2:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16efa:[unknown]:LOCATION:  BackendInitialize, backend_startup.c:243
+2026-12-21 19:22:14.653 UTC:127.0.0.1(61333):postgres@ascii_db:[93946]:3:00000:2026-12-21 19:22:14 UTC:7/1:0:6b297c66.16efa:[unknown]:LOG:  00000: connection authenticated: user="postgres" method=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-21 19:22:14.653 UTC:127.0.0.1(61333):postgres@ascii_db:[93946]:4:00000:2026-12-21 19:22:14 UTC:7/1:0:6b297c66.16efa:[unknown]:LOCATION:  ClientAuthentication, auth.c:660
+2026-12-21 19:22:14.653 UTC:127.0.0.1(61333):postgres@ascii_db:[93946]:5:00000:2026-12-21 19:22:14 UTC:7/1:0:6b297c66.16efa:[unknown]:LOG:  00000: connection authorized: user=postgres database=ascii_db application_name=psql
+2026-12-21 19:22:14.653 UTC:127.0.0.1(61333):postgres@ascii_db:[93946]:6:00000:2026-12-21 19:22:14 UTC:7/1:0:6b297c66.16efa:[unknown]:LOCATION:  PerformAuthentication, postinit.c:309
+2026-12-21 19:22:14.653 UTC:127.0.0.1(61333):postgres@ascii_db:[93946]:7:00000:2026-12-21 19:22:14 UTC:7/2:0:6b297c66.16efa:psql:LOG:  00000: statement: SELECT nosuch_café
+2026-12-21 19:22:14.653 UTC:127.0.0.1(61333):postgres@ascii_db:[93946]:8:00000:2026-12-21 19:22:14 UTC:7/2:0:6b297c66.16efa:psql:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.653 UTC:127.0.0.1(61333):postgres@ascii_db:[93946]:9:42703:2026-12-21 19:22:14 UTC:7/2:0:6b297c66.16efa:psql:ERROR:  42703: column "nosuch_café" does not exist at character 8
+2026-12-21 19:22:14.653 UTC:127.0.0.1(61333):postgres@ascii_db:[93946]:10:42703:2026-12-21 19:22:14 UTC:7/2:0:6b297c66.16efa:psql:LOCATION:  errorMissingColumn, parse_relation.c:3859
+2026-12-21 19:22:14.653 UTC:127.0.0.1(61333):postgres@ascii_db:[93946]:11:42703:2026-12-21 19:22:14 UTC:7/2:0:6b297c66.16efa:psql:STATEMENT:  SELECT nosuch_café
+2026-12-21 19:22:14.654 UTC:127.0.0.1(61333):postgres@ascii_db:[93946]:12:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16efa:psql:LOG:  00000: disconnection: session time: 0:00:00.001 user=postgres database=ascii_db host=127.0.0.1 port=61333
+2026-12-21 19:22:14.654 UTC:127.0.0.1(61333):postgres@ascii_db:[93946]:13:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16efa:psql:LOCATION:  log_disconnections, postgres.c:5201
+2026-12-21 19:22:14.672 UTC:::1(61334):[unknown]@[unknown]:[93948]:1:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16efc:[unknown]:LOG:  00000: connection received: host=::1 port=61334
+2026-12-21 19:22:14.672 UTC:::1(61334):[unknown]@[unknown]:[93948]:2:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16efc:[unknown]:LOCATION:  BackendInitialize, backend_startup.c:243
+2026-12-21 19:22:14.672 UTC:::1(61334):postgres@postgres:[93948]:3:00000:2026-12-21 19:22:14 UTC:8/1:0:6b297c66.16efc:[unknown]:LOG:  00000: connection authenticated: user="postgres" method=trust (/var/lib/postgresql/18/data/pg_hba.conf:121)
+2026-12-21 19:22:14.672 UTC:::1(61334):postgres@postgres:[93948]:4:00000:2026-12-21 19:22:14 UTC:8/1:0:6b297c66.16efc:[unknown]:LOCATION:  ClientAuthentication, auth.c:660
+2026-12-21 19:22:14.672 UTC:::1(61334):postgres@postgres:[93948]:5:00000:2026-12-21 19:22:14 UTC:8/1:0:6b297c66.16efc:[unknown]:LOG:  00000: connection authorized: user=postgres database=postgres application_name=LOG
+2026-12-21 19:22:14.672 UTC:::1(61334):postgres@postgres:[93948]:6:00000:2026-12-21 19:22:14 UTC:8/1:0:6b297c66.16efc:[unknown]:LOCATION:  PerformAuthentication, postinit.c:309
+2026-12-21 19:22:14.673 UTC:::1(61334):postgres@postgres:[93948]:7:00000:2026-12-21 19:22:14 UTC:8/2:0:6b297c66.16efc:LOG:LOG:  00000: statement: SELECT 1
+2026-12-21 19:22:14.673 UTC:::1(61334):postgres@postgres:[93948]:8:00000:2026-12-21 19:22:14 UTC:8/2:0:6b297c66.16efc:LOG:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.673 UTC:::1(61334):postgres@postgres:[93948]:9:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16efc:LOG:LOG:  00000: disconnection: session time: 0:00:00.001 user=postgres database=postgres host=::1 port=61334
+2026-12-21 19:22:14.673 UTC:::1(61334):postgres@postgres:[93948]:10:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16efc:LOG:LOCATION:  log_disconnections, postgres.c:5201
+2026-12-21 19:22:14.692 UTC:::1(61335):[unknown]@[unknown]:[93950]:1:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16efe:[unknown]:LOG:  00000: connection received: host=::1 port=61335
+2026-12-21 19:22:14.692 UTC:::1(61335):[unknown]@[unknown]:[93950]:2:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16efe:[unknown]:LOCATION:  BackendInitialize, backend_startup.c:243
+2026-12-21 19:22:14.692 UTC:::1(61335):postgres@postgres:[93950]:3:00000:2026-12-21 19:22:14 UTC:9/1:0:6b297c66.16efe:[unknown]:LOG:  00000: connection authenticated: user="postgres" method=trust (/var/lib/postgresql/18/data/pg_hba.conf:121)
+2026-12-21 19:22:14.692 UTC:::1(61335):postgres@postgres:[93950]:4:00000:2026-12-21 19:22:14 UTC:9/1:0:6b297c66.16efe:[unknown]:LOCATION:  ClientAuthentication, auth.c:660
+2026-12-21 19:22:14.692 UTC:::1(61335):postgres@postgres:[93950]:5:00000:2026-12-21 19:22:14 UTC:9/1:0:6b297c66.16efe:[unknown]:LOG:  00000: connection authorized: user=postgres database=postgres
+2026-12-21 19:22:14.692 UTC:::1(61335):postgres@postgres:[93950]:6:00000:2026-12-21 19:22:14 UTC:9/1:0:6b297c66.16efe:[unknown]:LOCATION:  PerformAuthentication, postinit.c:309
+2026-12-21 19:22:14.693 UTC:::1(61335):postgres@postgres:[93950]:7:00000:2026-12-21 19:22:14 UTC:9/2:0:6b297c66.16efe:[unknown]:LOG:  00000: statement: SELECT 2
+2026-12-21 19:22:14.693 UTC:::1(61335):postgres@postgres:[93950]:8:00000:2026-12-21 19:22:14 UTC:9/2:0:6b297c66.16efe:[unknown]:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.693 UTC:::1(61335):postgres@postgres:[93950]:9:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16efe:[unknown]:LOG:  00000: disconnection: session time: 0:00:00.001 user=postgres database=postgres host=::1 port=61335
+2026-12-21 19:22:14.693 UTC:::1(61335):postgres@postgres:[93950]:10:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16efe:[unknown]:LOCATION:  log_disconnections, postgres.c:5201
+2026-12-21 19:22:14.711 UTC:127.0.0.1(61336):[unknown]@[unknown]:[93952]:1:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f00:[unknown]:LOG:  00000: connection received: host=127.0.0.1 port=61336
+2026-12-21 19:22:14.711 UTC:127.0.0.1(61336):[unknown]@[unknown]:[93952]:2:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f00:[unknown]:LOCATION:  BackendInitialize, backend_startup.c:243
+2026-12-21 19:22:14.712 UTC:127.0.0.1(61336):postgres@no_such_db:[93952]:3:00000:2026-12-21 19:22:14 UTC:10/1:0:6b297c66.16f00:[unknown]:LOG:  00000: connection authenticated: user="postgres" method=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-21 19:22:14.712 UTC:127.0.0.1(61336):postgres@no_such_db:[93952]:4:00000:2026-12-21 19:22:14 UTC:10/1:0:6b297c66.16f00:[unknown]:LOCATION:  ClientAuthentication, auth.c:660
+2026-12-21 19:22:14.712 UTC:127.0.0.1(61336):postgres@no_such_db:[93952]:5:00000:2026-12-21 19:22:14 UTC:10/1:0:6b297c66.16f00:[unknown]:LOG:  00000: connection authorized: user=postgres database=no_such_db application_name=psql
+2026-12-21 19:22:14.712 UTC:127.0.0.1(61336):postgres@no_such_db:[93952]:6:00000:2026-12-21 19:22:14 UTC:10/1:0:6b297c66.16f00:[unknown]:LOCATION:  PerformAuthentication, postinit.c:309
+2026-12-21 19:22:14.712 UTC:127.0.0.1(61336):postgres@no_such_db:[93952]:7:3D000:2026-12-21 19:22:14 UTC:10/1:0:6b297c66.16f00:[unknown]:FATAL:  3D000: database "no_such_db" does not exist
+2026-12-21 19:22:14.712 UTC:127.0.0.1(61336):postgres@no_such_db:[93952]:8:3D000:2026-12-21 19:22:14 UTC:10/1:0:6b297c66.16f00:[unknown]:LOCATION:  InitPostgres, postinit.c:1016
+2026-12-21 19:22:14.730 UTC:127.0.0.1(61337):[unknown]@[unknown]:[93954]:1:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f02:[unknown]:LOG:  00000: connection received: host=127.0.0.1 port=61337
+2026-12-21 19:22:14.730 UTC:127.0.0.1(61337):[unknown]@[unknown]:[93954]:2:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f02:[unknown]:LOCATION:  BackendInitialize, backend_startup.c:243
+2026-12-21 19:22:14.731 UTC:127.0.0.1(61337):postgres@postgres:[93954]:3:00000:2026-12-21 19:22:14 UTC:11/1:0:6b297c66.16f02:[unknown]:LOG:  00000: connection authenticated: user="postgres" method=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-21 19:22:14.731 UTC:127.0.0.1(61337):postgres@postgres:[93954]:4:00000:2026-12-21 19:22:14 UTC:11/1:0:6b297c66.16f02:[unknown]:LOCATION:  ClientAuthentication, auth.c:660
+2026-12-21 19:22:14.731 UTC:127.0.0.1(61337):postgres@postgres:[93954]:5:00000:2026-12-21 19:22:14 UTC:11/1:0:6b297c66.16f02:[unknown]:LOG:  00000: connection authorized: user=postgres database=postgres application_name=psql
+2026-12-21 19:22:14.731 UTC:127.0.0.1(61337):postgres@postgres:[93954]:6:00000:2026-12-21 19:22:14 UTC:11/1:0:6b297c66.16f02:[unknown]:LOCATION:  PerformAuthentication, postinit.c:309
+2026-12-21 19:22:14.731 UTC:127.0.0.1(61337):postgres@postgres:[93954]:7:00000:2026-12-21 19:22:14 UTC:11/2:0:6b297c66.16f02:psql:LOG:  00000: statement: CHECKPOINT
+2026-12-21 19:22:14.731 UTC:127.0.0.1(61337):postgres@postgres:[93954]:8:00000:2026-12-21 19:22:14 UTC:11/2:0:6b297c66.16f02:psql:LOCATION:  exec_simple_query, postgres.c:1073
+2026-12-21 19:22:14.732 UTC::@:[93919]:1:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16edf:LOG:  00000: checkpoint starting: immediate force wait
+2026-12-21 19:22:14.732 UTC::@:[93919]:2:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16edf:LOCATION:  LogCheckpointStart, xlog.c:6708
+2026-12-21 19:22:14.815 UTC::@:[93919]:3:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16edf:LOG:  00000: checkpoint complete: wrote 2825 buffers (17.2%), wrote 3 SLRU buffers; 0 WAL file(s) added, 0 removed, 1 recycled; write=0.069 s, sync=0.014 s, total=0.084 s; sync files=617, longest=0.002 s, average=0.001 s; distance=21604 kB, estimate=21604 kB; lsn=0/2CB8A30, redo lsn=0/2CB89D8
+2026-12-21 19:22:14.815 UTC::@:[93919]:4:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16edf:LOCATION:  LogCheckpointEnd, xlog.c:6810
+2026-12-21 19:22:14.817 UTC:127.0.0.1(61337):postgres@postgres:[93954]:9:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f02:psql:LOG:  00000: disconnection: session time: 0:00:00.086 user=postgres database=postgres host=127.0.0.1 port=61337
+2026-12-21 19:22:14.817 UTC:127.0.0.1(61337):postgres@postgres:[93954]:10:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16f02:psql:LOCATION:  log_disconnections, postgres.c:5201
+2026-12-21 19:22:14.822 UTC::@:[93914]:14:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16eda:LOG:  00000: received fast shutdown request
+2026-12-21 19:22:14.822 UTC::@:[93914]:15:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16eda:LOCATION:  process_pm_shutdown_request, postmaster.c:2153
+2026-12-21 19:22:14.822 UTC::@:[93914]:16:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16eda:LOG:  00000: aborting any active transactions
+2026-12-21 19:22:14.822 UTC::@:[93914]:17:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16eda:LOCATION:  process_pm_shutdown_request, postmaster.c:2171
+2026-12-21 19:22:14.823 UTC::@:[93914]:18:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16eda:LOG:  00000: background worker "logical replication launcher" (PID 93924) exited with exit code 1
+2026-12-21 19:22:14.823 UTC::@:[93914]:19:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16eda:LOCATION:  LogChildExit, postmaster.c:2834
+2026-12-21 19:22:14.823 UTC::@:[93919]:5:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16edf:LOG:  00000: shutting down
+2026-12-21 19:22:14.823 UTC::@:[93919]:6:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16edf:LOCATION:  ShutdownXLOG, xlog.c:6649
+2026-12-21 19:22:14.823 UTC::@:[93919]:7:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16edf:LOG:  00000: checkpoint starting: shutdown immediate
+2026-12-21 19:22:14.823 UTC::@:[93919]:8:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16edf:LOCATION:  LogCheckpointStart, xlog.c:6708
+2026-12-21 19:22:14.824 UTC::@:[93919]:9:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16edf:LOG:  00000: checkpoint complete: wrote 0 buffers (0.0%), wrote 0 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=0, longest=0.000 s, average=0.000 s; distance=0 kB, estimate=19444 kB; lsn=0/2CB8AA8, redo lsn=0/2CB8AA8
+2026-12-21 19:22:14.824 UTC::@:[93919]:10:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16edf:LOCATION:  LogCheckpointEnd, xlog.c:6810
+2026-12-21 19:22:14.826 UTC::@:[93914]:20:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16eda:LOG:  00000: database system is shut down
+2026-12-21 19:22:14.826 UTC::@:[93914]:21:00000:2026-12-21 19:22:14 UTC::0:6b297c66.16eda:LOCATION:  UnlinkLockFiles, miscinit.c:1198

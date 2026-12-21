@@ -408,6 +408,22 @@ func TestRealLogs(t *testing.T) {
 			if err != nil || strings.Contains(out, "unrecognized") {
 				t.Fatalf("%v\n%s", err, out)
 			}
+			// The edge capture has a SQL_ASCII database's Latin-1 bytes in
+			// every format, and backtraces in the stderr log.
+			if repaired := strings.Count(out, "replaced invalid UTF-8 with U+FFFD"); (d.Name() == "edge") != (repaired == 3) {
+				t.Errorf("%d files reported repairs:\n%s", repaired, out)
+			}
+			if d.Name() == "edge" {
+				backtraces := 0
+				for _, r := range read(t, filepath.Join(dir, "postgresql.log")) {
+					if strings.Contains(r.Backtrace, "int4div") {
+						backtraces++
+					}
+				}
+				if backtraces == 0 {
+					t.Error("no backtrace column values")
+				}
+			}
 			csvRows := read(t, filepath.Join(dir, "postgresql.csv"))
 			if strings.HasPrefix(d.Name(), "pgaudit") {
 				csvAudits, err := parquet.ReadFile[auditRow](filepath.Join(dir, "postgresql.csv.pgaudit.parquet"))
@@ -444,5 +460,18 @@ func TestRealLogs(t *testing.T) {
 	}
 	if n == 0 {
 		t.Fatal("no fixtures found")
+	}
+}
+
+func TestRepairUTF8(t *testing.T) {
+	e := pglog.Entry{Message: "caf\xe9 \xff\xfe ok", Statement: "fine é", Backtrace: "\x80"}
+	if !repairUTF8(&e) {
+		t.Fatal("invalid UTF-8 not reported")
+	}
+	if e.Message != "caf\uFFFD \uFFFD ok" || e.Statement != "fine é" || e.Backtrace != "\uFFFD" {
+		t.Fatalf("got %+v", e)
+	}
+	if repairUTF8(&e) {
+		t.Fatal("valid UTF-8 reported")
 	}
 }

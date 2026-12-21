@@ -1,0 +1,126 @@
+package pgcsv
+
+import (
+	"errors"
+	"io"
+	"reflect"
+	"strings"
+	"testing"
+	"testing/iotest"
+)
+
+func readAll(t *testing.T, r io.Reader) []byte {
+	t.Helper()
+	b, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func TestNormalizeNewlines(t *testing.T) {
+	testCases := []struct{ name, in, want string }{
+		{"lf kept", "a\r\nb\nc\n", "a\r\nb\nc\n"},
+		{"bare cr kept", "a\rb\n", "a\rb\n"},
+		{"crlf file", "a\r\nb\r\r\nc\r\n", "a\nb\r\nc\n"},
+		{"crlf file keeps bare cr", "a\rb\r\nc\r\n", "a\rb\nc\n"},
+		{"crlf file ending in cr", "a\r\nb\r", "a\nb\r"},
+		{"no newline", "abc\r", "abc\r"},
+		{"empty", "", ""},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := string(readAll(t, NormalizeNewlines(strings.NewReader(tc.in)))); got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+			// A CR and its LF may arrive in separate reads.
+			if got := string(readAll(t, iotest.OneByteReader(NormalizeNewlines(iotest.OneByteReader(strings.NewReader(tc.in)))))); got != tc.want {
+				t.Errorf("one byte at a time: got %q, want %q", got, tc.want)
+			}
+		})
+	}
+	// Detection looks only at the first 64 KiB.
+	long := strings.Repeat("x\r\n", detectWindow) + "y\nz\r\n"
+	if got := string(readAll(t, NormalizeNewlines(strings.NewReader(long)))); got != strings.Repeat("x\n", detectWindow)+"y\nz\n" {
+		t.Errorf("long CRLF file not normalized throughout")
+	}
+}
+
+func TestReader(t *testing.T) {
+	in := "a,\"b,\"\"q\"\"\",\n" +
+		"\n" +
+		"\"multi\r\nline\",\"bare\rcr\",3\n" +
+		",,\n" +
+		"\"\"\n" +
+		"last,\"no newline\""
+	want := [][]string{
+		{"a", "b,\"q\"", ""},
+		{"multi\r\nline", "bare\rcr", "3"},
+		{"", "", ""},
+		{""},
+		{"last", "no newline"},
+	}
+	wantLines := []int{1, 3, 5, 6, 7}
+	r := NewReader(iotest.HalfReader(strings.NewReader(in)))
+	for i, w := range want {
+		got, err := r.Read()
+		if err != nil {
+			t.Fatalf("record %d: %v", i, err)
+		}
+		if !reflect.DeepEqual(got, w) {
+			t.Errorf("record %d: got %q, want %q", i, got, w)
+		}
+		if r.Line() != wantLines[i] {
+			t.Errorf("record %d: line %d, want %d", i, r.Line(), wantLines[i])
+		}
+	}
+	if _, err := r.Read(); err != io.EOF {
+		t.Fatalf("got %v, want EOF", err)
+	}
+}
+
+func TestReaderLongField(t *testing.T) {
+	long := strings.Repeat("x\n", 100000)
+	r := NewReader(strings.NewReader("\"" + long + "\",1\n"))
+	got, err := r.Read()
+	if err != nil || len(got) != 2 || got[0] != long || got[1] != "1" {
+		t.Fatalf("long field: %d fields, %v", len(got), err)
+	}
+}
+
+func TestReaderErrors(t *testing.T) {
+	testCases := []struct {
+		in   string
+		want error
+	}{
+		{"a\"b\n", ErrQuote},
+		{"\"a\"b\n", ErrQuote},
+		{"\"open\n", ErrUnterminated},
+	}
+	for _, tc := range testCases {
+		if _, err := NewReader(strings.NewReader(tc.in)).Read(); !errors.Is(err, tc.want) {
+			t.Errorf("%q: got %v, want %v", tc.in, err, tc.want)
+		}
+	}
+	if _, err := NewReader(strings.NewReader("ok\n\"x\ny\"z\n")).Read(); err != nil {
+		t.Fatal(err)
+	}
+	r := NewReader(strings.NewReader("ok\n\"x\ny\"z\n"))
+	r.Read()
+	if _, err := r.Read(); err == nil || !strings.HasPrefix(err.Error(), "line 3:") {
+		t.Errorf("error %v does not name line 3", err)
+	}
+}
+
+func TestSplit(t *testing.T) {
+	got, err := Split("SESSION,1,1,READ,SELECT,,,\"SELECT 'a\r\nb'\",<none>")
+	if err != nil || len(got) != 9 || got[7] != "SELECT 'a\r\nb'" {
+		t.Fatalf("got %q, %v", got, err)
+	}
+	if _, err := Split("a\nb"); err == nil {
+		t.Error("two records accepted")
+	}
+	if _, err := Split(""); err == nil {
+		t.Error("empty input accepted")
+	}
+}
