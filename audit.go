@@ -28,7 +28,7 @@ type AuditEntry struct {
 type AuditScanner struct {
 	lines *bufio.Scanner
 	entry AuditEntry
-	line  int
+	line  int64
 	err   error
 }
 
@@ -39,6 +39,10 @@ func NewAuditScanner(r io.Reader) *AuditScanner {
 }
 func (s *AuditScanner) Entry() AuditEntry { return s.entry }
 func (s *AuditScanner) Error() error      { return s.err }
+
+// Line returns the one-based physical line of the current audit record.
+func (s *AuditScanner) Line() int64 { return s.line }
+
 func (s *AuditScanner) Scan() bool {
 	if s.err != nil {
 		return false

@@ -18,7 +18,7 @@ import (
 )
 
 func main() {
-	kind := flag.String("format", "auto", "input format (auto, error, general, slow, audit)")
+	kind := flag.String("format", "auto", "input format (auto, error, json, general, slow, audit)")
 	force := flag.Bool("force", false, "replace existing output after successful conversion")
 	flag.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: mysqllog2parquet [options] FILE|DIRECTORY ...")
@@ -26,7 +26,7 @@ func main() {
 	}
 	flag.Parse()
 	switch *kind {
-	case "auto", "error", "general", "slow", "audit":
+	case "auto", "error", "json", "general", "slow", "audit":
 	default:
 		flag.Usage()
 		os.Exit(2)
@@ -44,6 +44,8 @@ func main() {
 func detect(path string) string {
 	name := strings.TrimSuffix(strings.ToLower(filepath.Base(path)), ".gz")
 	switch filepath.Ext(name) {
+	case ".json", ".jsonl", ".ndjson":
+		return "json"
 	case ".xz", ".bz2", ".zip", ".zst":
 		return ""
 	}
@@ -93,7 +95,14 @@ func run(paths []string, format string, force bool, out io.Writer) error {
 					return err
 				}
 			}
-			n, err := convert(path, dst, kind, force)
+			relative := filepath.Base(path)
+			if path != root {
+				relative, err = filepath.Rel(root, path)
+				if err != nil {
+					return err
+				}
+			}
+			n, err := convert(path, dst, kind, filepath.ToSlash(relative), force)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("%s: %w", path, err))
 			} else {
@@ -111,7 +120,7 @@ func run(paths []string, format string, force bool, out io.Writer) error {
 	return errors.Join(errs...)
 }
 
-func convert(path, dst, kind string, force bool) (int, error) {
+func convert(path, dst, kind, relative string, force bool) (int, error) {
 	src, err := os.Open(path)
 	if err != nil {
 		return 0, err
@@ -137,9 +146,11 @@ func convert(path, dst, kind string, force bool) (int, error) {
 	defer os.Remove(tmp.Name())
 	var n int
 	if kind == "audit" {
-		n, err = write(tmp, mysqllog.NewAuditScanner(input))
+		s := mysqllog.NewAuditScanner(input)
+		n, err = write(tmp, s, func() auditRecord { return auditRecord{s.Entry(), location{relative, s.Line()}} })
 	} else {
-		n, err = write(tmp, mysqllog.NewScanner(input, "mysql-"+kind))
+		s := mysqllog.NewScanner(input, "mysql-"+kind)
+		n, err = write(tmp, s, func() record { return record{s.Entry(), location{relative, s.Line()}} })
 	}
 	closeErr := tmp.Close()
 	if err != nil {
@@ -161,19 +172,33 @@ func convert(path, dst, kind string, force bool) (int, error) {
 	return n, os.Link(tmp.Name(), dst)
 }
 
-type scanner[T any] interface {
+// parquet-go inlines anonymous fields, keeping input provenance out of the parser.
+type location struct {
+	File string `parquet:"log_file,dict"`
+	Line int64  `parquet:"log_line,delta"`
+}
+type record struct {
+	mysqllog.Entry
+	location
+}
+type auditRecord struct {
+	mysqllog.AuditEntry
+	location
+}
+
+type scanner interface {
 	Scan() bool
-	Entry() T
+
 	Error() error
 }
 
-func write[T any](dst io.Writer, s scanner[T]) (int, error) {
+func write[T any](dst io.Writer, s scanner, current func() T) (int, error) {
 	w := parquet.NewGenericWriter[T](dst, parquet.Compression(&zstd.Codec{}), parquet.MaxRowsPerRowGroup(128*1024))
 	var buf [1]T
 	var start int64
 	n := 0
 	for s.Scan() {
-		buf[0] = s.Entry()
+		buf[0] = current()
 		if _, err := w.Write(buf[:]); err != nil {
 			return n, err
 		}

@@ -1,4 +1,4 @@
-// Package mysqllog parses traditional MySQL FILE logs. Each record retains the
+// Package mysqllog parses MySQL text, JSON error and audit logs. Each record retains the
 // original text, including continuation lines and unrecognized file headers.
 package mysqllog
 
@@ -33,6 +33,14 @@ type Entry struct {
 	RowsExamined *int64    `parquet:"rows_examined"`
 	Message      string    `parquet:"message,optional"`
 	Raw          string    `parquet:"raw"`
+	// MySQL JSON diagnostic fields. SourceFile and SourceLine identify
+	// server code, not the input log.
+	ErrSymbol  string `parquet:"err_symbol,optional,dict"`
+	SQLState   string `parquet:"sql_state,optional,dict"`
+	SourceFile string `parquet:"source_file,optional,dict"`
+	SourceLine *int32 `parquet:"source_line"`
+	Function   string `parquet:"function,optional,dict"`
+	Priority   *int32 `parquet:"prio"`
 }
 
 const stamp = `(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d))`
@@ -46,18 +54,22 @@ var (
 )
 
 type Scanner struct {
-	lines   *bufio.Scanner
-	stream  string
-	start   *regexp.Regexp
-	pending []string
-	entry   Entry
-	err     error
+	lines     *bufio.Scanner
+	stream    string
+	start     *regexp.Regexp
+	pending   []string
+	entry     Entry
+	err       error
+	line      int64
+	startLine int64
 }
 
 func NewScanner(r io.Reader, stream string) *Scanner {
 	s := &Scanner{lines: bufio.NewScanner(r), stream: stream}
 	s.lines.Buffer(make([]byte, 64<<10), 16<<20)
 	switch stream {
+	case JSONLog:
+		return s
 	case ErrorLog:
 		s.start = errorStart
 	case GeneralLog:
@@ -72,17 +84,28 @@ func NewScanner(r io.Reader, stream string) *Scanner {
 func (s *Scanner) Entry() Entry { return s.entry }
 func (s *Scanner) Error() error { return s.err }
 
+// Line returns the one-based first physical line of the current record.
+func (s *Scanner) Line() int64 { return s.startLine }
+
 func (s *Scanner) Scan() bool {
 	if s.err != nil {
 		return false
 	}
+	if s.stream == JSONLog {
+		return s.scanJSON()
+	}
 	var raw strings.Builder
 	match := s.pending
 	if match != nil {
+		s.startLine = s.line
 		raw.WriteString(match[0])
 		s.pending = nil
 	}
 	for s.lines.Scan() {
+		s.line++
+		if raw.Len() == 0 {
+			s.startLine = s.line
+		}
 		line := s.lines.Text()
 		if m := s.start.FindStringSubmatch(line); m != nil {
 			if raw.Len() > 0 {

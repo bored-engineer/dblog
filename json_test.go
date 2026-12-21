@@ -1,0 +1,44 @@
+package mysqllog
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestJSONErrorLog(t *testing.T) {
+	const raw = `{ "time":"2026-01-01T03:04:05.123456+02:00","thread":0,"prio":2,"err_code":10068,"subsystem":"Server","msg":"hello\nworld","extra":{"key":1} }`
+	s := NewJSONScanner(strings.NewReader(raw + "\r\n\n" + `{"thread":18446744073709551615,"prio":0,"label":"Custom","err_symbol":"ER_TEST","msg":"next"}`))
+	if !s.Scan() {
+		t.Fatal(s.Error())
+	}
+	want := Entry{Stream: ErrorLog, Timestamp: time.Date(2026, 1, 1, 1, 4, 5, 123456000, time.UTC), ThreadID: "0", Severity: "Warning", Code: "MY-010068", Component: "Server", Message: "hello\nworld", Raw: raw}
+	e := s.Entry()
+	e.Timestamp = e.Timestamp.UTC()
+	if e.Priority == nil || *e.Priority != 2 {
+		t.Fatal(e)
+	}
+	want.Priority = e.Priority
+	if e != want {
+		t.Fatalf("%+v", e)
+	}
+	if !s.Scan() {
+		t.Fatal(s.Error())
+	}
+	e = s.Entry()
+	if e.ThreadID != "18446744073709551615" || e.Severity != "Custom" || e.Code != "ER_TEST" || !e.Timestamp.IsZero() || e.Component != "" {
+		t.Fatal(e)
+	}
+	if s.Scan() || s.Error() != nil {
+		t.Fatal(s.Error())
+	}
+}
+
+func TestJSONInvalid(t *testing.T) {
+	for _, bad := range []string{`{"msg":"secret"`, `{"time":"secret","msg":"x"}`, `{"msg":"x","thread":1.2}`, `null`, `{}`, `[]`, `{"msg":"x"}{}`} {
+		s := NewScanner(strings.NewReader("{\"msg\":\"ok\"}\n\n"+bad), JSONLog)
+		if !s.Scan() || s.Scan() || s.Error() == nil || !strings.Contains(s.Error().Error(), "line 3") || strings.Contains(s.Error().Error(), "secret") {
+			t.Fatal(bad, s.Error())
+		}
+	}
+}

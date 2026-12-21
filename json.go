@@ -1,0 +1,89 @@
+package mysqllog
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"strconv"
+	"time"
+)
+
+// JSONLog selects the MySQL log_sink_json format. Entries share the
+// mysql-error stream with traditional text error logs.
+const JSONLog = "mysql-json"
+
+// NewJSONScanner reads one MySQL JSON error event per line.
+func NewJSONScanner(r io.Reader) *Scanner { return NewScanner(r, JSONLog) }
+
+// See https://dev.mysql.com/doc/refman/8.4/en/error-log-event-fields.html
+type jsonEvent struct {
+	Time       time.Time `json:"time"`
+	Thread     *uint64   `json:"thread"`
+	Priority   *int32    `json:"prio"`
+	Label      string    `json:"label"`
+	Code       *uint64   `json:"err_code"`
+	Symbol     string    `json:"err_symbol"`
+	SQLState   string    `json:"SQL_state"`
+	SourceFile string    `json:"source_file"`
+	SourceLine *int32    `json:"source_line"`
+	Function   string    `json:"function"`
+	Subsystem  string    `json:"subsystem"`
+	Message    *string   `json:"msg"`
+	User       string    `json:"user"`
+	Host       string    `json:"host"`
+}
+
+func (s *Scanner) scanJSON() bool {
+	for s.lines.Scan() {
+		s.line++
+		raw := s.lines.Bytes()
+		if len(bytes.TrimSpace(raw)) == 0 {
+			continue
+		}
+		var event jsonEvent
+		if err := json.Unmarshal(raw, &event); err != nil {
+			// Decoder errors for malformed timestamps may include sensitive input.
+			s.err = fmt.Errorf("invalid MySQL JSON error event at line %d", s.line)
+			return false
+		}
+		if event.Message == nil && event.Code == nil && event.Symbol == "" {
+			s.err = fmt.Errorf("missing MySQL message or error identifier at line %d", s.line)
+			return false
+		}
+		e := Entry{
+			Stream: ErrorLog, Timestamp: event.Time, Severity: event.Label, Component: event.Subsystem,
+			Raw: string(raw), Code: event.Symbol, ErrSymbol: event.Symbol, SQLState: event.SQLState,
+			SourceFile: event.SourceFile, SourceLine: event.SourceLine, Function: event.Function, Priority: event.Priority,
+		}
+		if event.Message != nil {
+			e.Message = *event.Message
+		}
+		if event.Thread != nil {
+			e.ThreadID = strconv.FormatUint(*event.Thread, 10)
+		}
+		if event.Code != nil && (*event.Code != 0 || event.Symbol == "") {
+			e.Code = fmt.Sprintf("MY-%06d", *event.Code)
+		}
+		if event.Priority != nil && e.Severity == "" {
+			switch *event.Priority {
+			case 0:
+				e.Severity = "System"
+			case 1:
+				e.Severity = "ERROR"
+			case 2:
+				e.Severity = "Warning"
+			case 3:
+				e.Severity = "Note"
+			}
+		}
+		if event.User != "" || event.Host != "" {
+			e.UserHost = event.User + "@" + event.Host
+		}
+		s.startLine = s.line
+		s.entry = e
+		return true
+	}
+	s.err = s.lines.Err()
+	return false
+}
