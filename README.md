@@ -1,4 +1,4 @@
-# pglog
+# pglog [![Go Reference](https://pkg.go.dev/badge/github.com/bored-engineer/pglog.svg)](https://pkg.go.dev/github.com/bored-engineer/pglog)
 
 Convert a directory of copied PostgreSQL logs to Zstandard-compressed Parquet, or import either parser from Go. The CLI is local and needs no database connection, cloud credentials or catalog.
 
