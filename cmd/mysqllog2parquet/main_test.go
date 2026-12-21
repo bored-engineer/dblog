@@ -362,13 +362,24 @@ func TestForceReplaces(t *testing.T) {
 	if err := run([]string{dir}, options{format: "auto"}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, path, errorLine+errorLine)
 	var out bytes.Buffer
 	if err := run([]string{dir}, options{format: "auto"}, &out); err != nil || !strings.HasPrefix(out.String(), "skipped") {
 		t.Fatal(err, out.String())
 	}
+	writeFile(t, path, errorLine+errorLine)
+	if err := run([]string{dir}, options{format: "auto"}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.Stat(path + ".mysql.parquet")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := run([]string{dir}, options{format: "auto", force: true}, io.Discard); err != nil {
 		t.Fatal(err)
+	}
+	after, err := os.Stat(path + ".mysql.parquet")
+	if err != nil || os.SameFile(before, after) {
+		t.Fatal("force did not replace output", err)
 	}
 	rows, err := parquet.ReadFile[mysqllog.Entry](path + ".mysql.parquet")
 	if err != nil || len(rows) != 2 || len(names(t, dir)) != 2 {

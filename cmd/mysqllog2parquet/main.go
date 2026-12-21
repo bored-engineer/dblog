@@ -5,6 +5,8 @@ import (
 	"bufio"
 	"bytes"
 	"compress/gzip"
+	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -212,16 +214,11 @@ func process(path, relative, kind string, o options, out io.Writer) error {
 		suffix = ".mysql_audit.parquet"
 	}
 	dst := path + suffix
-	if !o.force {
-		if _, err := os.Lstat(dst); err == nil {
-			fmt.Fprintln(out, "skipped", dst)
-			return nil
-		} else if !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-	}
 	n, skipped, err := convert(path, dst, kind, filepath.ToSlash(relative), o)
 	switch {
+	case errors.Is(err, errCurrent):
+		fmt.Fprintln(out, "skipped", dst)
+		return nil
 	case errors.Is(err, errEmpty):
 		fmt.Fprintln(out, "skipped", path, "(empty)")
 		return nil
@@ -236,7 +233,7 @@ func process(path, relative, kind string, o options, out io.Writer) error {
 }
 
 // openInput returns the decompressed contents of path.
-func openInput(src *os.File, path string) (io.Reader, func() error, error) {
+func openInput(src io.Reader, path string) (io.Reader, func() error, error) {
 	if !strings.HasSuffix(strings.ToLower(path), ".gz") {
 		return src, func() error { return nil }, nil
 	}
@@ -286,6 +283,8 @@ func sniffJSON(path string) (bool, error) {
 	}
 }
 
+var errCurrent = errors.New("output already current")
+
 func convert(path, dst, kind, relative string, o options) (n int, skipped int64, err error) {
 	src, err := os.Open(path)
 	if err != nil {
@@ -296,7 +295,43 @@ func convert(path, dst, kind, relative string, o options) (n int, skipped int64,
 	if err != nil {
 		return 0, 0, err
 	}
-	input, closeInput, err := openInput(src, path)
+	raw := &sourceReader{file: src, ctx: context.Background(), sum: sha256.New()}
+	meta := provenance(kind)
+	meta["source.path"] = relative
+	zone := o.location
+	if zone == nil {
+		zone = time.UTC
+	}
+	meta["source.timezone"] = zone.String()
+	meta["source.skip_invalid"] = strconv.FormatBool(o.skipInvalid)
+	existing, err := os.Lstat(dst)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return 0, 0, err
+	}
+	if existing != nil {
+		if !existing.Mode().IsRegular() {
+			return 0, 0, fmt.Errorf("destination is not a regular file: %s", dst)
+		}
+		if !o.force {
+			if err := raw.preflight(); err != nil {
+				return 0, 0, err
+			}
+			current, err := meta.matches(dst, raw.expected)
+			if err != nil {
+				return 0, 0, err
+			}
+			if current {
+				if err := checkInput(path, before); err != nil {
+					return 0, 0, err
+				}
+				if !unchanged(dst, existing) {
+					return 0, 0, errors.New("output changed during conversion")
+				}
+				return 0, 0, errCurrent
+			}
+		}
+	}
+	input, closeInput, err := openInput(raw, path)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -310,14 +345,14 @@ func convert(path, dst, kind, relative string, o options) (n int, skipped int64,
 		s := mysqllog.NewAuditScanner(input)
 		s.SkipInvalid = o.skipInvalid
 		s.Location = o.location
-		n, err = write(tmp, s, func() auditRecord { return auditRecord{s.Entry(), location{relative, s.Line()}} })
+		n, err = write(tmp, raw, meta, s, func() auditRecord { return auditRecord{s.Entry(), location{relative, s.Line()}} })
 		skipped = s.Skipped()
 	} else {
 		s := mysqllog.NewScanner(input, "mysql-"+kind)
 		s.SkipInvalid = o.skipInvalid
 		s.Location = o.location
 		recognized := 0
-		n, err = write(tmp, s, func() record {
+		n, err = write(tmp, raw, meta, s, func() record {
 			if s.Matched() {
 				recognized++
 			}
@@ -330,11 +365,13 @@ func convert(path, dst, kind, relative string, o options) (n int, skipped int64,
 		}
 	}
 	if err == nil {
-		// Without this a crash could publish a truncated file that later
-		// runs skip because the output already exists.
+		// Persist the data and footer before publishing the file.
 		err = tmp.Sync()
 	}
 	closeErr := tmp.Close()
+	if errors.Is(err, errEmpty) && existing != nil {
+		return 0, skipped, errors.New("input has no records; previous output retained")
+	}
 	if err != nil {
 		return n, skipped, err
 	}
@@ -344,14 +381,13 @@ func convert(path, dst, kind, relative string, o options) (n int, skipped int64,
 	if beforePublish != nil {
 		beforePublish(tmp.Name(), dst)
 	}
-	after, err := os.Stat(path)
-	if err != nil {
+	if err := checkInput(path, before); err != nil {
 		return n, skipped, err
 	}
-	if !os.SameFile(before, after) || before.Size() != after.Size() || !before.ModTime().Equal(after.ModTime()) {
-		return n, skipped, errors.New("input changed during conversion")
+	if existing != nil && !unchanged(dst, existing) {
+		return n, skipped, errors.New("output changed during conversion")
 	}
-	if o.force {
+	if existing != nil {
 		err = os.Rename(tmp.Name(), dst)
 	} else {
 		err = os.Link(tmp.Name(), dst)
@@ -391,8 +427,8 @@ type scanner interface {
 	Err() error
 }
 
-func write[T any](dst io.Writer, s scanner, current func() T) (int, error) {
-	w := parquet.NewGenericWriter[T](dst, parquet.Compression(&zstd.Codec{}), parquet.MaxRowsPerRowGroup(128*1024))
+func write[T any](dst io.Writer, raw *sourceReader, meta metadata, s scanner, current func() T) (int, error) {
+	w := parquet.NewGenericWriter[T](dst, parquet.CreatedBy(repository, version, revision), parquet.Compression(&zstd.Codec{}), parquet.MaxRowsPerRowGroup(128*1024))
 	var buf [1]T
 	var start int64
 	n := 0
@@ -415,5 +451,19 @@ func write[T any](dst io.Writer, s scanner, current func() T) (int, error) {
 	if n == 0 {
 		return 0, errEmpty
 	}
+	if err := meta.stamp(w, raw); err != nil {
+		return n, err
+	}
 	return n, w.Close()
+}
+
+func checkInput(path string, before os.FileInfo) error {
+	after, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(before, after) || before.Size() != after.Size() || !before.ModTime().Equal(after.ModTime()) {
+		return errors.New("input changed during conversion")
+	}
+	return nil
 }
