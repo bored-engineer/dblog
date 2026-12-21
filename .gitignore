@@ -1,0 +1,4 @@
+/mysqllog2parquet
+*.parquet
+*.mysqllog2parquet.tmp-*
+.DS_Store
