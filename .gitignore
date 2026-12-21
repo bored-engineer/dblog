@@ -1,0 +1,4 @@
+/pglog2parquet
+*.parquet
+*.pglog2parquet.tmp-*
+.DS_Store
