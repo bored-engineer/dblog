@@ -30,6 +30,7 @@ var maxRecord = 64 << 20
 // strings are empty and pointers are nil when the source omits a value.
 type Entry struct {
 	// Timestamp is zero for unrecognized leading text and server startup banners.
+	// Legacy timestamps without an offset are in Scanner.Location.
 	Timestamp time.Time `parquet:"timestamp,optional,timestamp(microsecond:utc)"`
 	// Stream is ErrorLog, GeneralLog or SlowLog. JSON events use ErrorLog.
 	Stream    string `parquet:"log_type,dict"`
@@ -68,15 +69,27 @@ type Entry struct {
 	EndTime              time.Time `parquet:"end_time,optional,timestamp(microsecond:utc)"`
 }
 
-const stamp = `(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d))`
+const (
+	rfcStamp = `\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)`
+	// MySQL 5.6 and MariaDB write "2006-01-02 15:04:05"; MySQL 5.5 and
+	// older MariaDB write "060102 15:04:05" with a space-padded hour.
+	// Neither has an offset.
+	legacyStamp = `\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?|\d{6}\s+\d{1,2}:\d\d:\d\d`
+	stamp       = `(` + rfcStamp + `)`
+	anyStamp    = `(` + rfcStamp + `|` + legacyStamp + `)`
+)
 
 var (
 	// The component is only present after an error code (MySQL 8.0 and later),
 	// so a bracketed word at the start of a 5.7 message stays in the message.
-	errorStart   = regexp.MustCompile(`^` + stamp + `\s+(\d+)\s+\[([^\]]+)\]\s+(?:\[(MY-\d+)\]\s+(?:\[([^\]]+)\]\s+)?)?(.*)$`)
-	safeStart    = regexp.MustCompile(`^` + stamp + `\s+mysqld_safe\s+(.*)$`)
+	errorStart = regexp.MustCompile(`^` + stamp + `\s+(\d+)\s+\[([^\]]+)\]\s+(?:\[(MY-\d+)\]\s+(?:\[([^\]]+)\]\s+)?)?(.*)$`)
+	safeStart  = regexp.MustCompile(`^` + anyStamp + `\s+mysqld_safe\s+(.*)$`)
+	// Legacy error lines have an optional decimal thread (or a hex InnoDB
+	// thread handle in 5.6) and an optional severity. The empty groups keep
+	// submatch indexes aligned with errorStart.
+	errorLegacy  = regexp.MustCompile(`^(` + legacyStamp + `)\s+(?:(\d+|[0-9a-f]{8,})\s+)?(?:\[([^\]]+)\]\s+)?()()(.*)$`)
 	generalStart = regexp.MustCompile(`^` + stamp + `\s+(\d+)\s+([^\t]+)(?:\t(.*))?$`)
-	slowStart    = regexp.MustCompile(`^# Time:\s+` + stamp + `\s*$`)
+	slowStart    = regexp.MustCompile(`^# Time:\s+` + anyStamp + `\s*$`)
 	// The general and slow logs repeat this banner after every server restart.
 	banner   = regexp.MustCompile(`^.+, Version: .+ started with:$`)
 	userHost = regexp.MustCompile(`^# User@Host:\s*(.*?)\s+Id:\s*(\d+)\s*$`)
@@ -88,6 +101,9 @@ const (
 	headRecord headKind = iota
 	headSafe
 	headBanner
+	// headInherit is a legacy slow log record without its own "# Time:"
+	// line: MySQL 5.6 and MariaDB only write one when the second changes.
+	headInherit
 )
 
 // head is a recognized first line of a record.
@@ -104,6 +120,11 @@ type Scanner struct {
 	// SkipInvalid makes the JSON scanner count and skip invalid events
 	// instead of stopping. Text formats never reject a line.
 	SkipInvalid bool
+	// Location interprets legacy timestamps that carry no offset, from
+	// MySQL 5.5 and 5.6 or MariaDB. Nil means UTC. RFC 3339 timestamps keep
+	// their own offset. A time repeated by a daylight saving transition
+	// resolves to the first occurrence.
+	Location *time.Location
 
 	lines       *bufio.Scanner
 	stream      string
@@ -116,6 +137,8 @@ type Scanner struct {
 	line        int64
 	startLine   int64
 	skipped     int64
+	recLines    int
+	lastTime    time.Time
 }
 
 // NewScanner returns a Scanner for one of ErrorLog, GeneralLog, SlowLog or
@@ -174,22 +197,55 @@ func (s *Scanner) Skipped() int64 { return s.skipped }
 // leading text, for example input in a different format.
 func (s *Scanner) Matched() bool { return s.matched }
 
-func (s *Scanner) head(line string) (head, bool) {
-	if m := s.start.FindStringSubmatch(line); m != nil {
-		// A line shaped like a record but with an impossible timestamp
-		// (for example month 13) is treated as continuation text.
-		if ts, err := time.Parse(time.RFC3339Nano, m[1]); err == nil {
-			return head{headRecord, line, m, ts}, true
+// parseStamp reads an RFC 3339 or legacy timestamp; legacy values are in loc.
+func parseStamp(v string, loc *time.Location) (time.Time, error) {
+	if strings.Contains(v, "T") {
+		return time.Parse(time.RFC3339Nano, v)
+	}
+	if loc == nil {
+		loc = time.UTC
+	}
+	if len(v) > 4 && v[4] == '-' {
+		// Parsing accepts a fractional second the layout omits.
+		return time.ParseInLocation("2006-01-02 15:04:05", v, loc)
+	}
+	date, clock, _ := strings.Cut(v, " ")
+	if clock = strings.TrimSpace(clock); len(clock) == len("1:04:05") {
+		clock = "0" + clock
+	}
+	return time.ParseInLocation("060102 15:04:05", date+" "+clock, loc)
+}
+
+// match returns a record head if re matches line with a valid timestamp.
+// A line shaped like a record but with an impossible timestamp (for
+// example month 13) is treated as continuation text.
+func (s *Scanner) match(re *regexp.Regexp, kind headKind, line string) (head, bool) {
+	if m := re.FindStringSubmatch(line); m != nil {
+		if ts, err := parseStamp(m[1], s.Location); err == nil {
+			return head{kind, line, m, ts}, true
 		}
+	}
+	return head{}, false
+}
+
+func (s *Scanner) head(line string, h *head) (head, bool) {
+	if next, ok := s.match(s.start, headRecord, line); ok {
+		return next, true
 	}
 	switch s.stream {
 	case ErrorLog:
-		if m := safeStart.FindStringSubmatch(line); m != nil {
-			if ts, err := time.Parse(time.RFC3339Nano, m[1]); err == nil {
-				return head{headSafe, line, m, ts}, true
-			}
+		if next, ok := s.match(safeStart, headSafe, line); ok {
+			return next, true
 		}
-	case GeneralLog, SlowLog:
+		return s.match(errorLegacy, headRecord, line)
+	case SlowLog:
+		// A second User@Host line starts a record that reuses the last
+		// time, unless it directly follows this record's "# Time:" line.
+		if strings.HasPrefix(line, "# User@Host:") && !(h != nil && h.kind == headRecord && s.recLines == 1) {
+			return head{kind: headInherit, line: line}, true
+		}
+		fallthrough
+	case GeneralLog:
 		if banner.MatchString(line) {
 			return head{kind: headBanner, line: line}, true
 		}
@@ -208,15 +264,17 @@ func (s *Scanner) Scan() bool {
 	var raw strings.Builder
 	h := s.pending
 	begun := h != nil
+	s.recLines = 0
 	if begun {
 		s.startLine = s.pendingLine
 		raw.WriteString(h.line)
 		s.pending = nil
+		s.recLines = 1
 	}
 	for s.lines.Scan() {
 		s.line++
 		line := s.lines.Text()
-		next, isHead := s.head(line)
+		next, isHead := s.head(line, h)
 		if isHead && begun {
 			s.pending, s.pendingLine = &next, s.line
 			break
@@ -239,6 +297,7 @@ func (s *Scanner) Scan() bool {
 			raw.WriteByte('\n')
 		}
 		raw.WriteString(line)
+		s.recLines++
 	}
 	if err := s.lines.Err(); err != nil {
 		s.err = lineError(err, s.line+1)
@@ -249,8 +308,16 @@ func (s *Scanner) Scan() bool {
 	}
 	e := Entry{Stream: s.stream, Raw: raw.String()}
 	s.matched = h != nil
-	if h != nil && h.kind != headBanner {
+	switch {
+	case h == nil || h.kind == headBanner:
+	case h.kind == headInherit:
+		e.Timestamp = s.lastTime
+		parseSlow(&e, e.Raw)
+	default:
 		e.Timestamp = h.ts
+		if s.stream == SlowLog {
+			s.lastTime = h.ts
+		}
 		_, tail, multi := strings.Cut(e.Raw, "\n")
 		m := h.m
 		switch {
@@ -309,14 +376,22 @@ func parseSlow(e *Entry, tail string) {
 			} else {
 				e.UserHost = strings.TrimSpace(strings.TrimPrefix(line, "# User@Host:"))
 			}
-		case strings.HasPrefix(line, "# Query_time:"):
-			parseSlowStats(e, line)
 		case strings.HasPrefix(line, "# administrator command:"):
 			e.Command = strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(line, "# administrator command:")), ";")
 		case strings.HasPrefix(line, "# "):
+			// Query_time, and MariaDB lines such as Thread_id/Schema and
+			// Rows_affected/Bytes_sent.
+			parseSlowStats(e, line)
 		case strings.HasPrefix(line, "use ") && strings.HasSuffix(line, ";") && strings.HasPrefix(rest, "SET timestamp="):
 			e.Database = unquoteIdent(strings.TrimSuffix(strings.TrimPrefix(line, "use "), ";"))
 		case strings.HasPrefix(line, "SET timestamp="):
+			// A legacy record before any "# Time:" line in the file has no
+			// inherited time; the statement start time is the best estimate.
+			if e.Timestamp.IsZero() {
+				if ts := number(strings.TrimSuffix(strings.TrimPrefix(line, "SET timestamp="), ";")); ts != nil {
+					e.Timestamp = time.Unix(*ts, 0).UTC()
+				}
+			}
 			// Administrator commands follow SET timestamp in place of a query.
 			if !strings.HasPrefix(rest, "# administrator command:") {
 				e.Message = rest
@@ -338,14 +413,21 @@ func unquoteIdent(v string) string {
 }
 
 // parseSlowStats reads "Key: value" pairs, including log_slow_extra fields.
+// A key directly followed by another key, such as an empty MariaDB Schema,
+// has an empty value.
 func parseSlowStats(e *Entry, line string) {
 	f := strings.Fields(strings.TrimPrefix(line, "#"))
-	for i := 0; i+1 < len(f); i += 2 {
+	for i := 0; i < len(f); {
 		key, ok := strings.CutSuffix(f[i], ":")
-		if !ok {
+		if !ok || key == "" {
 			return
 		}
-		v := f[i+1]
+		v := ""
+		if i+1 < len(f) && !strings.HasSuffix(f[i+1], ":") {
+			v = f[i+1]
+			i++
+		}
+		i++
 		switch key {
 		case "Query_time":
 			e.QueryTimeUS = micros(v)
@@ -358,6 +440,10 @@ func parseSlowStats(e *Entry, line string) {
 		case "Thread_id":
 			if e.ThreadID == "" && number(v) != nil {
 				e.ThreadID = v
+			}
+		case "Schema":
+			if e.Database == "" {
+				e.Database = unquoteIdent(v)
 			}
 		case "Errno":
 			e.Errno = number32(v)

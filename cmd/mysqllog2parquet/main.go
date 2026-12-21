@@ -13,7 +13,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
+	"time"
+	_ "time/tzdata" // -timezone works without a system zone database
 
 	"github.com/bored-engineer/mysqllog"
 	"github.com/parquet-go/parquet-go"
@@ -31,6 +35,7 @@ func realMain(args []string, stdout, stderr io.Writer) int {
 	flags.StringVar(&o.format, "format", "auto", "input format (auto, error, json, general, slow, audit)")
 	flags.BoolVar(&o.force, "force", false, "replace existing output after successful conversion")
 	flags.BoolVar(&o.skipInvalid, "skip-invalid", false, "skip and count malformed JSON and audit records instead of failing the file")
+	zone := flags.String("timezone", "UTC", "zone for timestamps without an offset (MySQL 5.5/5.6, MariaDB, self-hosted audit): an IANA name, Local or ±HH:MM")
 	flags.Usage = func() {
 		fmt.Fprintln(stderr, "Usage: mysqllog2parquet [options] FILE|DIRECTORY ...")
 		flags.PrintDefaults()
@@ -52,6 +57,12 @@ func realMain(args []string, stdout, stderr io.Writer) int {
 		flags.Usage()
 		return 2
 	}
+	loc, err := parseZone(*zone)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	o.location = loc
 	if err := run(flags.Args(), o, stdout); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
@@ -63,6 +74,31 @@ type options struct {
 	format      string
 	force       bool
 	skipInvalid bool
+	location    *time.Location
+}
+
+var fixedZone = regexp.MustCompile(`^([+-])(\d\d):(\d\d)$`)
+
+// parseZone accepts an IANA zone name, "Local", "UTC" or a fixed ±HH:MM offset.
+func parseZone(v string) (*time.Location, error) {
+	if m := fixedZone.FindStringSubmatch(v); m != nil {
+		// The regexp guarantees two digits each.
+		hours, _ := strconv.Atoi(m[2])
+		minutes, _ := strconv.Atoi(m[3])
+		if hours > 23 || minutes > 59 {
+			return nil, fmt.Errorf("invalid -timezone offset %q", v)
+		}
+		offset := (hours*60 + minutes) * 60
+		if m[1] == "-" {
+			offset = -offset
+		}
+		return time.FixedZone(v, offset), nil
+	}
+	loc, err := time.LoadLocation(v)
+	if err != nil || v == "" {
+		return nil, fmt.Errorf("invalid -timezone %q: use an IANA name such as America/New_York, Local, UTC or ±HH:MM", v)
+	}
+	return loc, nil
 }
 
 const tmpPrefix = ".mysqllog2parquet.tmp-"
@@ -273,11 +309,13 @@ func convert(path, dst, kind, relative string, o options) (n int, skipped int64,
 	if kind == "audit" {
 		s := mysqllog.NewAuditScanner(input)
 		s.SkipInvalid = o.skipInvalid
+		s.Location = o.location
 		n, err = write(tmp, s, func() auditRecord { return auditRecord{s.Entry(), location{relative, s.Line()}} })
 		skipped = s.Skipped()
 	} else {
 		s := mysqllog.NewScanner(input, "mysql-"+kind)
 		s.SkipInvalid = o.skipInvalid
+		s.Location = o.location
 		recognized := 0
 		n, err = write(tmp, s, func() record {
 			if s.Matched() {

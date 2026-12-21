@@ -50,12 +50,12 @@ func TestAuroraExtraFields(t *testing.T) {
 		{"1767225600123456,h,u,host,1,2,QUERY,db,'truncated,0", "'truncated", ""},
 		{"1767225600123456,h,u,host,1,2,READ,db,tbl,0", "tbl", ""},
 	} {
-		e, ok := parseAudit(tc.line)
+		e, ok := parseAudit(tc.line, nil)
 		if !ok || e.Object != tc.object || e.ExtraFields != tc.extra || e.ReturnCode != 0 {
 			t.Fatalf("%q: %+v", tc.line, e)
 		}
 	}
-	if _, ok := parseAudit("20260101 00:00:00,h,u,host,1,2,QUERY,db,'unterminated,0"); ok {
+	if _, ok := parseAudit("20260101 00:00:00,h,u,host,1,2,QUERY,db,'unterminated,0", nil); ok {
 		t.Fatal("accepted unterminated RDS query")
 	}
 }
@@ -74,5 +74,18 @@ func TestAuditLongLine(t *testing.T) {
 	s := NewAuditScanner(strings.NewReader("\n" + strings.Repeat("x", 2<<10)))
 	if s.Scan() || s.Err() == nil || !strings.Contains(s.Err().Error(), "line 2:") || s.Error() != s.Err() {
 		t.Fatal(s.Err())
+	}
+}
+
+func TestAuditLocation(t *testing.T) {
+	berlin := time.FixedZone("+01:00", 3600)
+	s := NewAuditScanner(strings.NewReader("20260101 12:00:00,h,u,host,1,2,CONNECT,,,0\n1767225600123456,h,u,host,1,2,CONNECT,,,0\n"))
+	s.Location = berlin
+	if !s.Scan() || !s.Entry().Timestamp.Equal(time.Date(2026, 1, 1, 11, 0, 0, 0, time.UTC)) {
+		t.Fatal(s.Entry(), s.Err())
+	}
+	// Aurora's Unix microseconds are absolute.
+	if !s.Scan() || !s.Entry().Timestamp.Equal(time.UnixMicro(1767225600123456)) {
+		t.Fatal(s.Entry(), s.Err())
 	}
 }

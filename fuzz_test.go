@@ -15,7 +15,7 @@ func FuzzParseAudit(f *testing.F) {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, line string) {
-		e, ok := parseAudit(line)
+		e, ok := parseAudit(line, nil)
 		if ok && (e.Operation == "" || !strings.Contains(line, e.Object)) {
 			t.Fatalf("%q: %+v", line, e)
 		}
@@ -27,6 +27,8 @@ func FuzzScanner(f *testing.F) {
 	f.Add("Header\n2026-01-01T03:04:05Z\t42 Query\tSELECT\n 1\n")
 	f.Add("# Time: 2026-01-01T00:00:00Z\n# Query_time: 1 Lock_time: 0 Rows_sent: 1 Rows_examined: 1\nuse db;\nSET timestamp=1;\nSELECT 1;\n")
 	f.Add("{\"time\":\"2026-01-01T00:00:00Z\",\"msg\":\"x\"}\n\n{\"err_code\":1}\n")
+	f.Add("2016-01-01 12:00:00 1234 [Note] a\n160101  2:03:04 [ERROR] b\n2016-01-01 12:00:01 7f8b5c3fe700 InnoDB: c\n")
+	f.Add("# Time: 160101 12:00:00\n# User@Host: a[a] @ h []\n# Thread_id: 9  Schema:  QC_hit: No\nSET timestamp=1;\nSELECT 1;\n# User@Host: b[b] @ h []\nSELECT 2;\n")
 	f.Fuzz(func(t *testing.T, in string) {
 		for _, stream := range []string{ErrorLog, GeneralLog, SlowLog, JSONLog} {
 			s := NewScanner(strings.NewReader(in), stream)

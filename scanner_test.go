@@ -179,3 +179,115 @@ func TestSlowLogDetails(t *testing.T) {
 		t.Fatalf("%+v", e)
 	}
 }
+
+func scanIn(t *testing.T, stream string, loc *time.Location, in string) ([]Entry, []int64, *Scanner) {
+	t.Helper()
+	s := NewScanner(strings.NewReader(in), stream)
+	s.Location = loc
+	var entries []Entry
+	var lines []int64
+	for s.Scan() {
+		entries = append(entries, s.Entry())
+		lines = append(lines, s.Line())
+	}
+	if s.Err() != nil {
+		t.Fatal(s.Err())
+	}
+	return entries, lines, s
+}
+
+func TestLegacyErrorLog(t *testing.T) {
+	const in = "2016-01-01 12:00:00 1234 [Note] Plugin 'FEDERATED' is disabled.\n" +
+		"2016-01-01 12:00:01 7f8b5c3fe700 InnoDB: Error: page 7\nInnoDB: continued\n" +
+		"160101  2:03:04 [ERROR] old style\n" +
+		"160101 12:03:05 mysqld_safe Starting mysqld daemon\n" +
+		"2026-01-01 00:00:00.123456 0 [Warning] MariaDB with fraction\n" +
+		"2016-13-01 12:00:00 1 [Note] impossible date stays continuation\n" +
+		"160101 12:03:06 InnoDB: no thread\n"
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Skip(err)
+	}
+	for _, loc := range []*time.Location{nil, ny} {
+		entries, lines, _ := scanIn(t, ErrorLog, loc, in)
+		if len(entries) != 6 || lines[2] != 4 || lines[5] != 8 {
+			t.Fatalf("%+v %v", entries, lines)
+		}
+		want := time.UTC
+		if loc != nil {
+			want = loc
+		}
+		if e := entries[0]; !e.Timestamp.Equal(time.Date(2016, 1, 1, 12, 0, 0, 0, want)) || e.ThreadID != "1234" || e.Severity != "Note" || e.Code != "" || e.Component != "" || e.Message != "Plugin 'FEDERATED' is disabled." {
+			t.Fatalf("%+v", e)
+		}
+		if e := entries[1]; e.ThreadID != "7f8b5c3fe700" || e.Severity != "" || e.Message != "InnoDB: Error: page 7\nInnoDB: continued" {
+			t.Fatalf("%+v", e)
+		}
+		if e := entries[2]; !e.Timestamp.Equal(time.Date(2016, 1, 1, 2, 3, 4, 0, want)) || e.ThreadID != "" || e.Severity != "ERROR" || e.Message != "old style" {
+			t.Fatalf("%+v", e)
+		}
+		if e := entries[3]; e.Component != "mysqld_safe" || e.Message != "Starting mysqld daemon" || e.Timestamp.Hour() != 12 {
+			t.Fatalf("%+v", e)
+		}
+		if e := entries[4]; e.Timestamp.Nanosecond() != 123456000 || e.Severity != "Warning" || !strings.HasSuffix(e.Message, "fraction\n2016-13-01 12:00:00 1 [Note] impossible date stays continuation") {
+			t.Fatalf("%+v", e)
+		}
+		if e := entries[5]; e.ThreadID != "" || e.Message != "InnoDB: no thread" {
+			t.Fatalf("%+v", e)
+		}
+	}
+	// RFC 3339 timestamps keep their own offset whatever the Location.
+	entries, _, _ := scanIn(t, ErrorLog, ny, "2026-01-01T00:00:00Z 1 [Note] a\n")
+	if !entries[0].Timestamp.Equal(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)) {
+		t.Fatal(entries[0].Timestamp)
+	}
+}
+
+func TestLegacySlowLog(t *testing.T) {
+	// MySQL 5.6 and MariaDB write "# Time:" only when the second changes.
+	const in = "# User@Host: early[early] @ h []  Id: 1\n# Query_time: 1.0  Lock_time: 0.0 Rows_sent: 1  Rows_examined: 1\nSET timestamp=1451649599;\nSELECT 0;\n" +
+		"# Time: 160101 12:00:00\n# User@Host: a[a] @ h []  Id: 5\n# Query_time: 1.0  Lock_time: 0.0 Rows_sent: 1  Rows_examined: 1\nSET timestamp=1451649600;\nSELECT 1;\n" +
+		"# User@Host: b[b] @ h []  Id: 6\n# Query_time: 2.0  Lock_time: 0.0 Rows_sent: 1  Rows_examined: 1\nSET timestamp=1451649600;\nSELECT 2;\n" +
+		"# Time: 160101  2:00:01\n" +
+		"# User@Host: c[c] @ h []\n# Thread_id: 9  Schema: shop  QC_hit: No\n# Query_time: 0.5  Lock_time: 0.1  Rows_sent: 2  Rows_examined: 3\n# Rows_affected: 0  Bytes_sent: 99\nuse shop;\nSET timestamp=1451613601;\nSELECT 3;\n" +
+		"# User@Host: d[d] @ h []\n# Thread_id: 10  Schema:  QC_hit: Yes\n# Query_time: 0.0  Lock_time: 0.0  Rows_sent: 0  Rows_examined: 0\nSET timestamp=1451613601;\nSELECT 4;\n"
+	tokyo := time.FixedZone("+09:00", 9*3600)
+	entries, lines, s := scanIn(t, SlowLog, tokyo, in)
+	if len(entries) != 5 || !s.Matched() || lines[0] != 1 || lines[1] != 5 || lines[2] != 10 || lines[3] != 14 || lines[4] != 22 {
+		t.Fatalf("%+v %v", entries, lines)
+	}
+	if e := entries[0]; !e.Timestamp.Equal(time.Unix(1451649599, 0)) || e.UserHost != "early[early] @ h []" || e.Message != "SELECT 0;" {
+		t.Fatalf("first record falls back to SET timestamp: %+v", e)
+	}
+	noon := time.Date(2016, 1, 1, 12, 0, 0, 0, tokyo)
+	if e := entries[1]; !e.Timestamp.Equal(noon) || e.ThreadID != "5" || e.Message != "SELECT 1;" {
+		t.Fatalf("%+v", e)
+	}
+	if e := entries[2]; !e.Timestamp.Equal(noon) || e.ThreadID != "6" || *e.QueryTimeUS != 2000000 || e.Message != "SELECT 2;" || !strings.HasPrefix(e.Raw, "# User@Host: b") {
+		t.Fatalf("%+v", e)
+	}
+	two := time.Date(2016, 1, 1, 2, 0, 1, 0, tokyo)
+	if e := entries[3]; !e.Timestamp.Equal(two) || e.UserHost != "c[c] @ h []" || e.ThreadID != "9" || e.Database != "shop" || *e.QueryTimeUS != 500000 || *e.LockTimeUS != 100000 || *e.RowsSent != 2 || *e.BytesSent != 99 || e.Message != "SELECT 3;" {
+		t.Fatalf("%+v", e)
+	}
+	if e := entries[4]; !e.Timestamp.Equal(two) || e.ThreadID != "10" || e.Database != "" || *e.RowsExamined != 0 || e.Message != "SELECT 4;" {
+		t.Fatalf("%+v", e)
+	}
+	// MySQL 8.0 writes "# Time:" for every record, so User@Host never splits it.
+	entries, _, _ = scanIn(t, SlowLog, nil, "# Time: 2026-01-01T00:00:00Z\n# User@Host: a[a] @ h []  Id: 5\n# Query_time: 1.0  Lock_time: 0.0 Rows_sent: 1  Rows_examined: 1\nSELECT 1;\n")
+	if len(entries) != 1 || entries[0].ThreadID != "5" {
+		t.Fatalf("%+v", entries)
+	}
+}
+
+func TestDSTFold(t *testing.T) {
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Skip(err)
+	}
+	// 01:30 happens twice on 2016-11-06; the first (EDT) occurrence is used.
+	entries, _, _ := scanIn(t, ErrorLog, ny, "2016-11-06 01:30:00 1 [Note] fold\n")
+	if _, offset := entries[0].Timestamp.Zone(); offset != -4*3600 {
+		t.Fatal(entries[0].Timestamp)
+	}
+}

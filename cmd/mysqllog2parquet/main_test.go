@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/bored-engineer/mysqllog"
 	"github.com/parquet-go/parquet-go"
@@ -443,5 +444,67 @@ func TestRealMain(t *testing.T) {
 		if code := realMain(tc.args, &stdout, &stderr); code != tc.code || !strings.Contains(stderr.String(), tc.want) {
 			t.Fatalf("%v: exit %d, stderr %q", tc.args, code, stderr.String())
 		}
+	}
+}
+
+func TestTimezoneFlag(t *testing.T) {
+	dir := t.TempDir()
+	errLog := filepath.Join(dir, "mysql-error.log")
+	slowLog := filepath.Join(dir, "mysql-slowquery.log")
+	audit := filepath.Join(dir, "server_audit.log")
+	writeFile(t, errLog, "2016-01-01 12:00:00 1234 [Note] legacy\n2016-01-01T12:00:00Z 1 [Note] rfc\n")
+	writeFile(t, slowLog, "# Time: 160101 12:00:00\n# User@Host: a[a] @ h []\nSET timestamp=1;\nSELECT 1;\n# User@Host: b[b] @ h []\nSELECT 2;\n")
+	writeFile(t, audit, "20160101 12:00:00,h,u,host,1,2,CONNECT,,,0\n")
+	var stdout, stderr bytes.Buffer
+	if code := realMain([]string{"-timezone", "+02:00", dir}, &stdout, &stderr); code != 0 {
+		t.Fatal(code, stderr.String())
+	}
+	tenUTC := time.Date(2016, 1, 1, 10, 0, 0, 0, time.UTC)
+	rows, err := parquet.ReadFile[mysqllog.Entry](errLog + ".mysql.parquet")
+	if err != nil || len(rows) != 2 || !rows[0].Timestamp.Equal(tenUTC) || !rows[1].Timestamp.Equal(tenUTC.Add(2*time.Hour)) {
+		t.Fatal(rows, err)
+	}
+	rows, err = parquet.ReadFile[mysqllog.Entry](slowLog + ".mysql.parquet")
+	if err != nil || len(rows) != 2 || !rows[0].Timestamp.Equal(tenUTC) || !rows[1].Timestamp.Equal(tenUTC) || rows[1].Message != "SELECT 2;" {
+		t.Fatal(rows, err)
+	}
+	audits, err := parquet.ReadFile[mysqllog.AuditEntry](audit + ".mysql_audit.parquet")
+	if err != nil || len(audits) != 1 || !audits[0].Timestamp.Equal(tenUTC) {
+		t.Fatal(audits, err)
+	}
+}
+
+func TestParseZone(t *testing.T) {
+	for _, tc := range []struct {
+		in     string
+		offset int
+		ok     bool
+	}{
+		{"UTC", 0, true},
+		{"+05:30", 5*3600 + 30*60, true},
+		{"-08:00", -8 * 3600, true},
+		{"Asia/Tokyo", 9 * 3600, true},
+		{"+24:00", 0, false},
+		{"+05:60", 0, false},
+		{"Not/AZone", 0, false},
+		{"", 0, false},
+	} {
+		loc, err := parseZone(tc.in)
+		if (err == nil) != tc.ok {
+			t.Fatal(tc.in, err)
+		}
+		if err != nil {
+			if !strings.Contains(err.Error(), "-timezone") {
+				t.Fatal(err)
+			}
+			continue
+		}
+		if _, offset := time.Date(2016, 1, 1, 0, 0, 0, 0, loc).Zone(); offset != tc.offset {
+			t.Fatal(tc.in, offset)
+		}
+	}
+	var stdout, stderr bytes.Buffer
+	if code := realMain([]string{"-timezone", "Mars/Olympus", t.TempDir()}, &stdout, &stderr); code != 2 || !strings.Contains(stderr.String(), "invalid -timezone") {
+		t.Fatal(code, stderr.String())
 	}
 }

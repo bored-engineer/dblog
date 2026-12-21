@@ -35,6 +35,10 @@ type AuditEntry struct {
 type AuditScanner struct {
 	// SkipInvalid counts and skips malformed lines instead of stopping.
 	SkipInvalid bool
+	// Location interprets "YYYYMMDD HH:MM:SS" timestamps. Nil means UTC,
+	// which is correct for RDS; self-hosted MariaDB server_audit writes
+	// server local time. Aurora's Unix microseconds are unaffected.
+	Location *time.Location
 
 	lines   *bufio.Scanner
 	entry   AuditEntry
@@ -43,8 +47,8 @@ type AuditScanner struct {
 	err     error
 }
 
-// NewAuditScanner returns a scanner for RDS (YYYYMMDD HH:MM:SS, UTC) and
-// Aurora (Unix microseconds) audit logs.
+// NewAuditScanner returns a scanner for RDS or MariaDB server_audit
+// (YYYYMMDD HH:MM:SS) and Aurora (Unix microseconds) audit logs.
 func NewAuditScanner(r io.Reader) *AuditScanner {
 	return &AuditScanner{lines: newLineScanner(r)}
 }
@@ -76,7 +80,7 @@ func (s *AuditScanner) Scan() bool {
 		if len(s.lines.Bytes()) == 0 {
 			continue
 		}
-		e, ok := parseAudit(s.lines.Text())
+		e, ok := parseAudit(s.lines.Text(), s.Location)
 		if ok {
 			s.entry = e
 			return true
@@ -94,7 +98,7 @@ func (s *AuditScanner) Scan() bool {
 }
 
 // The query field can contain arbitrary commas and MySQL quoting.
-func parseAudit(line string) (AuditEntry, bool) {
+func parseAudit(line string, loc *time.Location) (AuditEntry, bool) {
 	var e AuditEntry
 	f := strings.SplitN(line, ",", 9)
 	if len(f) != 9 {
@@ -125,7 +129,10 @@ func parseAudit(line string) (AuditEntry, bool) {
 	}
 	e.ReturnCode = int32(code)
 	if rds {
-		e.Timestamp, err = time.Parse("20060102 15:04:05", f[0])
+		if loc == nil {
+			loc = time.UTC
+		}
+		e.Timestamp, err = time.ParseInLocation("20060102 15:04:05", f[0], loc)
 	} else {
 		var us int64
 		us, err = strconv.ParseInt(f[0], 10, 64)
