@@ -1,0 +1,44 @@
+package mysqllog
+
+import (
+	"strings"
+	"testing"
+)
+
+func FuzzParseAudit(f *testing.F) {
+	for _, seed := range []string{
+		"20260101 00:00:00,server,alice,localhost,123,0,CONNECT,,,0",
+		"1767225600123456,db,bob,remote,321,456,QUERY,test,'SELECT 1,2, \\'ok\\'',1064",
+		"20261221 08:55:31,ip-10,user,host,27,51,QUERY,,'SELECT \\'a,b\\'',0,,",
+		"20261221 08:55:31,ip-10,user,host,27,0,CONNECT,,,0,SSL",
+	} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, line string) {
+		e, ok := parseAudit(line)
+		if ok && (e.Operation == "" || !strings.Contains(line, e.Object)) {
+			t.Fatalf("%q: %+v", line, e)
+		}
+	})
+}
+
+func FuzzScanner(f *testing.F) {
+	f.Add("2026-01-01T03:04:05.123456Z 0 [Warning] [MY-010068] [Server] test\nmore\n")
+	f.Add("Header\n2026-01-01T03:04:05Z\t42 Query\tSELECT\n 1\n")
+	f.Add("# Time: 2026-01-01T00:00:00Z\n# Query_time: 1 Lock_time: 0 Rows_sent: 1 Rows_examined: 1\nuse db;\nSET timestamp=1;\nSELECT 1;\n")
+	f.Add("{\"time\":\"2026-01-01T00:00:00Z\",\"msg\":\"x\"}\n\n{\"err_code\":1}\n")
+	f.Fuzz(func(t *testing.T, in string) {
+		for _, stream := range []string{ErrorLog, GeneralLog, SlowLog, JSONLog} {
+			s := NewScanner(strings.NewReader(in), stream)
+			s.SkipInvalid = true
+			prev := int64(0)
+			for s.Scan() {
+				// Records start on increasing lines and Raw comes from the input.
+				if s.Line() <= prev || (stream != JSONLog && !strings.Contains(strings.ReplaceAll(in, "\r\n", "\n"), s.Entry().Raw)) {
+					t.Fatalf("%s: line %d after %d, raw %q", stream, s.Line(), prev, s.Entry().Raw)
+				}
+				prev = s.Line()
+			}
+		}
+	})
+}

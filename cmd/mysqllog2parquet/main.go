@@ -2,7 +2,10 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"compress/gzip"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -18,28 +21,51 @@ import (
 )
 
 func main() {
-	kind := flag.String("format", "auto", "input format (auto, error, json, general, slow, audit)")
-	force := flag.Bool("force", false, "replace existing output after successful conversion")
-	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "Usage: mysqllog2parquet [options] FILE|DIRECTORY ...")
-		flag.PrintDefaults()
+	os.Exit(realMain(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func realMain(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("mysqllog2parquet", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	var o options
+	flags.StringVar(&o.format, "format", "auto", "input format (auto, error, json, general, slow, audit)")
+	flags.BoolVar(&o.force, "force", false, "replace existing output after successful conversion")
+	flags.BoolVar(&o.skipInvalid, "skip-invalid", false, "skip and count malformed JSON and audit records instead of failing the file")
+	flags.Usage = func() {
+		fmt.Fprintln(stderr, "Usage: mysqllog2parquet [options] FILE|DIRECTORY ...")
+		flags.PrintDefaults()
 	}
-	flag.Parse()
-	switch *kind {
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	switch o.format {
 	case "auto", "error", "json", "general", "slow", "audit":
 	default:
-		flag.Usage()
-		os.Exit(2)
+		fmt.Fprintf(stderr, "unknown -format %q\n", o.format)
+		flags.Usage()
+		return 2
 	}
-	if flag.NArg() == 0 {
-		flag.Usage()
-		os.Exit(2)
+	if flags.NArg() == 0 {
+		flags.Usage()
+		return 2
 	}
-	if err := run(flag.Args(), *kind, *force, os.Stdout); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+	if err := run(flags.Args(), o, stdout); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
 	}
+	return 0
 }
+
+type options struct {
+	format      string
+	force       bool
+	skipInvalid bool
+}
+
+const tmpPrefix = ".mysqllog2parquet.tmp-"
 
 func detect(path string) string {
 	name := strings.TrimSuffix(strings.ToLower(filepath.Base(path)), ".gz")
@@ -57,56 +83,80 @@ func detect(path string) string {
 	return ""
 }
 
-func run(paths []string, format string, force bool, out io.Writer) error {
+// errEmpty marks input without records. It is reported, not treated as failure,
+// because rotation routinely leaves empty files.
+var errEmpty = errors.New("empty MySQL log")
+
+// beforePublish is a test hook that runs after conversion, before the
+// input check and the output link or rename.
+var beforePublish func(tmp, dst string)
+
+func run(paths []string, o options, out io.Writer) error {
 	var errs []error
 	matched := 0
 	for _, root := range paths {
-		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
+		// Stat follows symlinks, so a linked file or directory argument works.
+		// Symlinks inside a directory are not followed, avoiding loops and
+		// duplicate conversions.
+		info, err := os.Stat(root)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if !info.IsDir() {
+			if !info.Mode().IsRegular() {
+				errs = append(errs, fmt.Errorf("%s: not a regular file", root))
+				continue
 			}
-			if !d.Type().IsRegular() || strings.HasSuffix(strings.ToLower(path), ".parquet") {
+			kind := o.format
+			if kind == "auto" {
+				kind = detect(root)
+			}
+			if kind == "" {
+				errs = append(errs, fmt.Errorf("%s: unrecognized filename, specify -format", root))
+				continue
+			}
+			matched++
+			if err := process(root, filepath.Base(root), kind, o, out); err != nil {
+				errs = append(errs, err)
+			}
+			continue
+		}
+		// os.DirFS opens the root through symlinks.
+		err = fs.WalkDir(os.DirFS(root), ".", func(rel string, d fs.DirEntry, err error) error {
+			path := filepath.Join(root, filepath.FromSlash(rel))
+			if err != nil {
+				// Report and keep converting the rest of the tree. DirFS
+				// errors name the relative path; show the real one.
+				if pe, ok := errors.AsType[*fs.PathError](err); ok {
+					pe.Path = path
+				}
+				errs = append(errs, err)
+				return nil
+			}
+			name := d.Name()
+			if !d.Type().IsRegular() || strings.HasSuffix(strings.ToLower(name), ".parquet") || strings.HasPrefix(name, tmpPrefix) {
 				return nil
 			}
 			kind := detect(path)
-			if format != "auto" {
-				if path != root && kind != format {
-					return nil
-				}
-				kind = format
-			}
-			if kind == "" {
-				if path == root {
-					return fmt.Errorf("%s: unrecognized filename, specify -format", path)
-				}
+			if kind == "" || (o.format != "auto" && kind != o.format) {
 				return nil
 			}
-			matched++
-			suffix := ".mysql.parquet"
-			if kind == "audit" {
-				suffix = ".mysql_audit.parquet"
-			}
-			dst := path + suffix
-			if !force {
-				if _, err := os.Lstat(dst); err == nil {
-					fmt.Fprintln(out, "skipped", dst)
-					return nil
-				} else if !errors.Is(err, fs.ErrNotExist) {
-					return err
-				}
-			}
-			relative := filepath.Base(path)
-			if path != root {
-				relative, err = filepath.Rel(root, path)
+			if kind == "json" && o.format == "auto" {
+				// Extension matching alone would claim unrelated JSON files.
+				ok, err := sniffJSON(path)
 				if err != nil {
-					return err
+					errs = append(errs, fmt.Errorf("%s: %w", path, err))
+					return nil
+				}
+				if !ok {
+					fmt.Fprintln(out, "skipped", path, "(not a MySQL JSON error log)")
+					return nil
 				}
 			}
-			n, err := convert(path, dst, kind, filepath.ToSlash(relative), force)
-			if err != nil {
-				errs = append(errs, fmt.Errorf("%s: %w", path, err))
-			} else {
-				fmt.Fprintf(out, "%s (%d records)\n", dst, n)
+			matched++
+			if err := process(path, rel, kind, o, out); err != nil {
+				errs = append(errs, err)
 			}
 			return nil
 		})
@@ -120,56 +170,168 @@ func run(paths []string, format string, force bool, out io.Writer) error {
 	return errors.Join(errs...)
 }
 
-func convert(path, dst, kind, relative string, force bool) (int, error) {
+func process(path, relative, kind string, o options, out io.Writer) error {
+	suffix := ".mysql.parquet"
+	if kind == "audit" {
+		suffix = ".mysql_audit.parquet"
+	}
+	dst := path + suffix
+	if !o.force {
+		if _, err := os.Lstat(dst); err == nil {
+			fmt.Fprintln(out, "skipped", dst)
+			return nil
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	n, skipped, err := convert(path, dst, kind, filepath.ToSlash(relative), o)
+	switch {
+	case errors.Is(err, errEmpty):
+		fmt.Fprintln(out, "skipped", path, "(empty)")
+		return nil
+	case err != nil:
+		return fmt.Errorf("%s: %w", path, err)
+	case skipped > 0:
+		fmt.Fprintf(out, "%s (%d records, %d invalid skipped)\n", dst, n, skipped)
+	default:
+		fmt.Fprintf(out, "%s (%d records)\n", dst, n)
+	}
+	return nil
+}
+
+// openInput returns the decompressed contents of path.
+func openInput(src *os.File, path string) (io.Reader, func() error, error) {
+	if !strings.HasSuffix(strings.ToLower(path), ".gz") {
+		return src, func() error { return nil }, nil
+	}
+	gz, err := gzip.NewReader(src)
+	if err != nil {
+		return nil, nil, err
+	}
+	return gz, gz.Close, nil
+}
+
+// sniffJSON reports whether the first nonblank line is an object with a
+// field the MySQL JSON scanner requires.
+func sniffJSON(path string) (bool, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+	r, closeInput, err := openInput(f, path)
+	if err != nil {
+		return false, err
+	}
+	defer closeInput()
+	br := bufio.NewReader(io.LimitReader(r, 1<<20))
+	for first := true; ; first = false {
+		line, err := br.ReadBytes('\n')
+		if first {
+			line = bytes.TrimPrefix(line, []byte("\xef\xbb\xbf"))
+		}
+		if line = bytes.TrimSpace(line); len(line) > 0 {
+			var fields map[string]json.RawMessage
+			if json.Unmarshal(line, &fields) != nil {
+				return false, nil
+			}
+			_, msg := fields["msg"]
+			_, code := fields["err_code"]
+			_, symbol := fields["err_symbol"]
+			return msg || code || symbol, nil
+		}
+		if err == io.EOF {
+			// Empty files are left to convert, which reports them.
+			return true, nil
+		}
+		if err != nil {
+			return false, err
+		}
+	}
+}
+
+func convert(path, dst, kind, relative string, o options) (n int, skipped int64, err error) {
 	src, err := os.Open(path)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	defer src.Close()
 	before, err := src.Stat()
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	var input io.Reader = src
-	if strings.HasSuffix(strings.ToLower(path), ".gz") {
-		gz, err := gzip.NewReader(src)
-		if err != nil {
-			return 0, err
-		}
-		defer gz.Close()
-		input = gz
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".mysqllog2parquet.tmp-*")
+	input, closeInput, err := openInput(src, path)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
+	}
+	defer closeInput()
+	tmp, err := os.CreateTemp(filepath.Dir(path), tmpPrefix+"*")
+	if err != nil {
+		return 0, 0, err
 	}
 	defer os.Remove(tmp.Name())
-	var n int
 	if kind == "audit" {
 		s := mysqllog.NewAuditScanner(input)
+		s.SkipInvalid = o.skipInvalid
 		n, err = write(tmp, s, func() auditRecord { return auditRecord{s.Entry(), location{relative, s.Line()}} })
+		skipped = s.Skipped()
 	} else {
 		s := mysqllog.NewScanner(input, "mysql-"+kind)
-		n, err = write(tmp, s, func() record { return record{s.Entry(), location{relative, s.Line()}} })
+		s.SkipInvalid = o.skipInvalid
+		recognized := 0
+		n, err = write(tmp, s, func() record {
+			if s.Matched() {
+				recognized++
+			}
+			return record{s.Entry(), location{relative, s.Line()}}
+		})
+		skipped = s.Skipped()
+		if err == nil && recognized == 0 {
+			// Text scanners accept any input, so check that it had the right shape.
+			err = fmt.Errorf("no %s log records recognized; check -format and compression", kind)
+		}
+	}
+	if err == nil {
+		// Without this a crash could publish a truncated file that later
+		// runs skip because the output already exists.
+		err = tmp.Sync()
 	}
 	closeErr := tmp.Close()
 	if err != nil {
-		return n, err
+		return n, skipped, err
 	}
 	if closeErr != nil {
-		return n, closeErr
+		return n, skipped, closeErr
+	}
+	if beforePublish != nil {
+		beforePublish(tmp.Name(), dst)
 	}
 	after, err := os.Stat(path)
 	if err != nil {
-		return n, err
+		return n, skipped, err
 	}
 	if !os.SameFile(before, after) || before.Size() != after.Size() || !before.ModTime().Equal(after.ModTime()) {
-		return n, errors.New("input changed during conversion")
+		return n, skipped, errors.New("input changed during conversion")
 	}
-	if force {
-		return n, os.Rename(tmp.Name(), dst)
+	if o.force {
+		err = os.Rename(tmp.Name(), dst)
+	} else {
+		err = os.Link(tmp.Name(), dst)
 	}
-	return n, os.Link(tmp.Name(), dst)
+	if err != nil {
+		return n, skipped, err
+	}
+	syncDir(filepath.Dir(dst))
+	return n, skipped, nil
+}
+
+// syncDir makes a new directory entry durable. Some platforms and
+// filesystems cannot sync directories, so failures are ignored.
+func syncDir(dir string) {
+	if d, err := os.Open(dir); err == nil {
+		_ = d.Sync()
+		d.Close()
+	}
 }
 
 // parquet-go inlines anonymous fields, keeping input provenance out of the parser.
@@ -188,8 +350,7 @@ type auditRecord struct {
 
 type scanner interface {
 	Scan() bool
-
-	Error() error
+	Err() error
 }
 
 func write[T any](dst io.Writer, s scanner, current func() T) (int, error) {
@@ -210,11 +371,11 @@ func write[T any](dst io.Writer, s scanner, current func() T) (int, error) {
 			start = w.Size()
 		}
 	}
-	if err := s.Error(); err != nil {
+	if err := s.Err(); err != nil {
 		return n, err
 	}
 	if n == 0 {
-		return 0, errors.New("empty MySQL log")
+		return 0, errEmpty
 	}
 	return n, w.Close()
 }

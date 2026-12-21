@@ -1,10 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"compress/gzip"
+	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/bored-engineer/mysqllog"
@@ -42,7 +47,7 @@ func TestDirectory(t *testing.T) {
 		}
 	}
 	for range 2 {
-		if err := run([]string{dir}, "auto", false, io.Discard); err != nil {
+		if err := run([]string{dir}, options{format: "auto"}, io.Discard); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -82,7 +87,7 @@ func TestMalformedAudit(t *testing.T) {
 	if err := os.WriteFile(path, []byte("broken"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{path}, "audit", false, io.Discard); err == nil {
+	if err := run([]string{path}, options{format: "audit"}, io.Discard); err == nil {
 		t.Fatal("accepted invalid audit data")
 	}
 	if files, err := os.ReadDir(dir); err != nil || len(files) != 1 {
@@ -118,7 +123,7 @@ func TestJSONConversion(t *testing.T) {
 			} else if err := os.WriteFile(path, []byte(event), 0600); err != nil {
 				t.Fatal(err)
 			}
-			if err := run([]string{root}, format, false, io.Discard); err != nil {
+			if err := run([]string{root}, options{format: format}, io.Discard); err != nil {
 				t.Fatal(err)
 			}
 			rows, err := parquet.ReadFile[mysqllog.Entry](path + ".mysql.parquet")
@@ -139,7 +144,7 @@ func TestTruncatedJSON(t *testing.T) {
 	if err := os.WriteFile(path, []byte("{\"msg\":\"ok\"}\n{"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{dir}, "auto", false, io.Discard); err == nil {
+	if err := run([]string{dir}, options{format: "auto"}, io.Discard); err == nil {
 		t.Fatal("accepted truncated input")
 	}
 	if files, err := os.ReadDir(dir); err != nil || len(files) != 1 {
@@ -158,7 +163,7 @@ func TestInlineLocationAndDiagnostics(t *testing.T) {
 	if err := os.WriteFile(name, []byte("\n"+event+"\n\n{\"msg\":\"other\"}\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{root}, "auto", false, io.Discard); err != nil {
+	if err := run([]string{root}, options{format: "auto"}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	// Read through a flat projection independent of the embedded writer type.
@@ -196,7 +201,7 @@ func TestTextAndAuditLocations(t *testing.T) {
 	if err := os.WriteFile(audit, []byte("\n20261221 08:55:31,server,user,host,27,51,QUERY,,'SELECT 1,2',0,,\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{text, audit}, "auto", false, io.Discard); err != nil {
+	if err := run([]string{text, audit}, options{format: "auto"}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	entries, err := parquet.ReadFile[record](text + ".mysql.parquet")
@@ -206,5 +211,237 @@ func TestTextAndAuditLocations(t *testing.T) {
 	audits, err := parquet.ReadFile[auditRecord](audit + ".mysql_audit.parquet")
 	if err != nil || len(audits) != 1 || audits[0].Line != 2 || audits[0].File != "server_audit.log.01" {
 		t.Fatal(audits, err)
+	}
+}
+
+func writeFile(t *testing.T, path, data string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func names(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, e := range entries {
+		out = append(out, e.Name())
+	}
+	return out
+}
+
+const errorLine = "2026-01-01T00:00:00Z 1 [Note] a\n"
+
+func TestEmptyAndUnrelatedFiles(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "mysql-error.log"), errorLine)
+	writeFile(t, filepath.Join(dir, "mysql-error.log.2026-01-01.1"), "")
+	writeFile(t, filepath.Join(dir, "mysql-slowquery.log.1"), "\n\n")
+	writeFile(t, filepath.Join(dir, "package.json"), `{"name":"pkg"}`)
+	writeFile(t, filepath.Join(dir, "array.json"), `[1]`)
+	writeFile(t, filepath.Join(dir, "empty.json"), "")
+	writeFile(t, filepath.Join(dir, tmpPrefix+"leftover"), errorLine)
+	var out bytes.Buffer
+	if err := run([]string{dir}, options{format: "auto"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(names(t, dir), " ")
+	if strings.Count(got, ".parquet") != 1 || !strings.Contains(got, "mysql-error.log.mysql.parquet") {
+		t.Fatal(got)
+	}
+	for _, want := range []string{"package.json (not a MySQL JSON error log)", "array.json (not a MySQL JSON error log)", "empty.json (empty)", "mysql-error.log.2026-01-01.1 (empty)", "mysql-slowquery.log.1 (empty)"} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("missing %q in:\n%s", want, out.String())
+		}
+	}
+}
+
+func TestUnreadableDirectoryContinues(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("directory permissions are not enforced")
+	}
+	dir := t.TempDir()
+	locked := filepath.Join(dir, "a-locked")
+	if err := os.Mkdir(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(locked, 0700)
+	writeFile(t, filepath.Join(dir, "mysql-error.log"), errorLine)
+	err := run([]string{dir}, options{format: "auto"}, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), locked) {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "mysql-error.log.mysql.parquet")); err != nil {
+		t.Fatal("later file not converted:", err)
+	}
+}
+
+func TestSymlinkedArguments(t *testing.T) {
+	dir := t.TempDir()
+	logs := filepath.Join(dir, "logs")
+	if err := os.Mkdir(logs, 0700); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(logs, "mysql-error.log"), errorLine)
+	writeFile(t, filepath.Join(dir, "custom"), errorLine)
+	for _, link := range [][2]string{{logs, "dirlink"}, {filepath.Join(dir, "custom"), "filelink"}} {
+		if err := os.Symlink(link[0], filepath.Join(dir, link[1])); err != nil {
+			t.Skip(err)
+		}
+	}
+	if err := run([]string{filepath.Join(dir, "dirlink")}, options{format: "auto"}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := parquet.ReadFile[record](filepath.Join(logs, "mysql-error.log.mysql.parquet"))
+	if err != nil || len(rows) != 1 || rows[0].File != "mysql-error.log" {
+		t.Fatal(rows, err)
+	}
+	if err := run([]string{filepath.Join(dir, "filelink")}, options{format: "error"}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "filelink.mysql.parquet")); err != nil {
+		t.Fatal(err)
+	}
+	// Links inside a walked directory are not followed.
+	if err := os.Symlink(filepath.Join(dir, "custom"), filepath.Join(logs, "mysql-general.log")); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{logs}, options{format: "general"}, io.Discard); err == nil || !strings.Contains(err.Error(), "no matching") {
+		t.Fatal(err)
+	}
+}
+
+func TestWrongFormatRejected(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "x")
+	writeFile(t, path, "garbage\nmore\n")
+	for _, format := range []string{"error", "general", "slow"} {
+		err := run([]string{path}, options{format: format}, io.Discard)
+		if err == nil || !strings.Contains(err.Error(), "no "+format+" log records recognized") {
+			t.Fatal(format, err)
+		}
+	}
+	// A general log with only a startup banner is valid.
+	banner := filepath.Join(dir, "mysql-general.log")
+	writeFile(t, banner, "/usr/sbin/mysqld, Version: 8.0.40 (MySQL Community Server - GPL). started with:\nTcp port: 3306  Unix socket: /tmp/mysql.sock\nTime                 Id Command    Argument\n")
+	if err := run([]string{banner}, options{format: "auto"}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(t, dir); len(got) != 3 {
+		t.Fatal(got)
+	}
+}
+
+func TestCorruptGzip(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "mysql-error.log.gz"), "not gzip")
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	io.WriteString(gz, errorLine)
+	gz.Close()
+	writeFile(t, filepath.Join(dir, "mysql-error.log.1.gz"), buf.String()[:buf.Len()-4])
+	writeFile(t, filepath.Join(dir, "x.json.gz"), "not gzip")
+	err := run([]string{dir}, options{format: "auto"}, io.Discard)
+	if err == nil || strings.Count(err.Error(), "\n") != 2 {
+		t.Fatal(err)
+	}
+	if got := names(t, dir); len(got) != 3 {
+		t.Fatal(got)
+	}
+}
+
+func TestForceReplaces(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "mysql-error.log")
+	writeFile(t, path, errorLine)
+	if err := run([]string{dir}, options{format: "auto"}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, path, errorLine+errorLine)
+	var out bytes.Buffer
+	if err := run([]string{dir}, options{format: "auto"}, &out); err != nil || !strings.HasPrefix(out.String(), "skipped") {
+		t.Fatal(err, out.String())
+	}
+	if err := run([]string{dir}, options{format: "auto", force: true}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := parquet.ReadFile[mysqllog.Entry](path + ".mysql.parquet")
+	if err != nil || len(rows) != 2 || len(names(t, dir)) != 2 {
+		t.Fatal(rows, err, names(t, dir))
+	}
+}
+
+func TestPublishFailures(t *testing.T) {
+	defer func() { beforePublish = nil }()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "mysql-error.log")
+	writeFile(t, path, errorLine)
+	beforePublish = func(_, _ string) {
+		f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.WriteString(errorLine)
+		f.Close()
+	}
+	if err := run([]string{path}, options{format: "auto"}, io.Discard); err == nil || !strings.Contains(err.Error(), "input changed") {
+		t.Fatal(err)
+	}
+	// Another writer creating the output first must not be overwritten.
+	beforePublish = func(_, dst string) { writeFile(t, dst, "other") }
+	if err := run([]string{path}, options{format: "auto"}, io.Discard); !errors.Is(err, fs.ErrExist) {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(path + ".mysql.parquet"); err != nil || string(data) != "other" {
+		t.Fatal(string(data), err)
+	}
+	if got := names(t, dir); len(got) != 2 {
+		t.Fatal("temporary file left behind:", got)
+	}
+}
+
+func TestSkipInvalidFlag(t *testing.T) {
+	dir := t.TempDir()
+	audit := filepath.Join(dir, "server_audit.log")
+	writeFile(t, audit, "broken\n20261221 08:55:31,server,user,host,27,51,QUERY,,'SELECT 1',0\n")
+	jsonLog := filepath.Join(dir, "mysql-error.log.00.json")
+	writeFile(t, jsonLog, "{\"msg\":\"a\"}\nbroken\n")
+	if err := run([]string{dir}, options{format: "auto"}, io.Discard); err == nil || strings.Count(err.Error(), "line") != 2 {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := run([]string{dir}, options{format: "auto", skipInvalid: true}, &out); err != nil || strings.Count(out.String(), "(1 records, 1 invalid skipped)") != 2 {
+		t.Fatal(err, out.String())
+	}
+	rows, err := parquet.ReadFile[auditRecord](audit + ".mysql_audit.parquet")
+	if err != nil || len(rows) != 1 || rows[0].Line != 2 {
+		t.Fatal(rows, err)
+	}
+}
+
+func TestRealMain(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "mysql-error.log")
+	writeFile(t, path, errorLine)
+	for _, tc := range []struct {
+		args []string
+		code int
+		want string
+	}{
+		{nil, 2, "Usage"},
+		{[]string{"-format", "nope", path}, 2, `unknown -format "nope"`},
+		{[]string{"-bogus"}, 2, "flag provided but not defined"},
+		{[]string{"-h"}, 0, "Usage"},
+		{[]string{filepath.Join(dir, "missing")}, 1, "no such file"},
+		{[]string{filepath.Join(dir)}, 0, ""},
+	} {
+		var stdout, stderr bytes.Buffer
+		if code := realMain(tc.args, &stdout, &stderr); code != tc.code || !strings.Contains(stderr.String(), tc.want) {
+			t.Fatalf("%v: exit %d, stderr %q", tc.args, code, stderr.String())
+		}
 	}
 }

@@ -14,14 +14,18 @@ for s.Scan() {
         fmt.Println(entry.Timestamp, *entry.QueryTimeUS)
     }
 }
-return s.Error()
+return s.Err()
 ```
 
-The [text scanner](scanner.go) expects RFC 3339 timestamps. It preserves multiline text and headers in `Raw` with normalized newlines. A zero timestamp indicates unrecognized leading text. Counters are pointers so explicit zero remains distinct from missing data. The [audit scanner](audit.go) reads one event per physical line, preserves SQL quoting and interprets RDS timestamps as UTC and Aurora timestamps as Unix microseconds.
+The [text scanner](scanner.go) expects RFC 3339 timestamps. A line shaped like a record but with an impossible timestamp is kept as continuation text. It preserves multiline text and headers in `Raw` with normalized newlines. A zero timestamp indicates unrecognized leading text or a server startup banner, which the general and slow logs repeat after every restart and which becomes its own record. `Matched()` tells these apart. Error logs also recognize `mysqld_safe` lines. Slow log records take `database` from a preceding `use` statement and an administrator command such as `Ping` as `command`. With `log_slow_extra` they also fill `errno`, `killed`, `bytes_received`, `bytes_sent`, `created_tmp_tables`, `created_tmp_disk_tables`, `start_time` and `end_time`; other extra counters stay in `raw`. Counters are pointers so explicit zero remains distinct from missing data. MariaDB slow logs and MySQL 5.6 error logs use local timestamps without a zone and are not supported.
+
+The [audit scanner](audit.go) reads one event per physical line, preserves SQL quoting and interprets RDS timestamps as UTC and Aurora timestamps as Unix microseconds. Fields after the return code, such as the connection type in RDS MySQL 8.4, go to `extra_fields`.
+
+Lines and buffered records are limited to 64 MiB. Read errors and invalid records report the physical line number but never the line itself. Set `SkipInvalid` on a JSON or audit scanner to drop malformed records and count them with `Skipped()`.
 
 ## JSON error logs
 
-Use `mysqllog.NewJSONScanner(reader)` or `mysqllog.NewScanner(reader, mysqllog.JSONLog)` for MySQL's [log_sink_json](https://dev.mysql.com/doc/refman/8.0/en/error-log-components.html) output. Each nonblank line must contain one JSON object with a message or an error identifier. Invalid events stop conversion and report the physical line number. Use UTC or offset-qualified RFC 3339 timestamps.
+Use `mysqllog.NewJSONScanner(reader)` or `mysqllog.NewScanner(reader, mysqllog.JSONLog)` for MySQL's [log_sink_json](https://dev.mysql.com/doc/refman/8.0/en/error-log-components.html) output. Each nonblank line must contain one JSON object with a message or an error identifier. Invalid events stop conversion and report the physical line number. Use UTC or offset-qualified RFC 3339 timestamps. When `time` is missing, the `ts` field (Unix milliseconds) is used. A leading UTF-8 byte order mark is ignored.
 
 The [JSON scanner](json.go) returns the same `Entry` and `mysql-error` log type as text errors. It maps `time`, `thread`, `label` (falling back to `prio`), `err_code` (falling back to `err_symbol`), `subsystem`, `msg`, `user` and `host`. Numeric error codes use the text format, for example `MY-010068`. The `raw` column retains the original JSON line, including additional fields. This parser targets error events, not JSON audit plugins.
 
@@ -49,7 +53,9 @@ Directories are scanned recursively for the following names, including rotated s
 | slow | mysql-slowquery.log | .mysql.parquet |
 | audit | server_audit.log, audit.log | .mysql_audit.parquet |
 
-Each output sits beside its original file with the full source name preserved. Use `-format` to select one stream in a directory or supply a format for an explicitly named file. Existing outputs are skipped unless you pass `-force`. The default publication method requires hard links. Use completed copies, since a file can be appended to after conversion. SQL and user information can be sensitive.
+Each output sits beside its original file with the full source name preserved. Use `-format` to select one stream in a directory or supply a format for an explicitly named file. Existing outputs are skipped unless you pass `-force`. The default publication method requires hard links. Outputs are synced to disk before they are published. Use completed copies, since a file can be appended to after conversion. SQL and user information can be sensitive.
+
+Empty files are reported and skipped. In a directory, a JSON file is converted only when its first line looks like a MySQL error event, so unrelated JSON files are skipped. A text log in which no line matches its format is an error, which catches a wrong `-format` or an unrecognized compression. Pass `-skip-invalid` to drop malformed JSON and audit records instead of failing the file; the output line reports how many were skipped. An unreadable file or subdirectory is reported and the rest of the tree is still converted. Symlinked arguments are followed; symlinks inside a directory are not.
 
 Both Parquet schemas include two inline columns added by the command. `log_file` is the slash-separated path relative to the directory argument, or the basename for a single file. `log_line` is the one-based physical line where the record starts in the decompressed input. Blank lines count. Scanner users can call `Line()` after a successful `Scan()`. Use `-force` to regenerate older files with these columns.
 

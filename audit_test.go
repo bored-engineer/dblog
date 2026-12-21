@@ -41,3 +41,38 @@ func TestRDS84(t *testing.T) {
 		t.Fatal(s.Entry(), s.Error())
 	}
 }
+
+func TestAuroraExtraFields(t *testing.T) {
+	for _, tc := range []struct{ line, object, extra string }{
+		{"1767225600123456,h,u,host,1,2,QUERY,db,'SELECT \\'a\\',1',0,SSL", `'SELECT \'a\',1'`, "SSL"},
+		{"1767225600123456,h,u,host,1,2,QUERY,db,'SELECT 1,2',0", "'SELECT 1,2'", ""},
+		// Without a closing quote Aurora keeps the previous last-comma rule.
+		{"1767225600123456,h,u,host,1,2,QUERY,db,'truncated,0", "'truncated", ""},
+		{"1767225600123456,h,u,host,1,2,READ,db,tbl,0", "tbl", ""},
+	} {
+		e, ok := parseAudit(tc.line)
+		if !ok || e.Object != tc.object || e.ExtraFields != tc.extra || e.ReturnCode != 0 {
+			t.Fatalf("%q: %+v", tc.line, e)
+		}
+	}
+	if _, ok := parseAudit("20260101 00:00:00,h,u,host,1,2,QUERY,db,'unterminated,0"); ok {
+		t.Fatal("accepted unterminated RDS query")
+	}
+}
+
+func TestAuditSkipInvalid(t *testing.T) {
+	s := NewAuditScanner(strings.NewReader("broken secret\n\n20260101 00:00:00,h,u,host,1,2,FAILED_CONNECT,,,1045\nbad\n"))
+	s.SkipInvalid = true
+	if !s.Scan() || s.Line() != 3 || s.Entry().ReturnCode != 1045 || s.Entry().Operation != "FAILED_CONNECT" || s.Scan() || s.Err() != nil || s.Skipped() != 2 {
+		t.Fatal(s.Entry(), s.Line(), s.Skipped(), s.Err())
+	}
+}
+
+func TestAuditLongLine(t *testing.T) {
+	defer func(v int) { maxRecord = v }(maxRecord)
+	maxRecord = 1 << 10
+	s := NewAuditScanner(strings.NewReader("\n" + strings.Repeat("x", 2<<10)))
+	if s.Scan() || s.Err() == nil || !strings.Contains(s.Err().Error(), "line 2:") || s.Error() != s.Err() {
+		t.Fatal(s.Err())
+	}
+}

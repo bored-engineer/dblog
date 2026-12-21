@@ -9,8 +9,12 @@ import (
 	"time"
 )
 
+// AuditLog names the RDS MariaDB Audit Plugin and Aurora MySQL Advanced
+// Auditing stream.
 const AuditLog = "mysql-audit"
 
+// AuditEntry is one audit event. Object keeps the SQL text with its original
+// quoting and escapes.
 type AuditEntry struct {
 	Timestamp    time.Time `parquet:"timestamp,timestamp(microsecond:utc)"`
 	ServerHost   string    `parquet:"server_host,dict"`
@@ -21,28 +25,48 @@ type AuditEntry struct {
 	Operation    string    `parquet:"operation,dict"`
 	Database     string    `parquet:"database,dict"`
 	Object       string    `parquet:"object"`
-	ExtraFields  string    `parquet:"extra_fields,optional"`
-	ReturnCode   int32     `parquet:"return_code"`
+	// ExtraFields holds comma-separated fields after the return code, such as
+	// the connection type that RDS MySQL 8.4 appends.
+	ExtraFields string `parquet:"extra_fields,optional"`
+	ReturnCode  int32  `parquet:"return_code"`
 }
 
+// AuditScanner reads one audit event per physical line.
 type AuditScanner struct {
-	lines *bufio.Scanner
-	entry AuditEntry
-	line  int64
-	err   error
+	// SkipInvalid counts and skips malformed lines instead of stopping.
+	SkipInvalid bool
+
+	lines   *bufio.Scanner
+	entry   AuditEntry
+	line    int64
+	skipped int64
+	err     error
 }
 
+// NewAuditScanner returns a scanner for RDS (YYYYMMDD HH:MM:SS, UTC) and
+// Aurora (Unix microseconds) audit logs.
 func NewAuditScanner(r io.Reader) *AuditScanner {
-	lines := bufio.NewScanner(r)
-	lines.Buffer(make([]byte, 64<<10), 64<<20)
-	return &AuditScanner{lines: lines}
+	return &AuditScanner{lines: newLineScanner(r)}
 }
+
+// Entry returns the event read by the last successful Scan.
 func (s *AuditScanner) Entry() AuditEntry { return s.entry }
-func (s *AuditScanner) Error() error      { return s.err }
+
+// Err returns the first error that stopped scanning, or nil at end of input.
+func (s *AuditScanner) Err() error { return s.err }
+
+// Error returns the same value as Err.
+//
+// Deprecated: Use Err, which matches bufio.Scanner.
+func (s *AuditScanner) Error() error { return s.err }
 
 // Line returns the one-based physical line of the current audit record.
 func (s *AuditScanner) Line() int64 { return s.line }
 
+// Skipped returns how many malformed lines SkipInvalid has dropped.
+func (s *AuditScanner) Skipped() int64 { return s.skipped }
+
+// Scan advances to the next event and reports whether one was read.
 func (s *AuditScanner) Scan() bool {
 	if s.err != nil {
 		return false
@@ -52,14 +76,20 @@ func (s *AuditScanner) Scan() bool {
 		if len(s.lines.Bytes()) == 0 {
 			continue
 		}
-		var ok bool
-		s.entry, ok = parseAudit(s.lines.Text())
-		if !ok {
-			s.err = fmt.Errorf("invalid MySQL audit record at line %d", s.line)
+		e, ok := parseAudit(s.lines.Text())
+		if ok {
+			s.entry = e
+			return true
 		}
-		return ok
+		if s.SkipInvalid {
+			s.skipped++
+			continue
+		}
+		// The line itself is not quoted: it can contain SQL and credentials.
+		s.err = fmt.Errorf("invalid MySQL audit record at line %d", s.line)
+		return false
 	}
-	s.err = s.lines.Err()
+	s.err = lineError(s.lines.Err(), s.line+1)
 	return false
 }
 
@@ -70,19 +100,19 @@ func parseAudit(line string) (AuditEntry, bool) {
 	if len(f) != 9 {
 		return e, false
 	}
+	rds := strings.Contains(f[0], " ")
 	end := strings.LastIndexByte(f[8], ',')
-	// RDS MySQL 8.4 appends fields such as the connection transport after
-	// the return code. Preserve their comma-delimited representation.
-	if strings.Contains(f[0], " ") {
-		if strings.HasPrefix(f[8], "'") {
-			end = strings.LastIndex(f[8], "',")
-			if end < 0 {
-				return e, false
-			}
-			end++
-		} else if f[6] != "QUERY" {
-			end = strings.IndexByte(f[8], ',')
+	switch {
+	case strings.HasPrefix(f[8], "'"):
+		// A quoted object ends at its last closing quote, so fields appended
+		// after the return code (RDS MySQL 8.4) are preserved.
+		if q := strings.LastIndex(f[8], "',"); q >= 0 {
+			end = q + 1
+		} else if rds {
+			return e, false
 		}
+	case rds && f[6] != "QUERY":
+		end = strings.IndexByte(f[8], ',')
 	}
 	if end < 0 {
 		return e, false
@@ -94,7 +124,7 @@ func parseAudit(line string) (AuditEntry, bool) {
 		return e, false
 	}
 	e.ReturnCode = int32(code)
-	if strings.Contains(f[0], " ") {
+	if rds {
 		e.Timestamp, err = time.Parse("20060102 15:04:05", f[0])
 	} else {
 		var us int64

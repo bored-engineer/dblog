@@ -42,3 +42,34 @@ func TestJSONInvalid(t *testing.T) {
 		}
 	}
 }
+
+func TestJSONBOMAndTS(t *testing.T) {
+	s := NewJSONScanner(strings.NewReader("\ufeff{\"ts\":1767225600123,\"msg\":\"x\"}\n{\"time\":\"2026-01-01T00:00:00Z\",\"ts\":1,\"msg\":\"y\"}\n"))
+	if !s.Scan() || !s.Entry().Timestamp.Equal(time.UnixMilli(1767225600123)) || s.Entry().Raw != `{"ts":1767225600123,"msg":"x"}` || s.Line() != 1 {
+		t.Fatal(s.Entry(), s.Err())
+	}
+	if !s.Scan() || s.Entry().Timestamp.Year() != 2026 || s.Line() != 2 || s.Scan() || s.Err() != nil {
+		t.Fatal(s.Entry(), s.Err())
+	}
+}
+
+func TestJSONSkipInvalid(t *testing.T) {
+	s := NewJSONScanner(strings.NewReader("{\"msg\":\"a\"}\nbroken\n{}\n{\"msg\":\"b\"}\n"))
+	s.SkipInvalid = true
+	var got []string
+	for s.Scan() {
+		got = append(got, s.Entry().Message)
+	}
+	if s.Err() != nil || len(got) != 2 || got[1] != "b" || s.Skipped() != 2 || s.Line() != 4 {
+		t.Fatal(got, s.Skipped(), s.Err())
+	}
+}
+
+func TestJSONLongLine(t *testing.T) {
+	defer func(v int) { maxRecord = v }(maxRecord)
+	maxRecord = 1 << 10
+	s := NewJSONScanner(strings.NewReader("{\"msg\":\"a\"}\n{\"msg\":\"" + strings.Repeat("x", 2<<10) + "\"}\n"))
+	if !s.Scan() || s.Scan() || s.Err() == nil || !strings.Contains(s.Err().Error(), "line 2:") {
+		t.Fatal(s.Err())
+	}
+}

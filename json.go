@@ -19,6 +19,7 @@ func NewJSONScanner(r io.Reader) *Scanner { return NewScanner(r, JSONLog) }
 // See https://dev.mysql.com/doc/refman/8.4/en/error-log-event-fields.html
 type jsonEvent struct {
 	Time       time.Time `json:"time"`
+	TS         *int64    `json:"ts"`
 	Thread     *uint64   `json:"thread"`
 	Priority   *int32    `json:"prio"`
 	Label      string    `json:"label"`
@@ -34,22 +35,46 @@ type jsonEvent struct {
 	Host       string    `json:"host"`
 }
 
+var utf8BOM = []byte("\xef\xbb\xbf")
+
+// invalid records a bad event: counted and skipped with SkipInvalid,
+// otherwise fatal. It reports whether scanning should continue.
+func (s *Scanner) invalid(err error) bool {
+	if s.SkipInvalid {
+		s.skipped++
+		return true
+	}
+	s.err = err
+	return false
+}
+
 func (s *Scanner) scanJSON() bool {
 	for s.lines.Scan() {
 		s.line++
 		raw := s.lines.Bytes()
+		if s.line == 1 {
+			raw = bytes.TrimPrefix(raw, utf8BOM)
+		}
 		if len(bytes.TrimSpace(raw)) == 0 {
 			continue
 		}
 		var event jsonEvent
 		if err := json.Unmarshal(raw, &event); err != nil {
 			// Decoder errors for malformed timestamps may include sensitive input.
-			s.err = fmt.Errorf("invalid MySQL JSON error event at line %d", s.line)
+			if s.invalid(fmt.Errorf("invalid MySQL JSON error event at line %d", s.line)) {
+				continue
+			}
 			return false
 		}
 		if event.Message == nil && event.Code == nil && event.Symbol == "" {
-			s.err = fmt.Errorf("missing MySQL message or error identifier at line %d", s.line)
+			if s.invalid(fmt.Errorf("missing MySQL message or error identifier at line %d", s.line)) {
+				continue
+			}
 			return false
+		}
+		// MySQL 8.0.30 and later also write ts, Unix milliseconds.
+		if event.Time.IsZero() && event.TS != nil {
+			event.Time = time.UnixMilli(*event.TS).UTC()
 		}
 		e := Entry{
 			Stream: ErrorLog, Timestamp: event.Time, Severity: event.Label, Component: event.Subsystem,
@@ -82,8 +107,9 @@ func (s *Scanner) scanJSON() bool {
 		}
 		s.startLine = s.line
 		s.entry = e
+		s.matched = true
 		return true
 	}
-	s.err = s.lines.Err()
+	s.err = lineError(s.lines.Err(), s.line+1)
 	return false
 }
