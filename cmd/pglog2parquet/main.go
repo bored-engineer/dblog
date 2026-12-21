@@ -7,6 +7,7 @@ import (
 	"compress/bzip2"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"flag"
 	"fmt"
@@ -224,44 +225,71 @@ func convert(ctx context.Context, path, kind string, force bool, out io.Writer) 
 	if err != nil {
 		return err
 	}
-	input, closeInput, err := decompress(path, src)
-	if err != nil {
-		return err
-	}
-	defer closeInput()
+	raw := &sourceReader{ctx: ctx, file: src, sum: sha256.New()}
 	pg := output[row]{path: path + ".postgres.parquet"}
 	audit := output[auditRow]{path: path + ".pgaudit.parquet"}
 	defer pg.cleanup()
 	defer audit.cleanup()
-	if err := pg.prepare(force); err != nil {
+	if err := pg.prepare(); err != nil {
 		return err
 	}
-	if err := audit.prepare(force); err != nil {
+	if err := audit.prepare(); err != nil {
 		return err
 	}
-	if pg.skip && audit.skip {
-		fmt.Fprintln(out, "skipped", path)
-		return nil
+	meta := provenance(kind)
+	if !force && (pg.existing != nil || audit.existing != nil) {
+		if err := raw.preflight(); err != nil {
+			return err
+		}
+		// Both footers describe the complete set of streams. A missing sibling
+		// must be regenerated even if the remaining file has a matching digest.
+		meta["output.streams"] = streams(pg.existing != nil, audit.existing != nil)
+		current := true
+		for _, dest := range []struct {
+			path, stream string
+			info         fs.FileInfo
+		}{{pg.path, "postgres", pg.existing}, {audit.path, "pgaudit", audit.existing}} {
+			if dest.info == nil {
+				continue
+			}
+			meta["output.stream"] = dest.stream
+			match, err := meta.matches(dest.path, raw.expected)
+			if err != nil {
+				return err
+			}
+			current = current && match && unchanged(dest.path, dest.info)
+		}
+		if current {
+			if err := checkInput(path, before); err != nil {
+				return err
+			}
+			fmt.Fprintln(out, "skipped", path)
+			return nil
+		}
 	}
+	input, closeInput, err := decompress(path, raw)
+	if err != nil {
+		return err
+	}
+	defer closeInput()
 	stats, err := writeParquet(ctx, input, kind, &pg, &audit)
 	if err != nil {
 		return err
 	}
-	if err := pg.finish(); err != nil {
+	meta["output.streams"] = streams(pg.count > 0, audit.count > 0)
+	meta["output.stream"] = "postgres"
+	if err := pg.finish(meta, raw); err != nil {
 		return err
 	}
-	if err := audit.finish(); err != nil {
+	meta["output.stream"] = "pgaudit"
+	if err := audit.finish(meta, raw); err != nil {
 		return err
 	}
 	if testHookConverted != nil {
 		testHookConverted(path)
 	}
-	after, err := os.Stat(path)
-	if err != nil {
+	if err := checkInput(path, before); err != nil {
 		return err
-	}
-	if !os.SameFile(before, after) || before.Size() != after.Size() || !before.ModTime().Equal(after.ModTime()) {
-		return errors.New("input changed during conversion")
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -285,9 +313,29 @@ var flushBytes int64 = 64 << 20
 // before they are checked and published.
 var testHookConverted func(path string)
 
+func checkInput(path string, before os.FileInfo) error {
+	after, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(before, after) || before.Size() != after.Size() || !before.ModTime().Equal(after.ModTime()) {
+		return errors.New("input changed during conversion")
+	}
+	return nil
+}
+
+func streams(pg, audit bool) string {
+	if pg && audit {
+		return "postgres,pgaudit"
+	}
+	if pg {
+		return "postgres"
+	}
+	return "pgaudit"
+}
+
 type output[T any] struct {
 	path     string
-	skip     bool
 	existing fs.FileInfo
 	tmp      *os.File
 	w        *parquet.GenericWriter[T]
@@ -296,7 +344,7 @@ type output[T any] struct {
 	buf      [1]T
 }
 
-func (o *output[T]) prepare(force bool) error {
+func (o *output[T]) prepare() error {
 	info, err := os.Lstat(o.path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -308,7 +356,7 @@ func (o *output[T]) prepare(force bool) error {
 		return fmt.Errorf("destination is not a regular file: %s", o.path)
 	}
 	o.existing = info
-	o.skip = !force
+
 	return nil
 }
 
@@ -320,16 +368,14 @@ func (o *output[T]) cleanup() {
 }
 
 func (o *output[T]) add(r T) error {
-	if o.skip {
-		return nil
-	}
+
 	if o.w == nil {
 		tmp, err := os.CreateTemp(filepath.Dir(o.path), ".pglog2parquet.tmp-*")
 		if err != nil {
 			return err
 		}
 		o.tmp = tmp
-		o.w = parquet.NewGenericWriter[T](tmp, parquet.Compression(&zstd.Codec{}), parquet.MaxRowsPerRowGroup(128*1024))
+		o.w = parquet.NewGenericWriter[T](tmp, parquet.CreatedBy(repository, version, revision), parquet.Compression(&zstd.Codec{}), parquet.MaxRowsPerRowGroup(128*1024))
 	}
 	o.buf[0] = r
 	if _, err := o.w.Write(o.buf[:]); err != nil {
@@ -345,9 +391,12 @@ func (o *output[T]) add(r T) error {
 	return nil
 }
 
-func (o *output[T]) finish() error {
+func (o *output[T]) finish(meta metadata, raw *sourceReader) error {
 	if o.w == nil {
 		return nil
+	}
+	if err := meta.stamp(o.w, raw); err != nil {
+		return err
 	}
 	if err := o.w.Close(); err != nil {
 		return err
@@ -356,18 +405,8 @@ func (o *output[T]) finish() error {
 }
 
 func (o *output[T]) publish(force bool, out io.Writer) error {
-	if o.skip {
-		fmt.Fprintln(out, "skipped", o.path)
-		return nil
-	}
 	if o.existing != nil {
-		// Only -force reaches here with an existing output: replace or
-		// remove it, but only if it is still the file seen at the start.
-		current, err := os.Lstat(o.path)
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-		if err != nil || !os.SameFile(o.existing, current) {
+		if !unchanged(o.path, o.existing) {
 			return fmt.Errorf("output changed during conversion: %s", o.path)
 		}
 		if o.tmp == nil {

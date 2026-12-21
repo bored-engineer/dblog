@@ -14,7 +14,7 @@ go build ./cmd/pglog2parquet
 ./pglog2parquet -force /path/to/logs
 ```
 
-Directories are scanned recursively. Each input produces up to two adjacent files, for example `db.csv.gz.postgres.parquet` and `db.csv.gz.pgaudit.parquet`. Only nonempty streams produce files. Existing files are skipped independently, so a rerun can fill in a missing output. Use `-force` to refresh both outputs and remove a stale output if its stream is now empty. Older unsuffixed `.parquet` outputs remain untouched. Both streams finish before publication. Publication is atomic per file, so rerun after an interrupted publish. Files are written with private permissions through a temporary file in the same directory. Default publication requires hard link support. Errors are reported per file with a nonzero final exit status.
+Directories are scanned recursively. Each input produces up to two adjacent files, for example `db.csv.gz.postgres.parquet` and `db.csv.gz.pgaudit.parquet`. Only nonempty streams produce files. Reruns refresh changed inputs and repair missing outputs. A successful conversion removes a previous stream if it no longer has any records. Older unsuffixed `.parquet` outputs remain untouched. Both streams finish before publication. Publication is atomic per file, so rerun after an interrupted publish. Files are written with private permissions through a temporary file in the same directory. Default publication requires hard link support. Errors are reported per file with a nonzero final exit status.
 
 Use completed logs with `log_timezone = 'UTC'`. Numeric zone abbreviations such as `-03` are also converted, but named abbreviations such as `PST` or `CEST` produce an error, since their offsets depend on the machine reading them. The converter checks size, modification time and file identity before publishing. It cannot determine whether a database will append more records later. Empty files and files without recognized records produce an error. An unreadable file or directory is reported and the rest of the walk continues. Ctrl-C stops after removing temporary files. SQL and parameters may contain sensitive data.
 
@@ -39,6 +39,14 @@ go run ./internal/gentranslations -locale "$(pg_config --localedir)" -o translat
 ```
 
 Values keep the bytes PostgreSQL wrote. A carriage return inside a statement is kept in all three formats, and a file written by PostgreSQL on Windows, where every line ends in CRLF, is recognized and read as if it ended lines with line feeds. A database whose encoding is not UTF-8 can log bytes that are not valid UTF-8; the parsers keep them, including in jsonlog, and the converter replaces them with U+FFFD, since Parquet strings must be UTF-8, and reports how many records it changed.
+
+## Rerunning a conversion
+
+Each Parquet footer records `source.sha256` as lowercase hex over the exact bytes on disk, including compression. The writer sets Parquet's `created_by` and stores `writer.name`, `writer.version` and `writer.revision` from the repository and Go build information. Missing build details fall back to `devel` and `unknown`. A dirty revision carries a `-dirty` suffix.
+
+The first conversion hashes while reading. A rerun hashes the source before parsing and skips conversion when the digest, writer identity and conversion settings match. Both outputs record the source format and expected streams, so an absent audit file only triggers a rebuild if the original conversion produced audit records. Changed inputs are hashed again during conversion and the results must agree.
+
+Use `-force` for a full rebuild, including migration of older outputs without a digest or recovery from unreadable footers. This is also useful after local edits that share a dirty revision. The digest identifies the source. It does not validate the Parquet data pages or authenticate the footer.
 
 ## Output
 

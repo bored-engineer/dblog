@@ -122,11 +122,11 @@ func TestAuditOnlyAndRetry(t *testing.T) {
 	put(t, path, audit+"\n"+normal)
 	runOne(false)
 	now, err := os.Stat(au)
-	if err != nil || !os.SameFile(old, now) || len(read(t, path)) != 1 {
-		t.Fatal("failed partial retry")
+	if err != nil || os.SameFile(old, now) || len(read(t, path)) != 1 {
+		t.Fatal("failed to refresh both streams")
 	}
 	put(t, path, normal)
-	runOne(true)
+	runOne(false)
 	if _, err := os.Stat(au); !os.IsNotExist(err) {
 		t.Fatal("stale audit file")
 	}
