@@ -23,17 +23,14 @@ func TestErrorLog(t *testing.T) {
 
 func TestGeneralLog(t *testing.T) {
 	s := NewScanner(strings.NewReader("Time                 Id Command    Argument\n2026-01-01T03:04:05+02:00\t  42 Query\tSELECT\n  1\n2026-01-01T03:04:06Z\t  42 Quit\t\n"), GeneralLog)
-	if !s.Scan() || !s.Entry().Timestamp.IsZero() {
-		t.Fatal("expected raw header")
-	}
 	if !s.Scan() {
 		t.Fatal(s.Err())
 	}
 	e := s.Entry()
-	if e.Command != "Query" || e.ThreadID != "42" || e.Message != "SELECT\n  1" || e.Timestamp.Location() != time.UTC || e.Timestamp.Hour() != 1 {
-		t.Fatal(e)
+	if e.Command != "Query" || e.ThreadID != "42" || e.Message != "SELECT\n  1" || e.Timestamp.Location() != time.UTC || e.Timestamp.Hour() != 1 || s.Line() != 2 || s.Skipped() != 0 {
+		t.Fatal(e, s.Line(), s.Skipped())
 	}
-	if !s.Scan() || s.Entry().Command != "Quit" || s.Scan() {
+	if !s.Scan() || s.Entry().Command != "Quit" || s.Scan() || s.Err() != nil {
 		t.Fatal(s.Entry(), s.Err())
 	}
 }
@@ -129,8 +126,8 @@ func TestErrorLogVariants(t *testing.T) {
 	if e := entries[2]; e.Code != "MY-012345" || e.Component != "" || e.Message != "no component" {
 		t.Fatalf("%+v", e)
 	}
-	if !s.Matched() {
-		t.Fatal("last record not matched")
+	if s.Skipped() != 0 {
+		t.Fatalf("skipped %d lines", s.Skipped())
 	}
 }
 
@@ -139,19 +136,23 @@ const restartBanner = "/rdsdbbin/mysql/bin/mysqld, Version: 8.0.40 (Source distr
 func TestRestartBanner(t *testing.T) {
 	entries, lines, s := scanAll(t, SlowLog, "# Time: 2026-01-01T00:00:00Z\n# Query_time: 1.0  Lock_time: 0.0 Rows_sent: 1  Rows_examined: 1\nSET timestamp=1;\nSELECT 1;\n"+
 		restartBanner+"\n# Time: 2026-01-01T00:00:01Z\nSET timestamp=1;\nSELECT 2;\n")
-	if s.Err() != nil || len(entries) != 3 || entries[0].Message != "SELECT 1;" || entries[1].Raw != restartBanner || !entries[1].Timestamp.IsZero() || entries[1].Message != "" || entries[2].Message != "SELECT 2;" || lines[1] != 5 || lines[2] != 8 {
-		t.Fatalf("%+v %v %v", entries, lines, s.Err())
+	if s.Err() != nil || s.Skipped() != 0 || len(entries) != 2 || entries[0].Message != "SELECT 1;" || entries[1].Message != "SELECT 2;" || lines[0] != 1 || lines[1] != 8 {
+		t.Fatalf("%+v %v skipped=%d err=%v", entries, lines, s.Skipped(), s.Err())
 	}
-	entries, _, s = scanAll(t, GeneralLog, restartBanner+"\n2026-01-01T00:00:00Z\t 1 Query\tSELECT 1\n"+restartBanner+"\n")
-	if s.Err() != nil || len(entries) != 3 || entries[1].Message != "SELECT 1" || entries[2].Raw != restartBanner || !s.Matched() {
-		t.Fatalf("%+v %v", entries, s.Err())
+	entries, lines, s = scanAll(t, GeneralLog, restartBanner+"\n2026-01-01T00:00:00Z\t 1 Query\tSELECT 1\n"+restartBanner+"\n")
+	if s.Err() != nil || s.Skipped() != 0 || len(entries) != 1 || entries[0].Message != "SELECT 1" || lines[0] != 4 {
+		t.Fatalf("%+v %v skipped=%d err=%v", entries, lines, s.Skipped(), s.Err())
 	}
 }
 
-func TestUnrecognizedNotMatched(t *testing.T) {
-	_, _, s := scanAll(t, SlowLog, "garbage\nmore\n")
-	if s.Err() != nil || s.Matched() || s.Line() != 1 {
-		t.Fatal(s.Err(), s.Matched())
+func TestUnrecognizedLinesSkipped(t *testing.T) {
+	entries, _, s := scanAll(t, SlowLog, "garbage\nmore\n")
+	if s.Err() != nil || len(entries) != 0 || s.Skipped() != 2 {
+		t.Fatalf("entries=%+v skipped=%d err=%v", entries, s.Skipped(), s.Err())
+	}
+	entries, lines, s := scanAll(t, ErrorLog, "noise 1\nnoise 2\n2026-01-01T00:00:00Z 1 [Note] ok\n")
+	if s.Err() != nil || len(entries) != 1 || lines[0] != 3 || entries[0].Message != "ok" || s.Skipped() != 2 {
+		t.Fatalf("entries=%+v lines=%v skipped=%d err=%v", entries, lines, s.Skipped(), s.Err())
 	}
 }
 
@@ -253,7 +254,7 @@ func TestLegacySlowLog(t *testing.T) {
 		"# User@Host: d[d] @ h []\n# Thread_id: 10  Schema:  QC_hit: Yes\n# Query_time: 0.0  Lock_time: 0.0  Rows_sent: 0  Rows_examined: 0\nSET timestamp=1451613601;\nSELECT 4;\n"
 	tokyo := time.FixedZone("+09:00", 9*3600)
 	entries, lines, s := scanIn(t, SlowLog, tokyo, in)
-	if len(entries) != 5 || !s.Matched() || lines[0] != 1 || lines[1] != 5 || lines[2] != 10 || lines[3] != 14 || lines[4] != 22 {
+	if len(entries) != 5 || s.Skipped() != 0 || lines[0] != 1 || lines[1] != 5 || lines[2] != 10 || lines[3] != 14 || lines[4] != 22 {
 		t.Fatalf("%+v %v", entries, lines)
 	}
 	if e := entries[0]; !e.Timestamp.Equal(time.Unix(1451649599, 0)) || e.UserHost != "early[early] @ h []" || e.Message != "SELECT 0;" {

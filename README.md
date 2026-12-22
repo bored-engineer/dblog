@@ -20,7 +20,7 @@ Use `NewScanner` with `ErrorLog`, `GeneralLog`, `SlowLog` or `JSONLog`.
 `NewAuditScanner` reads MariaDB `server_audit` CSV, RDS MySQL audit logs, Aurora MySQL Advanced Auditing logs,
 and MySQL Enterprise / Percona `audit_log` (JSON array, JSON lines, and OLD/NEW XML).
 
-- **Text** — `Raw` includes continuation lines. Startup banners and unrecognized leading text have zero timestamps. `Matched()` returns true for banners.
+- **Text** — `Raw` includes continuation lines. Startup banners and unrecognized leading lines are skipped, with unrecognized lines counted by `Skipped()`.
 - **JSON** — Each nonblank line must contain one MySQL `log_sink_json` event. The scanner uses `time` or falls back to `ts` in Unix milliseconds.
 - **Audit** — Auto-detects CSV, JSON (MySQL Enterprise / Percona `audit_log` and `audit_log_filter`), and XML (`OLD` and `NEW` formats). CSV keeps SQL quoting in `Object` and trailing fields in `ExtraFields`; JSON/XML also populate `Class`, `SQLCommand`, `IP`, `OSUser`, and `ProxyUser`.
 
@@ -55,6 +55,7 @@ It checks JSON files for MySQL error logs and MySQL Enterprise / Percona audit l
 
 Use `--format` to filter a directory or specify the format of a file.
 `--skip-invalid` reports how many malformed JSON or audit events were dropped. Files with only invalid records fail.
+The `raw` column is omitted (`NULL`) by default on Parquet outputs to avoid duplicating parsed payloads; pass `--keep-raw` to retain it.
 The converter replaces invalid UTF-8 with U+FFFD and reports the affected record count.
 
 By default, outputs sit beside the source file, with the suffix appended to its full name.

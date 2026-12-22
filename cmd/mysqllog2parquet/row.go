@@ -14,7 +14,7 @@ type errorRecord struct {
 	Component  string    `parquet:"component,optional,dict"`
 	UserHost   string    `parquet:"user_host,optional"`
 	Message    string    `parquet:"message,optional"`
-	Raw        string    `parquet:"raw"`
+	Raw        string    `parquet:"raw,optional"`
 	ErrSymbol  string    `parquet:"err_symbol,optional,dict"`
 	SQLState   string    `parquet:"sql_state,optional,dict"`
 	SourceFile string    `parquet:"source_file,optional,dict"`
@@ -51,7 +51,7 @@ type generalRecord struct {
 	ThreadID  string    `parquet:"thread_id,optional"`
 	Command   string    `parquet:"command,optional,dict"`
 	Message   string    `parquet:"message,optional"`
-	Raw       string    `parquet:"raw"`
+	Raw       string    `parquet:"raw,optional"`
 	File      string    `parquet:"log_file,dict"`
 	Line      int64     `parquet:"log_line,delta"`
 }
@@ -87,7 +87,7 @@ type slowRecord struct {
 	StartTime            time.Time `parquet:"start_time,optional,timestamp(microsecond:utc)"`
 	EndTime              time.Time `parquet:"end_time,optional,timestamp(microsecond:utc)"`
 	Message              string    `parquet:"message,optional"`
-	Raw                  string    `parquet:"raw"`
+	Raw                  string    `parquet:"raw,optional"`
 	File                 string    `parquet:"log_file,dict"`
 	Line                 int64     `parquet:"log_line,delta"`
 }

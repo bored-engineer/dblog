@@ -140,3 +140,36 @@ func TestRerunSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestKeepRawFlagAndProvenance(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "mysql-error.log")
+	writeFile(t, path, errorLine)
+	var stdout, stderr bytes.Buffer
+	if code := realMain([]string{path}, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr.String())
+	}
+	dst := path + ".mysql_error.parquet"
+	rows, err := parquet.ReadFile[errorRecord](dst)
+	if err != nil || len(rows) != 1 || rows[0].Raw != "" {
+		t.Fatalf("default raw: %+v err=%v", rows, err)
+	}
+	firstStat, err := os.Stat(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Passing --keep-raw must rebuild due to provenance mismatch and populate raw.
+	stdout.Reset()
+	stderr.Reset()
+	if code := realMain([]string{"--keep-raw", path}, &stdout, &stderr); code != 0 {
+		t.Fatalf("keep-raw exit %d: %s", code, stderr.String())
+	}
+	secondStat, err := os.Stat(dst)
+	if err != nil || os.SameFile(firstStat, secondStat) {
+		t.Fatal("keep-raw change did not rebuild output")
+	}
+	rows, err = parquet.ReadFile[errorRecord](dst)
+	if err != nil || len(rows) != 1 || rows[0].Raw != strings.TrimSpace(errorLine) {
+		t.Fatalf("keep-raw: %+v err=%v", rows, err)
+	}
+}

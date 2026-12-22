@@ -24,7 +24,6 @@ var maxRecord = 64 << 20
 // Entry holds one log record. Missing numeric fields have nil pointers.
 // Timestamps are converted to UTC.
 type Entry struct {
-	// Timestamp is zero for startup banners and unrecognized leading text.
 	Timestamp time.Time
 	// Stream is ErrorLog, GeneralLog or SlowLog. JSON events use ErrorLog.
 	Stream    string
@@ -81,8 +80,9 @@ var (
 	generalRepeat = regexp.MustCompile(`^(\t\t)[ ]*(\d+) +([^\t]+)\t(.*)$`)
 	slowStart     = regexp.MustCompile(`^# Time:\s+` + anyStamp + `\s*$`)
 	// The general and slow logs repeat this banner after every server restart.
-	banner   = regexp.MustCompile(`^.+, Version: .+ started with:$`)
-	userHost = regexp.MustCompile(`^# User@Host:\s*(.*?)\s+Id:\s*(\d+)\s*$`)
+	banner       = regexp.MustCompile(`^.+, Version: .+ started with:$`)
+	bannerHeader = regexp.MustCompile(`^Time\s+Id\s+Command\s+Argument$`)
+	userHost     = regexp.MustCompile(`^# User@Host:\s*(.*?)\s+Id:\s*(\d+)\s*$`)
 )
 
 type headKind uint8
@@ -116,7 +116,6 @@ type Scanner struct {
 	pending     *head
 	pendingLine int64
 	entry       Entry
-	matched     bool
 	err         error
 	line        int64
 	startLine   int64
@@ -139,7 +138,6 @@ func (s *Scanner) Reset(r io.Reader) {
 	s.pending = nil
 	s.pendingLine = 0
 	s.entry = Entry{}
-	s.matched = false
 	s.err = nil
 	s.line = 0
 	s.startLine = 0
@@ -181,11 +179,9 @@ func (s *Scanner) Err() error { return s.err }
 // Line returns the one-based first physical line of the current record.
 func (s *Scanner) Line() int64 { return s.startLine }
 
-// Skipped returns how many invalid JSON events SkipInvalid has dropped.
+// Skipped returns how many unrecognized lines (for text logs) or invalid
+// JSON events dropped by SkipInvalid were skipped.
 func (s *Scanner) Skipped() int64 { return s.skipped }
-
-// Matched reports whether the record starts with a log entry or startup banner.
-func (s *Scanner) Matched() bool { return s.matched }
 
 func parseStamp(v string, loc *time.Location) (time.Time, error) {
 	if strings.Contains(v, "T") {
@@ -267,14 +263,22 @@ func (s *Scanner) Scan() bool {
 		return s.scanJSON()
 	}
 	var raw strings.Builder
-	h := s.pending
-	begun := h != nil
+	var h *head
+	begun := false
+	inBanner := false
 	s.recLines = 0
-	if begun {
-		s.startLine = s.pendingLine
-		raw.WriteString(h.line)
+	if s.pending != nil {
+		if s.pending.kind == headBanner {
+			s.lastTime = time.Time{}
+			inBanner = true
+		} else {
+			h = s.pending
+			begun = true
+			s.startLine = s.pendingLine
+			raw.WriteString(h.line)
+			s.recLines = 1
+		}
 		s.pending = nil
-		s.recLines = 1
 	}
 	for s.lines.Scan() {
 		s.line++
@@ -291,17 +295,37 @@ func (s *Scanner) Scan() bool {
 			if line == "" {
 				continue
 			}
-			begun, s.startLine = true, s.line
 			if isHead {
+				if next.kind == headBanner {
+					s.lastTime = time.Time{}
+					inBanner = true
+					continue
+				}
+				begun, s.startLine = true, s.line
 				h = &next
+				inBanner = false
+				raw.WriteString(line)
+				s.recLines = 1
+				continue
 			}
-		} else {
-			if raw.Len()+1+len(line) > maxRecord {
-				s.err = fmt.Errorf("line %d: MySQL log record starting at line %d exceeds %d MiB", s.line, s.startLine, maxRecord>>20)
-				return false
+			if s.stream == GeneralLog || s.stream == SlowLog {
+				if bannerHeader.MatchString(line) {
+					inBanner = false
+					continue
+				}
+				if inBanner && strings.HasPrefix(line, "Tcp port:") {
+					continue
+				}
 			}
-			raw.WriteByte('\n')
+			inBanner = false
+			s.skipped++
+			continue
 		}
+		if raw.Len()+1+len(line) > maxRecord {
+			s.err = fmt.Errorf("line %d: MySQL log record starting at line %d exceeds %d MiB", s.line, s.startLine, maxRecord>>20)
+			return false
+		}
+		raw.WriteByte('\n')
 		raw.WriteString(line)
 		s.recLines++
 	}
@@ -313,10 +337,7 @@ func (s *Scanner) Scan() bool {
 		return false
 	}
 	e := Entry{Stream: s.stream, Raw: raw.String()}
-	s.matched = h != nil
 	switch {
-	case h == nil || h.kind == headBanner:
-		s.lastTime = time.Time{}
 	case h.kind == headInherit:
 		e.Timestamp = s.lastTime
 		parseSlow(&e, e.Raw)

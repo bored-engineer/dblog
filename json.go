@@ -109,7 +109,6 @@ func (s *Scanner) scanJSON() bool {
 		}
 		s.startLine = s.line
 		s.entry = e
-		s.matched = true
 		return true
 	}
 	s.err = lineError(s.lines.Err(), s.line+1)

@@ -70,7 +70,7 @@ func TestDirectory(t *testing.T) {
 			}
 		case "general":
 			rows, err := parquet.ReadFile[generalRecord](path + ".mysql_general.parquet")
-			if err != nil || len(rows) != 2 || !rows[0].Timestamp.IsZero() || rows[1].Command != "Query" {
+			if err != nil || len(rows) != 1 || rows[0].Command != "Query" || rows[0].Raw != "" {
 				t.Fatal(name, rows, err)
 			}
 		case "error":
@@ -161,7 +161,7 @@ func TestJSONConversion(t *testing.T) {
 				t.Fatal(rows, err)
 			}
 			e := rows[0]
-			if e.ThreadID != "0" || e.Code != "MY-010068" || e.Timestamp.UTC().Hour() != 1 || e.Timestamp.Nanosecond() != 123456000 || e.Raw != event || e.Message != "bad\nvalue" || e.Severity != "Warning" || e.Component != "Server" {
+			if e.ThreadID != "0" || e.Code != "MY-010068" || e.Timestamp.UTC().Hour() != 1 || e.Timestamp.Nanosecond() != 123456000 || e.Raw != "" || e.Message != "bad\nvalue" || e.Severity != "Warning" || e.Component != "Server" {
 				t.Fatal(e)
 			}
 		})
@@ -231,11 +231,15 @@ func TestTextAndAuditLocations(t *testing.T) {
 	if err := os.WriteFile(audit, []byte("\n20261221 08:55:31,server,user,host,27,51,QUERY,,'SELECT 1,2',0,,\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{text, audit}, options{format: "auto"}, io.Discard); err != nil {
+	var out bytes.Buffer
+	if err := run([]string{text, audit}, options{format: "auto"}, &out); err != nil {
 		t.Fatal(err)
 	}
+	if !strings.Contains(out.String(), "skipped 1 unrecognized lines") {
+		t.Fatalf("missing skipped unrecognized lines notice: %s", out.String())
+	}
 	entries, err := parquet.ReadFile[generalRecord](text + ".mysql_general.parquet")
-	if err != nil || len(entries) != 3 || entries[0].Line != 1 || entries[1].Line != 2 || entries[2].Line != 4 || entries[1].File != "mysql-general.log" {
+	if err != nil || len(entries) != 2 || entries[0].Line != 2 || entries[1].Line != 4 || entries[0].File != "mysql-general.log" || entries[0].Raw != "" {
 		t.Fatal(entries, err)
 	}
 	audits, err := parquet.ReadFile[auditRecord](audit + ".mysql_audit.parquet")
@@ -355,14 +359,15 @@ func TestWrongFormatRejected(t *testing.T) {
 			t.Fatal(format, err)
 		}
 	}
-	// A general log with only a startup banner is valid.
+	// A general log with only a startup banner is valid (treated as empty).
 	banner := filepath.Join(dir, "mysql-general.log")
 	writeFile(t, banner, "/usr/sbin/mysqld, Version: 8.0.40 (MySQL Community Server - GPL). started with:\nTcp port: 3306  Unix socket: /tmp/mysql.sock\nTime                 Id Command    Argument\n")
-	if err := run([]string{banner}, options{format: "auto"}, io.Discard); err != nil {
+	var out bytes.Buffer
+	if err := run([]string{banner}, options{format: "auto"}, &out); err != nil {
 		t.Fatal(err)
 	}
-	if got := names(t, dir); len(got) != 3 {
-		t.Fatal(got)
+	if !strings.Contains(out.String(), "(empty)") || len(names(t, dir)) != 2 {
+		t.Fatalf("banner-only: out=%q files=%v", out.String(), names(t, dir))
 	}
 }
 

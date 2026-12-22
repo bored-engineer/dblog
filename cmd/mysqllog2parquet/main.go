@@ -42,6 +42,7 @@ func realMain(args []string, stdout, stderr io.Writer) int {
 	flags.StringVar(&o.format, "format", "auto", "input format (auto, error, json, general, slow, audit)")
 	flags.BoolVar(&o.force, "force", false, "replace existing output after successful conversion")
 	flags.BoolVar(&o.skipInvalid, "skip-invalid", false, "skip and count malformed JSON and audit records instead of failing the file")
+	flags.BoolVar(&o.keepRaw, "keep-raw", false, "keep raw record text in Parquet output")
 	zone := flags.String("timezone", "UTC", "zone for timestamps without an offset (MySQL 5.5/5.6, MariaDB, self-hosted audit): an IANA name, Local or ±HH:MM")
 	flags.Usage = func() {
 		fmt.Fprintln(stderr, "Usage: mysqllog2parquet [options] FILE|DIRECTORY|- ...")
@@ -91,6 +92,7 @@ type options struct {
 	format      string
 	force       bool
 	skipInvalid bool
+	keepRaw     bool
 	location    *time.Location
 }
 
@@ -313,8 +315,11 @@ func process(path, display, relative, kind string, o options, out io.Writer) err
 		return nil
 	case err != nil:
 		return fmt.Errorf("%s: %w", display, err)
-	case skipped > 0:
+	case skipped > 0 && (kind == "audit" || kind == "json"):
 		fmt.Fprintf(out, "%s (%d records, %d invalid skipped)\n", dst, n, skipped)
+	case skipped > 0:
+		fmt.Fprintf(out, "%s: skipped %d unrecognized lines\n", display, skipped)
+		fmt.Fprintf(out, "%s (%d records)\n", dst, n)
 	default:
 		fmt.Fprintf(out, "%s (%d records)\n", dst, n)
 	}
@@ -436,6 +441,9 @@ func convert(path, display, dst, kind, relative string, o options, repaired *int
 	}
 	meta["source.timezone"] = zone.String()
 	meta["source.skip_invalid"] = strconv.FormatBool(o.skipInvalid)
+	if kind != "audit" {
+		meta["source.keep_raw"] = strconv.FormatBool(o.keepRaw)
+	}
 	existing, err := os.Lstat(dst)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return 0, 0, err
@@ -489,27 +497,25 @@ func convert(path, display, dst, kind, relative string, o options, repaired *int
 		s := mysqllog.NewScanner(input, "mysql-"+kind)
 		s.SkipInvalid = o.skipInvalid
 		s.Location = o.location
-		var recognized int
 		switch kind {
 		case "general":
-			n, recognized, err = writeEntries(tmp, raw, meta, s, relative, repaired, makeGeneralRecord)
+			n, err = writeEntries(tmp, raw, meta, s, relative, o.keepRaw, repaired, makeGeneralRecord)
 		case "slow":
-			n, recognized, err = writeEntries(tmp, raw, meta, s, relative, repaired, makeSlowRecord)
+			n, err = writeEntries(tmp, raw, meta, s, relative, o.keepRaw, repaired, makeSlowRecord)
 		default:
-			n, recognized, err = writeEntries(tmp, raw, meta, s, relative, repaired, makeErrorRecord)
+			n, err = writeEntries(tmp, raw, meta, s, relative, o.keepRaw, repaired, makeErrorRecord)
 		}
 		skipped = s.Skipped()
-		if err == nil && recognized == 0 {
-			// Text scanners accept any input, so check that it had the right shape.
-			err = fmt.Errorf("no %s log records recognized; check --format and compression", kind)
-		}
 	}
 	if err == nil {
 		err = tmp.Sync()
 	}
 	closeErr := tmp.Close()
 	if errors.Is(err, errEmpty) && skipped > 0 {
-		return 0, skipped, fmt.Errorf("no valid records (%d invalid skipped)", skipped)
+		if kind == "audit" || kind == "json" {
+			return 0, skipped, fmt.Errorf("no valid records (%d invalid skipped)", skipped)
+		}
+		return 0, skipped, fmt.Errorf("no %s log records recognized in %d lines; check --format and compression", kind, skipped)
 	}
 	if errors.Is(err, errEmpty) && existing != nil {
 		return 0, skipped, errors.New("input has no records; previous output retained")
@@ -560,18 +566,17 @@ type scanner interface {
 	Err() error
 }
 
-func writeEntries[T any](dst io.Writer, raw *sourceReader, meta metadata, s *mysqllog.Scanner, relative string, repaired *int, makeRow func(mysqllog.Entry, string, int64) T) (n, recognized int, err error) {
-	n, err = write(dst, raw, meta, s, func() T {
-		if s.Matched() {
-			recognized++
-		}
+func writeEntries[T any](dst io.Writer, raw *sourceReader, meta metadata, s *mysqllog.Scanner, relative string, keepRaw bool, repaired *int, makeRow func(mysqllog.Entry, string, int64) T) (int, error) {
+	return write(dst, raw, meta, s, func() T {
 		e := s.Entry()
+		if !keepRaw {
+			e.Raw = ""
+		}
 		repairUTF8(repaired,
 			&e.Stream, &e.ThreadID, &e.Severity, &e.Code, &e.Component, &e.Command, &e.UserHost, &e.Message, &e.Raw,
 			&e.ErrSymbol, &e.SQLState, &e.SourceFile, &e.Function, &e.Database)
 		return makeRow(e, relative, s.Line())
 	})
-	return n, recognized, err
 }
 
 func write[T any](dst io.Writer, raw *sourceReader, meta metadata, s scanner, current func() T) (int, error) {
