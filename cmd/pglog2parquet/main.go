@@ -16,8 +16,10 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	_ "time/tzdata"
@@ -30,9 +32,10 @@ import (
 )
 
 type options struct {
-	format, dir, prefix             string
-	force, skipInvalid, keepMessage bool
-	location                        *time.Location
+	format, dir, prefix                           string
+	force, skipInvalid, keepMessage, removeSource bool
+	jobs                                          int
+	location                                      *time.Location
 }
 
 func main() {
@@ -49,6 +52,8 @@ func realMain(args []string, stdout, stderr io.Writer) int {
 	flags.StringVar(&o.format, "format", "auto", "input format (auto, text, csv, json)")
 	flags.StringVar(&o.prefix, "prefix", "", "custom PostgreSQL log_line_prefix for text logs")
 	flags.BoolVar(&o.keepMessage, "keep-message", false, "keep raw message column when parsed into pgaudit, autoexplain, statement_log, or connection")
+	flags.BoolVar(&o.removeSource, "remove-source", false, "remove each source file after successful conversion")
+	flags.IntVarP(&o.jobs, "jobs", "j", runtime.GOMAXPROCS(0), "number of parallel workers")
 	flags.BoolVar(&o.force, "force", false, "replace existing output after successful conversion")
 	flags.Usage = func() {
 		fmt.Fprintln(stderr, "Usage: pglog2parquet [options] FILE|DIRECTORY|- ...")
@@ -64,6 +69,11 @@ func realMain(args []string, stdout, stderr io.Writer) int {
 	}
 	if !validFormat(o.format) {
 		fmt.Fprintf(stderr, "unknown --format %q\n", o.format)
+		flags.Usage()
+		return 2
+	}
+	if o.jobs < 1 {
+		fmt.Fprintf(stderr, "invalid --jobs %d\n", o.jobs)
 		flags.Usage()
 		return 2
 	}
@@ -143,7 +153,42 @@ func run(ctx context.Context, paths []string, o options, out io.Writer) error {
 		return fromStdin(ctx, o.format, o.dir, func(path string) error { return convert(ctx, path, "stdin", "stdin", o.format, o, out) })
 	}
 	format := o.format
+	var mu sync.Mutex
 	var errs []error
+	addErr := func(err error) {
+		mu.Lock()
+		errs = append(errs, err)
+		mu.Unlock()
+	}
+	type fileJob struct {
+		path, relative, kind string
+	}
+	var ch chan fileJob
+	var wg sync.WaitGroup
+	if o.jobs > 1 {
+		ch = make(chan fileJob, o.jobs)
+		for range o.jobs {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for j := range ch {
+					if ctx.Err() != nil {
+						continue
+					}
+					var buf bytes.Buffer
+					err := convert(ctx, j.path, j.path, j.relative, j.kind, o, &buf)
+					mu.Lock()
+					if buf.Len() > 0 {
+						_, _ = out.Write(buf.Bytes())
+					}
+					if err != nil {
+						errs = append(errs, fmt.Errorf("%s: %w", j.path, err))
+					}
+					mu.Unlock()
+				}
+			}()
+		}
+	}
 	matched := 0
 	visit := func(path, relative string, explicit bool) {
 		if strings.HasSuffix(strings.ToLower(path), ".parquet") {
@@ -160,12 +205,19 @@ func run(ctx context.Context, paths []string, o options, out io.Writer) error {
 			kind = format
 		}
 		if kind == "" {
-			errs = append(errs, fmt.Errorf("%s: unknown extension, specify --format", path))
+			addErr(fmt.Errorf("%s: unknown extension, specify --format", path))
 			return
 		}
 		matched++
+		if ch != nil {
+			select {
+			case ch <- fileJob{path: path, relative: relative, kind: kind}:
+			case <-ctx.Done():
+			}
+			return
+		}
 		if err := convert(ctx, path, path, relative, kind, o, out); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", path, err))
+			addErr(fmt.Errorf("%s: %w", path, err))
 		}
 	}
 	for _, root := range paths {
@@ -174,7 +226,7 @@ func run(ctx context.Context, paths []string, o options, out io.Writer) error {
 		}
 		walkRoot, err := resolveRoot(root)
 		if err != nil {
-			errs = append(errs, err)
+			addErr(err)
 			continue
 		}
 		if walkRoot == "" {
@@ -194,7 +246,7 @@ func run(ctx context.Context, paths []string, o options, out io.Writer) error {
 				}
 			}
 			if err != nil {
-				errs = append(errs, fmt.Errorf("%s: %w", display, unwrapPathError(err)))
+				addErr(fmt.Errorf("%s: %w", display, unwrapPathError(err)))
 				return nil
 			}
 			if d.Type().IsRegular() {
@@ -214,8 +266,12 @@ func run(ctx context.Context, paths []string, o options, out io.Writer) error {
 			return nil
 		})
 		if walkErr != nil {
-			errs = append(errs, walkErr)
+			addErr(walkErr)
 		}
+	}
+	if ch != nil {
+		close(ch)
+		wg.Wait()
 	}
 	if ctx.Err() != nil {
 		errs = append(errs, errors.New("interrupted"))
@@ -337,6 +393,12 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 				return err
 			}
 			fmt.Fprintln(out, "skipped", display)
+			if o.removeSource && display != "stdin" {
+				_ = src.Close()
+				if err := os.Remove(path); err != nil {
+					return err
+				}
+			}
 			return nil
 		}
 	}
@@ -377,7 +439,16 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 	if stats.repaired > 0 {
 		fmt.Fprintf(out, "%s: replaced invalid UTF-8 with U+FFFD in %d records\n", display, stats.repaired)
 	}
-	return pg.publish(force, out)
+	if err := pg.publish(force, out); err != nil {
+		return err
+	}
+	if o.removeSource && display != "stdin" {
+		_ = src.Close()
+		if err := os.Remove(path); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 var flushBytes int64 = 64 << 20
@@ -428,15 +499,23 @@ func (o *output[T]) cleanup() {
 	}
 }
 
-func (o *output[T]) add(r T) error {
+var bloomFilters = parquet.BloomFilters(
+	parquet.SplitBlockFilter(10, "session_id"),
+	parquet.SplitBlockFilter(10, "user"),
+	parquet.SplitBlockFilter(10, "remote_host"),
+	parquet.SplitBlockFilter(10, "pid"),
+	parquet.SplitBlockFilter(10, "query_id"),
+	parquet.SplitBlockFilter(10, "pgaudit", "object_name"),
+)
 
+func (o *output[T]) add(r T) error {
 	if o.w == nil {
 		tmp, err := os.CreateTemp(filepath.Dir(o.path), ".pglog2parquet.tmp-*")
 		if err != nil {
 			return err
 		}
 		o.tmp = tmp
-		o.w = parquet.NewGenericWriter[T](tmp, parquet.CreatedBy(repository, version, revision), parquet.Compression(&zstd.Codec{}), parquet.MaxRowsPerRowGroup(128*1024))
+		o.w = parquet.NewGenericWriter[T](tmp, parquet.CreatedBy(repository, version, revision), parquet.Compression(&zstd.Codec{}), parquet.MaxRowsPerRowGroup(128*1024), bloomFilters)
 	}
 	o.buf[0] = r
 	if _, err := o.w.Write(o.buf[:]); err != nil {

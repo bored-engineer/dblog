@@ -57,10 +57,12 @@ ORDER BY statement_log.duration_us DESC;
 
 - `--format` — `auto` (default), `text`, `csv`, `json`
 - `-o`, `--out` — output directory
+- `-j`, `--jobs` — number of parallel workers (default: `GOMAXPROCS`)
 - `--prefix` — custom PostgreSQL `log_line_prefix` for `stderr` logs
 - `--timezone` — IANA time zone (e.g. `America/Los_Angeles`) for named abbreviations; UTC and numeric offsets need no flag
 - `--keep-message` — keep raw `message` when a structured struct is populated
 - `--skip-invalid` — skip and count malformed CSV or JSON records
+- `--remove-source` — remove each source file after successful conversion
 - `--force` — rebuild existing outputs
 
 Reruns skip files whose SHA-256 digest and conversion flags match the existing Parquet footer. Empty inputs are skipped and never overwrite existing outputs. Invalid UTF-8 bytes are replaced with U+FFFD.

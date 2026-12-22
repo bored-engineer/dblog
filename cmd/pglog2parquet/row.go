@@ -21,7 +21,7 @@ type row struct {
 	Timestamp        time.Time       `parquet:"timestamp,timestamp(millisecond:utc),delta"`
 	User             string          `parquet:"user,optional,dict"`
 	Dbname           string          `parquet:"dbname,optional,dict"`
-	PID              int32           `parquet:"pid,dict"`
+	PID              int32           `parquet:"pid,optional,dict"`
 	RemoteHost       string          `parquet:"remote_host,optional,dict"`
 	RemotePort       uint16          `parquet:"remote_port,optional"`
 	SessionID        string          `parquet:"session_id,optional,dict"`
@@ -29,7 +29,7 @@ type row struct {
 	PS               string          `parquet:"ps,optional,dict"`
 	SessionStart     *time.Time      `parquet:"session_start,timestamp(millisecond:utc),dict"`
 	VXID             string          `parquet:"vxid,optional"`
-	TXID             uint32          `parquet:"txid,optional"`
+	TXID             uint32          `parquet:"txid,optional,delta"`
 	ErrorSeverity    string          `parquet:"error_severity,optional,dict"`
 	StateCode        string          `parquet:"state_code,optional,dict"`
 	Message          string          `parquet:"message,optional"`
@@ -45,8 +45,8 @@ type row struct {
 	FileLineNum      int32           `parquet:"file_line_num,optional"`
 	ApplicationName  string          `parquet:"application_name,optional,dict"`
 	BackendType      string          `parquet:"backend_type,optional,dict"`
-	LeaderPID        int32           `parquet:"leader_pid,optional"`
-	QueryID          int64           `parquet:"query_id,optional"`
+	LeaderPID        int32           `parquet:"leader_pid,optional,dict"`
+	QueryID          int64           `parquet:"query_id,optional,dict"`
 	Backtrace        string          `parquet:"backtrace,optional"`
 	PGAudit          *pgauditRow     `parquet:"pgaudit,optional"`
 	AutoExplain      *autoexplainRow `parquet:"autoexplain,optional"`
@@ -56,8 +56,8 @@ type row struct {
 
 type pgauditRow struct {
 	AuditType      string `parquet:"audit_type,dict"`
-	StatementID    int64  `parquet:"statement_id"`
-	SubstatementID int64  `parquet:"substatement_id"`
+	StatementID    int64  `parquet:"statement_id,delta"`
+	SubstatementID int64  `parquet:"substatement_id,delta"`
 	Class          string `parquet:"class,dict"`
 	Command        string `parquet:"command,dict"`
 	ObjectType     string `parquet:"object_type,optional,dict"`
@@ -76,7 +76,7 @@ type autoexplainRow struct {
 }
 
 type statementParam struct {
-	Name  string `parquet:"name"`
+	Name  string `parquet:"name,dict"`
 	Value string `parquet:"value,optional"`
 	Null  bool   `parquet:"is_null"`
 }
@@ -84,11 +84,10 @@ type statementParam struct {
 type statementRow struct {
 	Kind          string           `parquet:"kind,dict"`
 	DurationUS    *int64           `parquet:"duration_us"`
-	StatementName string           `parquet:"statement_name,optional"`
-	PortalName    string           `parquet:"portal_name,optional"`
+	StatementName string           `parquet:"statement_name,optional,dict"`
+	PortalName    string           `parquet:"portal_name,optional,dict"`
 	SQL           string           `parquet:"sql,optional"`
 	Parameters    []statementParam `parquet:"parameters,list,optional"`
-	ParametersRaw string           `parquet:"parameters_raw,optional"`
 }
 
 type connectionRow struct {
@@ -98,19 +97,19 @@ type connectionRow struct {
 	RemoteHost       string `parquet:"remote_host,optional,dict"`
 	RemotePort       uint16 `parquet:"remote_port,optional"`
 	ApplicationName  string `parquet:"application_name,optional,dict"`
-	Identity         string `parquet:"identity,optional"`
+	Identity         string `parquet:"identity,optional,dict"`
 	AuthMethod       string `parquet:"auth_method,optional,dict"`
 	HBAFile          string `parquet:"hba_file,optional,dict"`
-	HBALine          int32  `parquet:"hba_line,optional"`
-	SSL              bool   `parquet:"ssl"`
+	HBALine          int32  `parquet:"hba_line,optional,dict"`
+	SSL              *bool  `parquet:"ssl"`
 	SSLProtocol      string `parquet:"ssl_protocol,optional,dict"`
 	SSLCipher        string `parquet:"ssl_cipher,optional,dict"`
-	SSLBits          int32  `parquet:"ssl_bits,optional"`
-	GSS              bool   `parquet:"gss"`
-	GSSAuthenticated bool   `parquet:"gss_authenticated"`
-	GSSEncrypted     bool   `parquet:"gss_encrypted"`
-	GSSDelegated     bool   `parquet:"gss_delegated"`
-	GSSPrincipal     string `parquet:"gss_principal,optional"`
+	SSLBits          uint16 `parquet:"ssl_bits,optional,dict"`
+	GSS              *bool  `parquet:"gss"`
+	GSSAuthenticated *bool  `parquet:"gss_authenticated"`
+	GSSEncrypted     *bool  `parquet:"gss_encrypted"`
+	GSSDelegated     *bool  `parquet:"gss_delegated"`
+	GSSPrincipal     string `parquet:"gss_principal,optional,dict"`
 	SessionTimeUS    *int64 `parquet:"session_time_us"`
 	SetupTotalUS     *int64 `parquet:"setup_total_us"`
 	ForkTimeUS       *int64 `parquet:"fork_time_us"`
@@ -223,7 +222,6 @@ func attachParsed(r *row, e pglog.Entry, keepMessage bool) {
 				StatementName: st.StatementName,
 				PortalName:    st.PortalName,
 				SQL:           st.SQL,
-				ParametersRaw: st.ParametersRaw,
 			}
 			if len(st.Parameters) > 0 {
 				sr.Parameters = make([]statementParam, len(st.Parameters))
@@ -244,26 +242,35 @@ func attachParsed(r *row, e pglog.Entry, keepMessage bool) {
 	default:
 		if c, ok := connection.Parse(e); ok {
 			cr := &connectionRow{
-				Event:            c.Event,
-				User:             c.User,
-				Dbname:           c.Dbname,
-				RemoteHost:       c.RemoteHost,
-				ApplicationName:  c.ApplicationName,
-				Identity:         c.Identity,
-				AuthMethod:       c.AuthMethod,
-				HBAFile:          c.HBAFile,
-				SSL:              c.SSL,
-				SSLProtocol:      c.SSLProtocol,
-				SSLCipher:        c.SSLCipher,
-				GSS:              c.GSS,
-				GSSAuthenticated: c.GSSAuthenticated,
-				GSSEncrypted:     c.GSSEncrypted,
-				GSSDelegated:     c.GSSDelegated,
-				GSSPrincipal:     c.GSSPrincipal,
-				SessionTimeUS:    durationMicros(c.SessionTime),
-				SetupTotalUS:     durationMicros(c.SetupTotal),
-				ForkTimeUS:       durationMicros(c.ForkTime),
-				AuthTimeUS:       durationMicros(c.AuthTime),
+				Event:           c.Event,
+				User:            c.User,
+				Dbname:          c.Dbname,
+				RemoteHost:      c.RemoteHost,
+				ApplicationName: c.ApplicationName,
+				Identity:        c.Identity,
+				AuthMethod:      c.AuthMethod,
+				HBAFile:         c.HBAFile,
+				SSLProtocol:     c.SSLProtocol,
+				SSLCipher:       c.SSLCipher,
+				GSSPrincipal:    c.GSSPrincipal,
+				SessionTimeUS:   durationMicros(c.SessionTime),
+				SetupTotalUS:    durationMicros(c.SetupTotal),
+				ForkTimeUS:      durationMicros(c.ForkTime),
+				AuthTimeUS:      durationMicros(c.AuthTime),
+			}
+			if c.Event == "authorized" || c.Event == "replication_authorized" {
+				ssl := c.SSL
+				gss := c.GSS
+				cr.SSL = &ssl
+				cr.GSS = &gss
+				if c.GSS {
+					auth := c.GSSAuthenticated
+					enc := c.GSSEncrypted
+					del := c.GSSDelegated
+					cr.GSSAuthenticated = &auth
+					cr.GSSEncrypted = &enc
+					cr.GSSDelegated = &del
+				}
 			}
 			if c.RemotePort >= 0 && c.RemotePort <= math.MaxUint16 {
 				cr.RemotePort = uint16(c.RemotePort)
@@ -271,8 +278,8 @@ func attachParsed(r *row, e pglog.Entry, keepMessage bool) {
 			if c.HBALine >= 0 && c.HBALine <= math.MaxInt32 {
 				cr.HBALine = int32(c.HBALine)
 			}
-			if c.SSLBits >= 0 && c.SSLBits <= math.MaxInt32 {
-				cr.SSLBits = int32(c.SSLBits)
+			if c.SSLBits >= 0 && c.SSLBits <= math.MaxUint16 {
+				cr.SSLBits = uint16(c.SSLBits)
 			}
 			r.Connection = cr
 			parsed = true

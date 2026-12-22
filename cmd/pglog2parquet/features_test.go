@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -139,6 +140,7 @@ func TestEmptyFilesAndRealMain(t *testing.T) {
 		{[]string{"--format", "bogus", valid}, 2, `unknown --format "bogus"`},
 		{[]string{"--prefix", "%m %Z", valid}, 2, "unsupported log_line_prefix"},
 		{[]string{"--timezone", "Mars/Olympus", valid}, 2, "Mars/Olympus"},
+		{[]string{"--jobs", "0", valid}, 2, "invalid --jobs"},
 		{[]string{filepath.Join(dir, "missing.log")}, 1, "missing.log"},
 		{[]string{valid}, 0, ""},
 	} {
@@ -207,5 +209,55 @@ func TestInterruptedStdin(t *testing.T) {
 	files, err := os.ReadDir(dir)
 	if err != nil || len(files) > 0 {
 		t.Fatal(files, err)
+	}
+}
+
+func TestRemoveSourceAndParallelJobs(t *testing.T) {
+	dir := t.TempDir()
+	for i := range 10 {
+		put(t, filepath.Join(dir, fmt.Sprintf("ok-%02d.log", i)), textLine)
+	}
+	bad := filepath.Join(dir, "bad.json")
+	put(t, bad, "{not json")
+	empty := filepath.Join(dir, "empty.log")
+	put(t, empty, "")
+
+	var stdout, stderr bytes.Buffer
+	code := realMain([]string{"-j", "4", "--remove-source", dir}, &stdout, &stderr)
+	if code != 1 || !strings.Contains(stderr.String(), "bad.json") {
+		t.Fatalf("exit=%d stderr=%q", code, stderr.String())
+	}
+	for i := range 10 {
+		src := filepath.Join(dir, fmt.Sprintf("ok-%02d.log", i))
+		if exists(src) {
+			t.Errorf("%s was not removed", src)
+		}
+		if rows := read(t, src); len(rows) != 1 || rows[0].Message != "hello" {
+			t.Errorf("%s: got %+v", src, rows)
+		}
+	}
+	if !exists(bad) || exists(bad+".postgres.parquet") {
+		t.Fatalf("failed source file should be kept without output")
+	}
+	if !exists(empty) || exists(empty+".postgres.parquet") {
+		t.Fatalf("empty source file should be kept without output")
+	}
+
+	// Already-converted file should be removed when rerun with --remove-source.
+	rerun := filepath.Join(t.TempDir(), "rerun.log")
+	put(t, rerun, textLine)
+	if _, err := runOutput(t, []string{rerun}, "auto", false); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(rerun) {
+		t.Fatal("removed source without --remove-source")
+	}
+	stdout.Reset()
+	stderr.Reset()
+	if code := realMain([]string{"--remove-source", rerun}, &stdout, &stderr); code != 0 {
+		t.Fatalf("rerun exit=%d stderr=%q", code, stderr.String())
+	}
+	if exists(rerun) || !exists(rerun+".postgres.parquet") {
+		t.Fatal("rerun with --remove-source did not remove already-current source")
 	}
 }

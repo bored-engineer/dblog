@@ -110,6 +110,7 @@ func TestStructuredNestedStructsAndKeepMessage(t *testing.T) {
 		`{"timestamp":"2026-07-18 03:10:57.000 UTC","pid":123,"user":"alice","dbname":"shop","error_severity":"LOG","message":"duration: 12.500 ms  plan:\n{\"Query Text\": \"SELECT 1\", \"Plan\": {\"Node Type\": \"Result\"}}"}`,
 		`{"timestamp":"2026-07-18 03:10:58.000 UTC","pid":123,"user":"alice","dbname":"shop","error_severity":"LOG","message":"duration: 1.250 ms  execute s1: SELECT $1, $2","detail":"parameters: $1 = 'hi', $2 = NULL"}`,
 		`{"timestamp":"2026-07-18 03:10:59.000 UTC","pid":123,"error_severity":"LOG","message":"connection authorized: user=alice database=shop application_name=psql SSL enabled (protocol=TLSv1.3, cipher=TLS_AES_256_GCM_SHA384, bits=256)"}`,
+		`{"timestamp":"2026-07-18 03:10:59.500 UTC","pid":124,"error_severity":"LOG","message":"connection received: host=10.0.0.1 port=54321"}`,
 		`{"timestamp":"2026-07-18 03:11:00.000 UTC","pid":123,"error_severity":"LOG","message":"ordinary message"}`,
 	}
 	put(t, path, joinLines(lines))
@@ -118,8 +119,8 @@ func TestStructuredNestedStructsAndKeepMessage(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows := read(t, path)
-	if len(rows) != 5 {
-		t.Fatalf("got %d rows, want 5", len(rows))
+	if len(rows) != 6 {
+		t.Fatalf("got %d rows, want 6", len(rows))
 	}
 	if rows[0].Message != "" || rows[0].PGAudit == nil || rows[0].PGAudit.AuditType != "OBJECT" || rows[0].PGAudit.StatementID != 1 || rows[0].PGAudit.Rows != nil {
 		t.Fatalf("pgaudit row: %+v", rows[0])
@@ -130,21 +131,64 @@ func TestStructuredNestedStructsAndKeepMessage(t *testing.T) {
 	if rows[2].Message != "" || rows[2].StatementLog == nil || rows[2].StatementLog.Kind != "execute" || rows[2].StatementLog.DurationUS == nil || *rows[2].StatementLog.DurationUS != 1250 || rows[2].StatementLog.StatementName != "s1" || len(rows[2].StatementLog.Parameters) != 2 || rows[2].StatementLog.Parameters[0].Value != "hi" || !rows[2].StatementLog.Parameters[1].Null {
 		t.Fatalf("statement_log row: %+v", rows[2])
 	}
-	if rows[3].Message != "" || rows[3].Connection == nil || rows[3].Connection.Event != "authorized" || rows[3].Connection.User != "alice" || !rows[3].Connection.SSL || rows[3].Connection.SSLProtocol != "TLSv1.3" || rows[3].Connection.SSLBits != 256 {
+	if rows[3].Message != "" || rows[3].Connection == nil || rows[3].Connection.Event != "authorized" || rows[3].Connection.User != "alice" || rows[3].Connection.SSL == nil || !*rows[3].Connection.SSL || rows[3].Connection.SSLProtocol != "TLSv1.3" || rows[3].Connection.SSLBits != 256 || rows[3].Connection.GSS == nil || *rows[3].Connection.GSS {
 		t.Fatalf("connection row: %+v", rows[3])
 	}
-	if rows[4].Message != "ordinary message" || rows[4].PGAudit != nil || rows[4].AutoExplain != nil || rows[4].StatementLog != nil || rows[4].Connection != nil {
-		t.Fatalf("ordinary row: %+v", rows[4])
+	if rows[4].Message != "" || rows[4].Connection == nil || rows[4].Connection.Event != "received" || rows[4].Connection.SSL != nil || rows[4].Connection.GSS != nil || rows[4].Connection.RemotePort != 54321 {
+		t.Fatalf("connection received row: %+v", rows[4])
+	}
+	if rows[5].Message != "ordinary message" || rows[5].PGAudit != nil || rows[5].AutoExplain != nil || rows[5].StatementLog != nil || rows[5].Connection != nil {
+		t.Fatalf("ordinary row: %+v", rows[5])
+	}
+
+	f, err := os.Open(path + ".postgres.parquet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := f.Stat()
+	if err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	pf, err := parquet.OpenFile(f, st.Size())
+	defer f.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rg := pf.RowGroups()[0]
+	for _, tc := range []struct {
+		col          []string
+		present, abs any
+	}{
+		{[]string{"user"}, "alice", "nobody"},
+		{[]string{"pid"}, int32(123), int32(99999)},
+		{[]string{"query_id"}, int64(-42), int64(9999999)},
+		{[]string{"pgaudit", "object_name"}, "public.t", "public.missing"},
+	} {
+		col, ok := pf.Schema().Lookup(tc.col...)
+		if !ok {
+			t.Fatalf("missing column %v", tc.col)
+		}
+		bf := rg.ColumnChunks()[col.ColumnIndex].BloomFilter()
+		if bf == nil {
+			t.Fatalf("missing bloom filter for %v", tc.col)
+		}
+		if hit, err := bf.Check(parquet.ValueOf(tc.present)); err != nil || !hit {
+			t.Fatalf("%v present %v: hit=%v err=%v", tc.col, tc.present, hit, err)
+		}
+		if hit, err := bf.Check(parquet.ValueOf(tc.abs)); err != nil || hit {
+			t.Fatalf("%v absent %v: hit=%v err=%v", tc.col, tc.abs, hit, err)
+		}
 	}
 
 	if err := run(context.Background(), []string{path}, options{format: "auto", keepMessage: true}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	kept := read(t, path)
-	if len(kept) != 5 {
-		t.Fatalf("got %d rows, want 5", len(kept))
+	if len(kept) != 6 {
+		t.Fatalf("got %d rows, want 6", len(kept))
 	}
-	for i := range 4 {
+	for i := range 5 {
 		if kept[i].Message == "" {
 			t.Errorf("row %d: message was cleared under keepMessage=true", i)
 		}
