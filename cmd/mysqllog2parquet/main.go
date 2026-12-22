@@ -101,7 +101,6 @@ var fixedZone = regexp.MustCompile(`^([+-])(\d\d):(\d\d)$`)
 // parseZone accepts an IANA zone name, "Local", "UTC" or a fixed ±HH:MM offset.
 func parseZone(v string) (*time.Location, error) {
 	if m := fixedZone.FindStringSubmatch(v); m != nil {
-		// The regexp guarantees two digits each.
 		hours, _ := strconv.Atoi(m[2])
 		minutes, _ := strconv.Atoi(m[3])
 		if hours > 23 || minutes > 59 {
@@ -242,8 +241,6 @@ func run(paths []string, o options, out io.Writer) error {
 				return nil
 			}
 			if kind == "json" && (o.format == "auto" || o.format == "audit") {
-				// Distinguish MySQL JSON error logs, MySQL/Percona JSON audit logs,
-				// and unrelated JSON files.
 				sniffed, err := sniffJSON(path, o)
 				if err != nil {
 					errs = append(errs, fmt.Errorf("%s: %w", path, err))

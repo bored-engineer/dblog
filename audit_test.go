@@ -92,7 +92,6 @@ func TestAuditLocation(t *testing.T) {
 	if !s.Scan() || s.Line() != 3 || !s.Entry().Timestamp.Equal(time.UnixMicro(1767225600123456)) {
 		t.Fatal(s.Entry(), s.Err())
 	}
-	// Reset reuses the scanner on a new reader.
 	s.Reset(strings.NewReader("20260102 12:00:00,h,u,host,9,0,DISCONNECT,,,0\n"))
 	if !s.Scan() || s.Line() != 1 || s.Entry().ConnectionID != 9 || s.Entry().Operation != "DISCONNECT" || s.Scan() || s.Err() != nil {
 		t.Fatal(s.Entry(), s.Line(), s.Err())
@@ -127,7 +126,6 @@ func TestEnterpriseAuditJSON(t *testing.T) {
 	if e := got[2]; e.Class != "table_access" || e.Operation != "read" || e.Database != "shop" || e.Object != "orders" {
 		t.Fatalf("%+v", e)
 	}
-	// Truncated active JSON array without closing ']' (with or without trailing comma) yields completed records.
 	for _, trunc := range []string{
 		"[\n" + `{"timestamp":"2026-01-01 03:04:05","id":0,"class":"audit","event":"startup","connection_id":0}` + "\n",
 		"[\n" + `{"timestamp":"2026-01-01 03:04:05","id":0,"class":"audit","event":"startup","connection_id":0},` + "\n",
@@ -137,7 +135,6 @@ func TestEnterpriseAuditJSON(t *testing.T) {
 			t.Fatalf("truncated array %q: %+v %v", trunc, s.Entry(), s.Err())
 		}
 	}
-	// Truncation mid-object must still return an error.
 	s.Reset(strings.NewReader("[\n" + `{"timestamp":"2026-01-01 03:04:05","id":0,"class":"audit","event":"startup","connection_id":0},` + "\n{\"timestamp\":"))
 	if !s.Scan() || s.Scan() || s.Err() == nil {
 		t.Fatalf("mid-object truncation accepted: %v", s.Err())
@@ -163,7 +160,6 @@ func TestPerconaAuditJSON(t *testing.T) {
 }
 
 func TestEnterpriseAndPerconaAuditXML(t *testing.T) {
-	// OLD (attribute) and NEW (child-element) XML formats.
 	const oldXML = `<?xml version="1.0" encoding="utf-8"?>
 <AUDIT>
 <AUDIT_RECORD NAME="Query" RECORD="5_2026-01-01T00:00:00" TIMESTAMP="2026-01-01T03:04:05Z" COMMAND_CLASS="create_table" CONNECTION_ID="11" STATUS="0" SQLTEXT="CREATE TABLE t (id INT)" USER="admin" HOST="localhost" IP="10.0.0.2" DB="app"/>

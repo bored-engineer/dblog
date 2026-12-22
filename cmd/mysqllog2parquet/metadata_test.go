@@ -158,7 +158,6 @@ func TestKeepRawFlagAndProvenance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Passing --keep-raw must rebuild due to provenance mismatch and populate raw.
 	stdout.Reset()
 	stderr.Reset()
 	if code := realMain([]string{"--keep-raw", path}, &stdout, &stderr); code != 0 {

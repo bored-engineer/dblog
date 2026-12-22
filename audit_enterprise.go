@@ -59,15 +59,12 @@ func (f *flexInt64) UnmarshalJSON(b []byte) error {
 }
 
 type enterpriseAuditEnvelope struct {
-	// Percona legacy audit_log wraps each event in {"audit_record": {...}}.
-	AuditRecord *perconaAuditRecord `json:"audit_record"`
-
-	// MySQL Enterprise audit_log and Percona audit_log_filter top-level fields.
-	Timestamp    string    `json:"timestamp"`
-	ID           flexInt64 `json:"id"`
-	Class        string    `json:"class"`
-	Event        string    `json:"event"`
-	ConnectionID flexInt64 `json:"connection_id"`
+	AuditRecord  *perconaAuditRecord `json:"audit_record"`
+	Timestamp    string              `json:"timestamp"`
+	ID           flexInt64           `json:"id"`
+	Class        string              `json:"class"`
+	Event        string              `json:"event"`
+	ConnectionID flexInt64           `json:"connection_id"`
 	Account      struct {
 		User string `json:"user"`
 		Host string `json:"host"`
@@ -301,9 +298,6 @@ func parseEnterpriseAuditJSON(raw []byte, loc *time.Location) (AuditEntry, bool)
 	return e, e.Operation != ""
 }
 
-// detectAuditFormat peeks past leading BOM and whitespace to identify CSV,
-// JSON array, JSON lines, or XML audit logs, returning the number of skipped
-// newlines so physical line numbers stay exact.
 func detectAuditFormat(br *bufio.Reader) (auditFormat, int64, error) {
 	if head, _ := br.Peek(len(utf8BOM)); bytes.Equal(head, utf8BOM) {
 		_, _ = br.Discard(len(utf8BOM))
@@ -406,7 +400,6 @@ func (s *AuditScanner) scanJSONArray() bool {
 		s.entry = e
 		return true
 	}
-	// Consume optional closing ']'; truncated active logs ending at EOF are accepted.
 	tok, err := s.jsonDec.Token()
 	if err != nil && err != io.EOF {
 		s.err = fmt.Errorf("invalid MySQL JSON audit log at line %d", s.jsonLine)
@@ -513,7 +506,6 @@ func decodeXMLAuditRecord(dec *xml.Decoder, start xml.StartElement, loc *time.Lo
 		}
 		fields[strings.ToUpper(attr.Name.Local)] = attr.Value
 	}
-	// Read child elements (NEW format) until </AUDIT_RECORD>.
 	depth := 1
 	var curKey string
 	var curVal strings.Builder

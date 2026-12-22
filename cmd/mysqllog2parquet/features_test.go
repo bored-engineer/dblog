@@ -20,7 +20,6 @@ func TestJSONDiscovery(t *testing.T) {
 	dir, dst := t.TempDir(), t.TempDir()
 	writeFile(t, filepath.Join(dir, "big.json"), `{"msg":"`+strings.Repeat("x", 1100000)+`"}`)
 	writeFile(t, filepath.Join(dir, "partial.json.1"), "broken\n"+`{"msg":"ok"}`)
-	// Pretty-printed non-MySQL JSON must still be skipped under --skip-invalid.
 	writeFile(t, filepath.Join(dir, "package.json"), "{\n  \"name\": \"pkg\"\n}\n")
 	var out bytes.Buffer
 	o := options{format: "auto", dir: dst, skipInvalid: true}
@@ -100,7 +99,6 @@ func TestStdin(t *testing.T) {
 	if err != nil || len(rows) != 1 || rows[0].File != "stdin" {
 		t.Fatalf("%v %v", rows, err)
 	}
-	// Stdin errors must report "stdin", not the internal spool temp file.
 	badFile, err := os.CreateTemp(t.TempDir(), "bad")
 	if err != nil {
 		t.Fatal(err)

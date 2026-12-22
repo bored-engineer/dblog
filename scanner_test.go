@@ -294,13 +294,11 @@ func TestDSTFold(t *testing.T) {
 }
 
 func TestMariaDBHexThreadIDAndSlowStats(t *testing.T) {
-	// MariaDB 10.1+ InnoDB logs 0x-prefixed hex thread IDs.
 	entries, _, _ := scanIn(t, ErrorLog, nil, "\ufeff2026-01-01 12:00:00 0x7f8b5c3fe700 [Note] InnoDB: started\n")
 	if len(entries) != 1 || entries[0].ThreadID != "0x7f8b5c3fe700" || entries[0].Severity != "Note" || entries[0].Message != "InnoDB: started" {
 		t.Fatalf("%+v", entries)
 	}
 
-	// MariaDB / Percona slow logs use Last_errno, Tmp_tables, and Tmp_disk_tables.
 	const slow = "# Time: 260101 12:00:00\n" +
 		"# User@Host: a[a] @ h []\n" +
 		"# Thread_id: 4  Schema: test  QC_hit: No\n" +

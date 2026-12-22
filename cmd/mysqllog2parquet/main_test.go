@@ -80,7 +80,6 @@ func TestDirectory(t *testing.T) {
 			}
 		}
 	}
-	// Verify each output type has its own focused Parquet schema.
 	for _, tc := range []struct {
 		file       string
 		has, lacks string
@@ -359,7 +358,6 @@ func TestWrongFormatRejected(t *testing.T) {
 			t.Fatal(format, err)
 		}
 	}
-	// A general log with only a startup banner is valid (treated as empty).
 	banner := filepath.Join(dir, "mysql-general.log")
 	writeFile(t, banner, "/usr/sbin/mysqld, Version: 8.0.40 (MySQL Community Server - GPL). started with:\nTcp port: 3306  Unix socket: /tmp/mysql.sock\nTime                 Id Command    Argument\n")
 	var out bytes.Buffer
@@ -554,7 +552,6 @@ func TestParseZone(t *testing.T) {
 	if code := realMain([]string{"--timezone", "Mars/Olympus", t.TempDir()}, &stdout, &stderr); code != 2 || !strings.Contains(stderr.String(), "invalid --timezone") {
 		t.Fatal(code, stderr.String())
 	}
-	// Verify negative fixed offsets work with pflag (both separate arg and = form).
 	dir := t.TempDir()
 	errLog := filepath.Join(dir, "mysql-error.log")
 	writeFile(t, errLog, "2016-01-01 12:00:00 1234 [Note] legacy\n")
