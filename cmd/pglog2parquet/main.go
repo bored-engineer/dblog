@@ -149,10 +149,7 @@ func run(ctx context.Context, paths []string, format string, force bool, out io.
 	return errors.Join(errs...)
 }
 
-// resolveRoot returns the path to walk for a command-line argument. An
-// explicit symlink is followed: to a directory, the resolved directory is
-// returned; to a regular file, "" is returned so the caller converts the
-// link itself and writes outputs beside it.
+// Resolve directory symlinks. For files, return "" to write beside the link.
 func resolveRoot(root string) (string, error) {
 	info, err := os.Lstat(root)
 	if err != nil {
@@ -174,8 +171,6 @@ func resolveRoot(root string) (string, error) {
 	return "", fmt.Errorf("%s: not a regular file or directory", root)
 }
 
-// unwrapPathError drops the path from a *fs.PathError, which the caller
-// already reports.
 func unwrapPathError(err error) error {
 	var pe *fs.PathError
 	if errors.As(err, &pe) {
@@ -184,8 +179,6 @@ func unwrapPathError(err error) error {
 	return err
 }
 
-// decompress returns a reader for r's contents, detecting gzip, zstd and
-// bzip2 compression from its first bytes. close releases the decoder.
 func decompress(path string, r io.Reader) (io.Reader, func(), error) {
 	br := bufio.NewReader(r)
 	magic, _ := br.Peek(4)
@@ -241,8 +234,7 @@ func convert(ctx context.Context, path, kind string, force bool, out io.Writer) 
 		if err := raw.preflight(); err != nil {
 			return err
 		}
-		// Both footers describe the complete set of streams. A missing sibling
-		// must be regenerated even if the remaining file has a matching digest.
+		// A matching footer can still have a missing sibling.
 		meta["output.streams"] = streams(pg.existing != nil, audit.existing != nil)
 		current := true
 		for _, dest := range []struct {
@@ -309,8 +301,7 @@ func convert(ctx context.Context, path, kind string, force bool, out io.Writer) 
 // flushBytes is the approximate row group size at which output is flushed.
 var flushBytes int64 = 64 << 20
 
-// testHookConverted, if set, runs after a file's outputs are written and
-// before they are checked and published.
+// testHookConverted runs before the final input check.
 var testHookConverted func(path string)
 
 func checkInput(path string, before os.FileInfo) error {
@@ -430,7 +421,6 @@ func (o *output[T]) publish(force bool, out io.Writer) error {
 	return nil
 }
 
-// convertStats counts what writeParquet could not carry over unchanged.
 type convertStats struct {
 	// skipped counts text log lines that matched no supported prefix.
 	skipped int
@@ -459,8 +449,7 @@ func writeParquet(ctx context.Context, src io.Reader, kind string, pg *output[ro
 			}
 		}
 		entry := s.Entry()
-		// Parquet strings must be UTF-8. A database whose encoding is not
-		// UTF-8 can log other bytes, which the scanners keep.
+		// Parquet strings require valid UTF-8.
 		if repairUTF8(&entry) {
 			stats.repaired++
 		}

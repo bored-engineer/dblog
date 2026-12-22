@@ -1,10 +1,5 @@
-// Package pgcsv reads the CSV that PostgreSQL's csvlog and pgAudit write,
-// and the line endings of PostgreSQL log files.
-//
-// Unlike encoding/csv it keeps a carriage return inside a quoted field, so
-// a statement sent with Windows line endings reads back unchanged. Files
-// written by PostgreSQL on Windows, where the log is opened in text mode and
-// every line feed becomes CRLF, are recognized by [NormalizeNewlines].
+// Package pgcsv reads csvlog and pgAudit records without discarding
+// carriage returns inside quoted fields.
 package pgcsv
 
 import (
@@ -15,14 +10,10 @@ import (
 	"io"
 )
 
-// detectWindow is how much of the input NormalizeNewlines inspects.
 const detectWindow = 64 * 1024
 
-// NormalizeNewlines returns a reader of r's contents. If every line feed in
-// the first 64 KiB of r follows a carriage return, as when PostgreSQL on
-// Windows writes the file in text mode, it turns each CRLF into a line feed
-// throughout. Otherwise the contents pass through unchanged, so a carriage
-// return written by a client stays part of the value it belongs to.
+// NormalizeNewlines converts CRLF to LF only if every newline in the
+// first 64 KiB is CRLF, as in PostgreSQL logs written on Windows.
 func NormalizeNewlines(r io.Reader) io.Reader {
 	br := bufio.NewReaderSize(r, detectWindow)
 	head, _ := br.Peek(detectWindow)
@@ -32,8 +23,6 @@ func NormalizeNewlines(r io.Reader) io.Reader {
 	return &crlfReader{r: br}
 }
 
-// isCRLF reports whether data holds a line feed and each one follows a
-// carriage return.
 func isCRLF(data []byte) bool {
 	n := 0
 	for i, c := range data {
@@ -48,7 +37,6 @@ func isCRLF(data []byte) bool {
 	return n > 0
 }
 
-// crlfReader turns each CRLF read from r into a line feed.
 type crlfReader struct {
 	r *bufio.Reader
 }
@@ -85,10 +73,7 @@ var ErrQuote = errors.New("unexpected quote in field")
 // ErrUnterminated reports a quoted field that the input ends inside.
 var ErrUnterminated = errors.New("quoted field is not terminated")
 
-// Reader reads comma-separated records terminated by line feeds. Fields may
-// be quoted with double quotes, inside which a doubled quote stands for one
-// and any other byte, line feeds and carriage returns included, is kept.
-// Empty lines between records are skipped.
+// Reader reads CSV records, preserving quoted newlines and skipping blank lines.
 type Reader struct {
 	r    *bufio.Reader
 	line int
@@ -102,8 +87,7 @@ func NewReader(r io.Reader) *Reader {
 	return &Reader{r: bufio.NewReader(r), line: 1}
 }
 
-// Line returns the line on which the record last returned by Read starts,
-// counting from 1.
+// Line returns the first physical line of the last record, starting at 1.
 func (r *Reader) Line() int {
 	return r.start
 }

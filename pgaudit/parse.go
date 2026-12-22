@@ -36,9 +36,6 @@ type Entry struct {
 }
 
 // Parse returns false for ordinary messages and malformed audit records.
-// The caller retains those in the original PostgreSQL stream. It accepts
-// entries from any of the pglog scanners; the text scanner already removes
-// the tab PostgreSQL adds to each continuation line.
 func Parse(pg pglog.Entry) (Entry, bool) {
 	payload, ok := strings.CutPrefix(strings.TrimLeft(pg.Message, " \t"), "AUDIT: ")
 	if !ok || (!strings.HasPrefix(payload, "SESSION,") && !strings.HasPrefix(payload, "OBJECT,")) {

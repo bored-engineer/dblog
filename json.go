@@ -11,10 +11,7 @@ import (
 	"unicode/utf8"
 )
 
-// JSONScanner is a [Scanner] that reads PostgreSQL logs in the "jsonlog"
-// log_destination format.
-//
-// See: https://www.postgresql.org/docs/18/runtime-config-logging.html#RUNTIME-CONFIG-LOGGING-JSONLOG
+// JSONScanner reads PostgreSQL jsonlog records.
 type JSONScanner struct {
 	dec   *json.Decoder
 	entry Entry
@@ -30,14 +27,12 @@ func NewJSONScanner(r io.Reader) *JSONScanner {
 	return s
 }
 
-// Reset implements [Scanner].
 func (s *JSONScanner) Reset(r io.Reader) {
 	s.dec = json.NewDecoder(r)
 	s.entry = Entry{}
 	s.err = nil
 }
 
-// Scan implements [Scanner].
 func (s *JSONScanner) Scan() bool {
 	if s.err != nil {
 		return false
@@ -60,21 +55,16 @@ func (s *JSONScanner) Scan() bool {
 	return true
 }
 
-// Entry implements [Scanner].
 func (s *JSONScanner) Entry() Entry {
 	return s.entry
 }
 
-// Error implements [Scanner].
 func (s *JSONScanner) Error() error {
 	return s.err
 }
 
-// UnmarshalJSON implements [json.Unmarshaler], reading one jsonlog object.
-// Unlike encoding/json it keeps string bytes that are not valid UTF-8,
-// which jsonlog writes unchanged from a database whose encoding is not
-// UTF-8, rather than replacing them with U+FFFD. Unknown keys are ignored
-// and null values leave a field empty.
+// UnmarshalJSON reads a jsonlog object, preserving invalid UTF-8 bytes.
+// Unknown keys are ignored and null fields stay empty.
 func (e *Entry) UnmarshalJSON(data []byte) error {
 	var out Entry
 	var timestamp, sessionStart string
@@ -133,7 +123,6 @@ func (e *Entry) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// field decodes the value of key into its field of e.
 func (p *jsonParser) field(e *Entry, key string, timestamp, sessionStart *string) error {
 	var str *string
 	var i *int
@@ -241,7 +230,6 @@ func (p *jsonParser) errorf(format string, args ...any) error {
 	return fmt.Errorf("offset %d: %s", p.i, fmt.Sprintf(format, args...))
 }
 
-// peek returns the next byte, or 0 at the end of the input.
 func (p *jsonParser) peek() byte {
 	if p.i < len(p.data) {
 		return p.data[p.i]
@@ -271,7 +259,6 @@ func (p *jsonParser) expect(c byte) error {
 	return nil
 }
 
-// literal consumes word if it comes next.
 func (p *jsonParser) literal(word string) bool {
 	if !bytes.HasPrefix(p.data[p.i:], []byte(word)) {
 		return false
@@ -280,7 +267,6 @@ func (p *jsonParser) literal(word string) bool {
 	return true
 }
 
-// number returns the text of the number that comes next.
 func (p *jsonParser) number() (string, error) {
 	start := p.i
 	for p.i < len(p.data) {
@@ -297,8 +283,7 @@ func (p *jsonParser) number() (string, error) {
 	return string(p.data[start:p.i]), nil
 }
 
-// string decodes the string that comes next. Bytes other than escapes are
-// copied unchanged, whether or not they are valid UTF-8.
+// Preserve unescaped bytes even when they are invalid UTF-8.
 func (p *jsonParser) string() (string, error) {
 	if err := p.expect('"'); err != nil {
 		return "", err
@@ -376,7 +361,6 @@ func (p *jsonParser) string() (string, error) {
 	return "", p.errorf("unterminated string")
 }
 
-// hex4 reads the four hex digits of a \u escape.
 func (p *jsonParser) hex4() (rune, bool) {
 	if p.i+4 > len(p.data) {
 		return 0, false
@@ -389,7 +373,6 @@ func (p *jsonParser) hex4() (rune, bool) {
 	return rune(v), true
 }
 
-// skip passes over a value of a key this package does not know.
 func (p *jsonParser) skip() error {
 	switch c := p.peek(); {
 	case c == '"':
@@ -436,11 +419,8 @@ func (p *jsonParser) skip() error {
 	}
 }
 
-// MarshalJSON implements [json.Marshaler], writing e in the jsonlog format
-// that [Entry.UnmarshalJSON] reads, with its keys in jsonlog's order.
-// Empty fields are omitted, timestamps are written in UTC, and string
-// bytes are escaped as jsonlog escapes them, so bytes that are not valid
-// UTF-8 are written unchanged.
+// MarshalJSON writes jsonlog with UTC timestamps and omits empty fields.
+// Like PostgreSQL, it preserves invalid UTF-8 bytes.
 func (e Entry) MarshalJSON() ([]byte, error) {
 	b := make([]byte, 0, 512)
 	b = append(b, '{')
@@ -498,9 +478,6 @@ func (e Entry) MarshalJSON() ([]byte, error) {
 	return append(b, '}'), nil
 }
 
-// appendJSONString appends s as a JSON string, escaping it as PostgreSQL's
-// escape_json does: quotes, backslashes and control characters are
-// escaped, and every other byte is copied.
 func appendJSONString(b []byte, s string) []byte {
 	const hex = "0123456789abcdef"
 	b = append(b, '"')
@@ -538,8 +515,6 @@ func jsonStateCode(code string) string {
 	return code
 }
 
-// formatTimestamp formats t in UTC as PostgreSQL does, or returns "" for the
-// zero time.
 func formatTimestamp(t time.Time, layout string) string {
 	if t.IsZero() {
 		return ""

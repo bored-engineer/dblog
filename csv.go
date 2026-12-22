@@ -42,16 +42,7 @@ const (
 	csvNumColumns
 )
 
-// CSVScanner is a [Scanner] that reads PostgreSQL logs in the "csvlog"
-// log_destination format.
-//
-// Quoted fields keep any carriage returns they hold. A file written by
-// PostgreSQL on Windows, where every line feed becomes CRLF, is recognized
-// from its first 64 KiB and read as if it ended lines with line feeds. A
-// severity written in another language, as csvlog does when lc_messages
-// is set, is given in English, as in jsonlog.
-//
-// See: https://www.postgresql.org/docs/18/runtime-config-logging.html#RUNTIME-CONFIG-LOGGING-CSVLOG
+// CSVScanner reads csvlog records and translates severities to English.
 type CSVScanner struct {
 	reader *pgcsv.Reader
 	entry  Entry
@@ -67,14 +58,12 @@ func NewCSVScanner(r io.Reader) *CSVScanner {
 	return s
 }
 
-// Reset implements [Scanner].
 func (s *CSVScanner) Reset(r io.Reader) {
 	s.reader = pgcsv.NewReader(pgcsv.NormalizeNewlines(r))
 	s.entry = Entry{}
 	s.err = nil
 }
 
-// Scan implements [Scanner].
 func (s *CSVScanner) Scan() bool {
 	if s.err != nil {
 		return false
@@ -96,17 +85,14 @@ func (s *CSVScanner) Scan() bool {
 	return true
 }
 
-// Entry implements [Scanner].
 func (s *CSVScanner) Entry() Entry {
 	return s.entry
 }
 
-// Error implements [Scanner].
 func (s *CSVScanner) Error() error {
 	return s.err
 }
 
-// field returns the record's value at idx, or "" if the record is too short.
 func field(record []string, idx int) string {
 	if idx >= len(record) {
 		return ""
@@ -199,8 +185,6 @@ func parseCSVRecord(record []string) (*Entry, error) {
 	}, nil
 }
 
-// csvSeverity returns the English name of a csvlog error_severity, which
-// PostgreSQL translates into the lc_messages language.
 func csvSeverity(s string) string {
 	if name, ok := severityWords[s]; ok {
 		return name
@@ -222,9 +206,7 @@ func parseInt64Field(s string) (int64, error) {
 	return strconv.ParseInt(s, 10, 64)
 }
 
-// parseConnectionFrom splits the "%r" log_line_prefix escape, e.g.
-// "127.0.0.1(54321)", into its host and port parts. Values with no
-// parenthesized port, such as "[local]", are returned as the host verbatim.
+// The %r escape uses host(port).
 func parseConnectionFrom(s string) (host string, port int) {
 	if strings.HasSuffix(s, ")") {
 		if i := strings.LastIndexByte(s, '('); i >= 0 {
@@ -236,10 +218,7 @@ func parseConnectionFrom(s string) (host string, port int) {
 	return s, 0
 }
 
-// parseCSVConnectionFrom splits the csvlog connection_from column, which
-// PostgreSQL writes as "host:port" (e.g. "127.0.0.1:54321" or
-// "::1:54321"), unlike the "%r" escape's "host(port)". Values with no port, such as
-// "[local]", are returned as the host verbatim.
+// csvlog uses host:port, even for unbracketed IPv6 addresses.
 func parseCSVConnectionFrom(s string) (host string, port int) {
 	if strings.HasSuffix(s, ")") {
 		// Also accept the "%r" form.
@@ -253,9 +232,7 @@ func parseCSVConnectionFrom(s string) (host string, port int) {
 	return s, 0
 }
 
-// parseLocation splits the csvlog "location" column, e.g.
-// "CopyFrom, copy.c:123" or just "copy.c:123", into its function name (if
-// present), file name, and line number.
+// Locations have the form "[function, ]file:line".
 func parseLocation(s string) (funcName, fileName string, fileLineNum int) {
 	i := strings.LastIndexByte(s, ':')
 	if i < 0 {
