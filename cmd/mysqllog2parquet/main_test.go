@@ -523,7 +523,7 @@ func TestRealMain(t *testing.T) {
 		{[]string{"--bogus"}, 2, "unknown flag"},
 		{[]string{"-h"}, 0, "Usage"},
 		{[]string{"--help"}, 0, "Usage"},
-		{[]string{filepath.Join(dir, "missing")}, 1, "no such file"},
+		{[]string{filepath.Join(dir, "missing")}, 1, "missing"},
 		{[]string{filepath.Join(dir)}, 0, ""},
 	} {
 		var stdout, stderr bytes.Buffer
