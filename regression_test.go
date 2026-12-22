@@ -103,7 +103,7 @@ func TestTextAuxiliaryLineWithoutEntry(t *testing.T) {
 
 func TestTextUnindentedLinesAreSkipped(t *testing.T) {
 	entries, s := scanText(t, "junk before\n2026-07-18 03:10:57 UTC::@:[1]:LOG:  hi\n\tmore\nTRAP: failed Assert\n\tafter junk\n")
-	if len(entries) != 1 || entries[0].Message != "hi\nmore\nafter junk" || s.Skipped() != 2 {
+	if len(entries) != 1 || entries[0].Message != "hi\nmore" || s.Skipped() != 3 {
 		t.Fatalf("got %+v, %d skipped", entries, s.Skipped())
 	}
 	s.Reset(strings.NewReader(""))

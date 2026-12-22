@@ -46,10 +46,28 @@ func TestParseFormats(t *testing.T) {
 	})
 
 	t.Run("xml", func(t *testing.T) {
-		const plan = `<explain xmlns="http://www.postgresql.org/2009/explain"><Query><Query-Text>SELECT 1 &lt; 2</Query-Text><Query-Parameters>$1 = 'a'</Query-Parameters><Plan><Node-Type>Result</Node-Type></Plan></Query></explain>`
+		const plan = `<explain xmlns="http://www.postgresql.org/2009/explain"><Query><Query-Text>SELECT 1 &lt; 2` + "\x01" + `</Query-Text><Query-Parameters>$1 = 'a'</Query-Parameters><Plan><Node-Type>Result</Node-Type></Plan></Query></explain>`
 		e, ok := Parse(pglog.Entry{ErrorSeverity: "LOG", Message: "duration: 2.250 ms  plan:\n" + plan})
-		if !ok || e.Format != "xml" || e.QueryText != "SELECT 1 < 2" || e.QueryParameters != "$1 = 'a'" {
+		if !ok || e.Format != "xml" || e.QueryText != "SELECT 1 < 2\uFFFD" || e.QueryParameters != "$1 = 'a'" {
 			t.Fatalf("%+v", e)
+		}
+	})
+
+	t.Run("edge cases", func(t *testing.T) {
+		// Ambiguous localized severity (Georgian NOTICE/WARNING) is accepted.
+		const simplePlan = "Query Text: SELECT 1\nResult  (cost=0.00..0.01 rows=1 width=4)"
+		if e, ok := Parse(pglog.Entry{ErrorSeverity: "გაფრთხილება", Message: "duration: 1.000 ms  plan:\n" + simplePlan}); !ok || e.QueryText != "SELECT 1" {
+			t.Fatalf("localized severity: %+v %v", e, ok)
+		}
+		// Indented SQL comments containing (cost= do not truncate QueryText.
+		const commentPlan = "Query Text: SELECT 1\n  -- (cost=999)\nFROM t\nSeq Scan on t  (cost=0.00..1.00 rows=1 width=4)"
+		if e, ok := Parse(pglog.Entry{ErrorSeverity: "LOG", Message: "duration: 1.000 ms  plan:\n" + commentPlan}); !ok || e.QueryText != "SELECT 1\n  -- (cost=999)\nFROM t" {
+			t.Fatalf("comment cost: %+v %v", e, ok)
+		}
+		// SQL literal containing \nQuery Parameters: does not split early when real parameters follow.
+		const litPlan = "Query Text: SELECT '\nQuery Parameters: fake'\nQuery Parameters: $1 = 'real'\nResult  (cost=0.00..0.01 rows=1 width=4)"
+		if e, ok := Parse(pglog.Entry{ErrorSeverity: "LOG", Message: "duration: 1.000 ms  plan:\n" + litPlan}); !ok || e.QueryText != "SELECT '\nQuery Parameters: fake'" || e.QueryParameters != "$1 = 'real'" {
+			t.Fatalf("literal params: %+v %v", e, ok)
 		}
 	})
 

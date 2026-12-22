@@ -142,6 +142,8 @@ func TestReaderMaxRecordSize(t *testing.T) {
 		strings.Repeat("a", 65) + "\n",
 		`"` + strings.Repeat("a", 65) + `"` + "\n",
 		strings.Repeat("a", 40) + "," + strings.Repeat("b", 40) + "\n",
+		strings.Repeat(",", 65) + "\n",
+		strings.Repeat(`"",`, 65) + "\n",
 	} {
 		r := NewReader(strings.NewReader(in))
 		r.MaxRecordSize = 64

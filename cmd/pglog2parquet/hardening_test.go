@@ -100,24 +100,50 @@ func TestPublishWithoutHardLinks(t *testing.T) {
 }
 
 func TestSameInputTwice(t *testing.T) {
-	for _, flag := range []string{"--jobs=1", "--jobs=4", "--remove-source"} {
+	for _, args := range [][]string{{"--jobs=1"}, {"--jobs=4"}, {"--remove-source"}, {"--jobs=1", "--remove-source"}} {
 		dir := t.TempDir()
 		path := filepath.Join(dir, "db.log")
 		put(t, path, textLine)
-		if code, out, errOut := runMain(flag, dir, path, path); code != 0 || strings.Count(out, "records)") != 1 {
-			t.Errorf("%s: exit=%d out=%q err=%q", flag, code, out, errOut)
+		full := append(append([]string(nil), args...), dir, path, path)
+		if code, out, errOut := runMain(full...); code != 0 || strings.Count(out, "records)") != 1 {
+			t.Errorf("%v: exit=%d out=%q err=%q", args, code, out, errOut)
 		}
 	}
 }
 
 func TestIgnoredFilesReported(t *testing.T) {
 	dir := t.TempDir()
-	for _, name := range []string{"db.log", "postgresql.log-20260718", "db.log.old", ".hidden"} {
+	for _, name := range []string{"db.log", "postgresql.log-20260718", "db.log.old", "notes.bak", ".hidden"} {
 		put(t, filepath.Join(dir, name), textLine)
 	}
 	code, out, errOut := runMain(dir)
-	if code != 0 || !strings.Contains(out, "ignored 1 files") || !strings.Contains(out, "db.log.old") || strings.Count(out, "records)") != 2 {
+	if code != 0 || !strings.Contains(out, "ignored 1 files") || !strings.Contains(out, "notes.bak") || strings.Count(out, "records)") != 3 {
 		t.Fatalf("exit=%d out=%q err=%q", code, out, errOut)
+	}
+}
+
+func TestDryRun(t *testing.T) {
+	dir, dst := t.TempDir(), filepath.Join(t.TempDir(), "out")
+	path := filepath.Join(dir, "db.log")
+	put(t, path, textLine)
+	put(t, filepath.Join(dir, "notes.bak"), "x")
+	code, out, errOut := runMain("--dry-run", "--remove-source", "-o", dst, dir)
+	if code != 0 {
+		t.Fatalf("exit=%d err=%q", code, errOut)
+	}
+	for _, want := range []string{
+		path + " -> " + filepath.Join(dst, "db.log.postgres.parquet"),
+		"ignored " + filepath.Join(dir, "notes.bak"),
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q in %q", want, out)
+		}
+	}
+	if exists(dst) || !exists(path) {
+		t.Fatalf("dry-run modified filesystem")
+	}
+	if code, _, errOut := runMain("--dry-run", "--format", "text", "-"); code != 1 || !strings.Contains(errOut, "stdin") {
+		t.Fatalf("dry-run stdin: exit=%d err=%q", code, errOut)
 	}
 }
 

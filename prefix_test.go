@@ -97,9 +97,9 @@ func TestBuiltinCloudAndPgBadgerPrefixes(t *testing.T) {
 }
 
 func TestCustomPrefixEscapesAndErrors(t *testing.T) {
-	const prefix = "%n [%-5p] P=%P b=%b Q=%Q %% %q%u@%d i=%i "
-	const log = "1784344256.789 [123  ] P=100 b=parallel worker Q=-42 % alice@shop i=SELECT LOG:  parallel scan\n" +
-		"1784344257.000 [1    ] P= b=postmaster Q=0 % LOG:  checkpoint complete\n"
+	const prefix = "%n [%-5p] P=%P b=%b Q=%Q L=%L s=%-4s %% %q%u@%d i=%i "
+	const log = "1784344256.789 [123  ] P=100 b=parallel worker Q=-42 L=127.0.0.1 s=     % alice@shop i=SELECT LOG:  parallel scan\n" +
+		"1784344257.000 [1    ] P= b=postmaster Q=0 L= s=     % LOG:  checkpoint complete\n"
 	s, err := NewTextScannerWithPrefix(strings.NewReader(log), prefix)
 	if err != nil {
 		t.Fatal(err)

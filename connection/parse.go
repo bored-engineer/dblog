@@ -105,6 +105,13 @@ func parseReceived(e Entry, rest string) (Entry, bool) {
 	return e, true
 }
 
+func lastCut(s, sep string) (before, after string, ok bool) {
+	if i := strings.LastIndex(s, sep); i >= 0 {
+		return s[:i], s[i+len(sep):], true
+	}
+	return s, "", false
+}
+
 func parseAuthenticated(e Entry, rest string) (Entry, bool) {
 	var afterPrefix string
 	switch {
@@ -115,7 +122,7 @@ func parseAuthenticated(e Entry, rest string) (Entry, bool) {
 	default:
 		return Entry{}, false
 	}
-	id, after, ok := strings.Cut(afterPrefix, `" method=`)
+	id, after, ok := lastCut(afterPrefix, `" method=`)
 	if !ok {
 		return Entry{}, false
 	}
@@ -142,7 +149,7 @@ func parseAuthorized(e Entry, rest string) (Entry, bool) {
 	}
 	// Strip optional trailing GSS (...) and SSL enabled (...) suffixes first,
 	// since application_name may contain spaces.
-	if before, gssBody, ok := strings.Cut(rest, " GSS ("); ok && strings.HasSuffix(gssBody, ")") {
+	if before, gssBody, ok := lastCut(rest, " GSS ("); ok && strings.HasSuffix(gssBody, ")") {
 		rest = before
 		e.GSS = true
 		for _, part := range strings.Split(gssBody[:len(gssBody)-1], ", ") {
@@ -162,7 +169,7 @@ func parseAuthorized(e Entry, rest string) (Entry, bool) {
 			}
 		}
 	}
-	if before, sslBody, ok := strings.Cut(rest, " SSL enabled ("); ok && strings.HasSuffix(sslBody, ")") {
+	if before, sslBody, ok := lastCut(rest, " SSL enabled ("); ok && strings.HasSuffix(sslBody, ")") {
 		rest = before
 		e.SSL = true
 		for _, part := range strings.Split(sslBody[:len(sslBody)-1], ", ") {
@@ -182,11 +189,11 @@ func parseAuthorized(e Entry, rest string) (Entry, bool) {
 			}
 		}
 	}
-	if before, app, ok := strings.Cut(rest, " application_name="); ok {
+	if before, app, ok := lastCut(rest, " application_name="); ok {
 		rest = before
 		e.ApplicationName = app
 	}
-	if before, db, ok := strings.Cut(rest, " database="); ok {
+	if before, db, ok := lastCut(rest, " database="); ok {
 		rest = before
 		e.Dbname = db
 	}
@@ -240,17 +247,17 @@ func parseDisconnection(e Entry, rest string) (Entry, bool) {
 	}
 	e.Event = EventDisconnected
 	e.SessionTime = &dur
-	if before, portStr, ok := strings.Cut(after, " port="); ok {
+	if before, portStr, ok := lastCut(after, " port="); ok {
 		after = before
 		if p, err := strconv.ParseUint(portStr, 10, 16); err == nil {
 			e.RemotePort = uint16(p)
 		}
 	}
-	if before, host, ok := strings.Cut(after, " host="); ok {
+	if before, host, ok := lastCut(after, " host="); ok {
 		after = before
 		e.RemoteHost = host
 	}
-	if user, db, ok := strings.Cut(after, " database="); ok {
+	if user, db, ok := lastCut(after, " database="); ok {
 		e.User = user
 		e.Dbname = db
 		return e, true
@@ -266,7 +273,8 @@ func parseSessionTime(s string) (time.Duration, bool) {
 	h, err1 := strconv.ParseInt(parts[0], 10, 64)
 	m, err2 := strconv.ParseInt(parts[1], 10, 64)
 	secStr, msStr, ok := strings.Cut(parts[2], ".")
-	if !ok || err1 != nil || err2 != nil || h < 0 || m < 0 || m >= 60 {
+	const maxHours = math.MaxInt64/int64(time.Hour) - 1
+	if !ok || len(msStr) != 3 || err1 != nil || err2 != nil || h < 0 || h > maxHours || m < 0 || m >= 60 {
 		return 0, false
 	}
 	sec, err3 := strconv.ParseInt(secStr, 10, 64)

@@ -30,11 +30,18 @@ func validateInputs(paths []string, dir string) error {
 	return nil
 }
 
+func outputPath(path, relative, dir string) string {
+	if dir == "" {
+		return path
+	}
+	return filepath.Join(dir, relative)
+}
+
 func outputBase(path, relative, dir string) (string, error) {
 	if dir == "" {
 		return path, nil
 	}
-	dst := filepath.Join(dir, relative)
+	dst := outputPath(path, relative, dir)
 	if err := os.MkdirAll(filepath.Dir(dst), 0700); err != nil {
 		return "", err
 	}

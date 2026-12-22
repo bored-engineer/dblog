@@ -23,6 +23,11 @@ func TestParse(t *testing.T) {
 		if !ok || e.Kind != "statement" || e.Duration == nil || *e.Duration != 12345*time.Microsecond || e.SQL != "SELECT * FROM t" {
 			t.Fatalf("%+v", e)
 		}
+		// SQL ending with " ms" must not be misclassified as a malformed standalone duration.
+		e, ok = Parse(pglog.Entry{ErrorSeverity: "LOG", Message: "duration: 12.345 ms  statement: SELECT 1 -- timeout 500 ms"})
+		if !ok || e.Kind != "statement" || e.Duration == nil || *e.Duration != 12345*time.Microsecond || e.SQL != "SELECT 1 -- timeout 500 ms" {
+			t.Fatalf("%+v", e)
+		}
 	})
 
 	t.Run("standalone duration", func(t *testing.T) {

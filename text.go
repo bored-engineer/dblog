@@ -163,6 +163,8 @@ func (s *TextScanner) Scan() bool {
 			s.buf.WriteString(rest)
 			continue
 		}
+		// Close any open field so tab-indented lines from foreign stderr do not fold into pending.
+		s.flush()
 		s.skipped++
 	}
 
@@ -477,12 +479,21 @@ func parseTextLine(line string, loc *time.Location) (*Entry, error) {
 					head := prefixHead{pid: int32(pid), tail: tail}
 					entry = parseSimpleTail(head)
 					if entry == nil {
-						// %m [%p] %q%u@%d
-						if identity, rest, ok := strings.Cut(tail, " "); ok {
+						// %m [%p] %q%u@%d (user or database may contain spaces)
+						for off := 0; off < len(tail); {
+							sp := strings.IndexByte(tail[off:], ' ')
+							if sp < 0 {
+								break
+							}
+							idx := off + sp
+							identity, rest := tail[:idx], tail[idx+1:]
 							if i := strings.LastIndexByte(identity, '@'); i >= 0 {
 								head.user, head.database, head.tail = identity[:i], identity[i+1:], rest
-								entry = parseSimpleTail(head)
+								if entry = parseSimpleTail(head); entry != nil {
+									break
+								}
 							}
+							off = idx + 1
 						}
 					}
 				}

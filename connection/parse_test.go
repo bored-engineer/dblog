@@ -61,6 +61,32 @@ func TestParseEvents(t *testing.T) {
 		if !ok || e.Event != "disconnected" || e.SessionTime == nil || *e.SessionTime != 11160*time.Millisecond || e.User != "iam_user" || e.Dbname != "postgres" || e.RemoteHost != "203.0.113.10" || e.RemotePort != 52006 {
 			t.Fatalf("%+v", e)
 		}
+		// Overflowing hours or malformed milliseconds are rejected.
+		for _, bad := range []string{
+			"disconnection: session time: 999999999:00:00.000 user=u database=d host=h",
+			"disconnection: session time: 0:00:01.5 user=u database=d host=h",
+		} {
+			if e, ok := Parse(pglog.Entry{ErrorSeverity: "LOG", Message: bad}); ok {
+				t.Fatalf("accepted %q: %+v", bad, e)
+			}
+		}
+	})
+
+	t.Run("delimiter strings in values", func(t *testing.T) {
+		e, ok := Parse(pglog.Entry{
+			ErrorSeverity: "LOG",
+			Message:       `connection authorized: user=alice database=db application_name=x SSL enabled (fake) SSL enabled (protocol=TLSv1.3, cipher=AES, bits=256)`,
+		})
+		if !ok || e.ApplicationName != "x SSL enabled (fake)" || !e.SSL || e.SSLProtocol != "TLSv1.3" || e.SSLBits != 256 {
+			t.Fatalf("%+v %v", e, ok)
+		}
+		e, ok = Parse(pglog.Entry{
+			ErrorSeverity: "LOG",
+			Message:       `connection authenticated: identity="a" method=fake" method=scram-sha-256 (/etc/pg_hba.conf:5)`,
+		})
+		if !ok || e.Identity != `a" method=fake` || e.AuthMethod != "scram-sha-256" || e.HBALine != 5 {
+			t.Fatalf("%+v %v", e, ok)
+		}
 	})
 
 	t.Run("real RDS IAM capture", func(t *testing.T) {

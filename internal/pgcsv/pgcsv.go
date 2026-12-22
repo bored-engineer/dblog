@@ -141,6 +141,9 @@ func (r *Reader) Read() ([]string, error) {
 			}
 		}
 		value, end, err := r.readField(remaining)
+		if r.field.Cap() > maxRetainedRecord {
+			r.field = bytes.Buffer{}
+		}
 		if err != nil {
 			if errors.Is(err, ErrRecordTooLong) {
 				return nil, fmt.Errorf("line %d: %w", r.start, err)
@@ -152,6 +155,8 @@ func (r *Reader) Read() ([]string, error) {
 		if end {
 			return record, nil
 		}
+		// Count the field separator so repeated empty fields cannot bypass MaxRecordSize.
+		recBytes++
 	}
 }
 

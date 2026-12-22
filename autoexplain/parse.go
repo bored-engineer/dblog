@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/bored-engineer/pglog"
 )
@@ -101,8 +102,11 @@ func allowedSeverity(sev string) bool {
 	switch sev {
 	case "", "LOG", "INFO", "NOTICE", "WARNING", "DEBUG", "DEBUG1", "DEBUG2", "DEBUG3", "DEBUG4", "DEBUG5":
 		return true
-	default:
+	case "ERROR", "FATAL", "PANIC", "DETAIL", "HINT", "CONTEXT", "STATEMENT", "QUERY", "LOCATION", "BACKTRACE":
 		return false
+	default:
+		// Preserve compatibility with ambiguous localized severities (e.g. Georgian NOTICE/WARNING).
+		return true
 	}
 }
 
@@ -121,8 +125,24 @@ func parseMillis(s string) (time.Duration, bool) {
 	return time.Duration(math.Round(ns)), true
 }
 
+func isXMLChar(r rune) bool {
+	return r == '\t' || r == '\n' || r == '\r' || r >= 0x20 && r <= 0xd7ff || r >= 0xe000 && r <= 0xfffd || r >= 0x10000 && r <= utf8.MaxRune
+}
+
+// repairXML replaces control characters and invalid UTF-8 that XML 1.0 forbids;
+// PostgreSQL's escape_xml leaves raw control bytes untouched.
+func repairXML(s string) string {
+	return strings.Map(func(r rune) rune {
+		if isXMLChar(r) {
+			return r
+		}
+		return utf8.RuneError
+	}, s)
+}
+
 func parseXMLMeta(s string) (queryText, queryParams string) {
-	dec := xml.NewDecoder(strings.NewReader(s))
+	dec := xml.NewDecoder(strings.NewReader(repairXML(s)))
+	dec.Strict = false
 	for {
 		tok, err := dec.Token()
 		if err == io.EOF || err != nil {
@@ -189,28 +209,53 @@ func unquoteYAML(s string) string {
 	return s
 }
 
+func isPlanRootLine(line string) bool {
+	if strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") {
+		return false
+	}
+	return strings.Contains(line, "  (cost=") || strings.Contains(line, "  (actual ")
+}
+
 func parseTextMeta(plan string) (queryText, queryParams string) {
 	rest, ok := strings.CutPrefix(plan, "Query Text: ")
 	if !ok {
 		return "", ""
 	}
-	if before, after, found := strings.Cut(rest, "\nQuery Parameters: "); found {
-		queryText = before
-		return queryText, after[:parametersEnd(after)]
+	const paramSep = "\nQuery Parameters: "
+	if idx := strings.Index(rest, paramSep); idx >= 0 {
+		// Prefer a split whose following line is a plan root node, in case the SQL contains the marker.
+		best := idx
+		for off := idx; ; {
+			after := rest[off+len(paramSep):]
+			end := parametersEnd(after)
+			if next, ok := strings.CutPrefix(after[end:], "\n"); ok {
+				firstLine, _, _ := strings.Cut(next, "\n")
+				if isPlanRootLine(firstLine) {
+					best = off
+					break
+				}
+			}
+			rel := strings.Index(rest[off+1:], paramSep)
+			if rel < 0 {
+				break
+			}
+			off += 1 + rel
+		}
+		after := rest[best+len(paramSep):]
+		return rest[:best], after[:parametersEnd(after)]
 	}
 	lines := strings.Split(rest, "\n")
-	end := 1
+	for i := 1; i < len(lines); i++ {
+		if isPlanRootLine(lines[i]) {
+			return strings.Join(lines[:i], "\n"), ""
+		}
+	}
 	for i := 1; i < len(lines); i++ {
 		if strings.Contains(lines[i], "(cost=") || strings.Contains(lines[i], "(actual ") {
-			end = i
-			break
+			return strings.Join(lines[:i], "\n"), ""
 		}
-		end = i + 1
 	}
-	if end >= len(lines) {
-		end = 1
-	}
-	return strings.Join(lines[:end], "\n"), ""
+	return lines[0], ""
 }
 
 // parametersEnd returns the length of the parameter list that starts s. The

@@ -81,7 +81,7 @@ func compilePrefix(format string) (*compiledPrefix, error) {
 				hasQ = true
 				bgOnly = append([]prefixToken(nil), full...)
 			}
-		case 'a', 'b', 'c', 'd', 'e', 'h', 'i', 'l', 'm', 'n', 'p', 'P', 'Q', 'r', 's', 't', 'u', 'v', 'x':
+		case 'a', 'b', 'c', 'd', 'e', 'h', 'i', 'l', 'L', 'm', 'n', 'p', 'P', 'Q', 'r', 's', 't', 'u', 'v', 'x':
 			flushLit()
 			full = append(full, prefixToken{spec: spec, padded: padded})
 		default:
@@ -319,9 +319,13 @@ func (st *matchState) match(ti, pos int) bool {
 	switch tok.spec {
 	case 'm', 't', 's':
 		// %s may be empty in some synthetic or early logs.
-		if tok.spec == 's' && st.match(ti+1, pos) {
-			st.vals[tok.spec] = ""
-			return true
+		if tok.spec == 's' {
+			for end := p; end >= pos; end-- {
+				if st.match(ti+1, end) {
+					st.vals[tok.spec] = ""
+					return true
+				}
+			}
 		}
 		if local, zone, end, ok := scanPrefixTimestamp(st.line[p:], tok.spec == 'm', st.nextLit(ti)); ok {
 			st.vals[tok.spec] = local + " " + zone

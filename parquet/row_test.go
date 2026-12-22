@@ -20,6 +20,7 @@ func TestNewRowRangesAndUTF8(t *testing.T) {
 	}{
 		{"missing timestamp", func(e *pglog.Entry) { *e = pglog.Entry{} }, "missing log timestamp"},
 		{"negative pid", func(e *pglog.Entry) { e.Pid = -1 }, "pid -1"},
+		{"negative line_num", func(e *pglog.Entry) { e.LineNum = -1 }, "line_num -1"},
 		{"negative leader pid", func(e *pglog.Entry) { e.LeaderPid = -1 }, "leader_pid -1"},
 		{"cursor position", func(e *pglog.Entry) { e.CursorPosition = -2 }, "cursor_position"},
 		{"internal position", func(e *pglog.Entry) { e.InternalPosition = -3 }, "internal_position"},
@@ -36,8 +37,8 @@ func TestNewRowRangesAndUTF8(t *testing.T) {
 
 	e := ts
 	e.Message = "caf\xe9 \xff ok"
-	r, repaired, err := NewRow(e, "db.log", 7, Options{})
-	if err != nil || !repaired || r.Message != "caf\uFFFD \uFFFD ok" || r.LogLine != 7 {
+	r, repaired, err := NewRow(e, "bad\xffname.log", 7, Options{})
+	if err != nil || !repaired || r.Message != "caf\uFFFD \uFFFD ok" || r.LogFile != "bad\uFFFDname.log" || r.LogLine != 7 {
 		t.Fatalf("r=%+v repaired=%v err=%v", r, repaired, err)
 	}
 }

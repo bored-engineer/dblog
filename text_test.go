@@ -404,3 +404,29 @@ func TestStandardPrefix(t *testing.T) {
 		t.Fatal(entries, err)
 	}
 }
+
+func TestForeignStderrBreaksContinuation(t *testing.T) {
+	input := "2026-07-18 03:10:56.123 UTC [1333] LOG:  archive command failed\n" +
+		"sh: 1: /usr/local/bin/archive.sh: not found\n" +
+		"\tforeign stack frame\n" +
+		"2026-07-18 03:10:56.124 UTC [1333] LOG:  next\n"
+	s := NewTextScanner(strings.NewReader(input))
+	entries, err := collect(s)
+	if err != nil || len(entries) != 2 || s.Skipped() != 2 {
+		t.Fatalf("entries=%+v skipped=%d err=%v", entries, s.Skipped(), err)
+	}
+	if entries[0].Message != "archive command failed" || entries[1].Message != "next" {
+		t.Fatalf("foreign tab line folded into pending: %+v", entries)
+	}
+}
+
+func TestDebianPrefixWithSpacesInIdentifiers(t *testing.T) {
+	input := "2026-07-18 03:10:56.123 UTC [1333] my user@my db LOG:  statement: SELECT 1\n"
+	entries, err := collect(NewTextScanner(strings.NewReader(input)))
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("entries=%+v err=%v", entries, err)
+	}
+	if entries[0].User != "my user" || entries[0].Dbname != "my db" || entries[0].Message != "statement: SELECT 1" {
+		t.Fatalf("got %+v", entries[0])
+	}
+}

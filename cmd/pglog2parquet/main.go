@@ -34,10 +34,10 @@ import (
 )
 
 type options struct {
-	format, dir, prefix                           string
-	force, skipInvalid, keepMessage, removeSource bool
-	jobs                                          int
-	location                                      *time.Location
+	format, dir, prefix                                   string
+	force, skipInvalid, keepMessage, removeSource, dryRun bool
+	jobs                                                  int
+	location                                              *time.Location
 }
 
 func main() {
@@ -55,6 +55,7 @@ func realMain(args []string, stdout, stderr io.Writer) int {
 	flags.StringVar(&o.prefix, "prefix", "", "custom PostgreSQL log_line_prefix for text logs")
 	flags.BoolVar(&o.keepMessage, "keep-message", false, "keep raw message column when parsed into pgaudit, autoexplain, statement_log, or connection")
 	flags.BoolVar(&o.removeSource, "remove-source", false, "remove each source file after converting it completely")
+	flags.BoolVar(&o.dryRun, "dry-run", false, "list planned outputs and ignored files without converting")
 	flags.IntVarP(&o.jobs, "jobs", "j", runtime.GOMAXPROCS(0), "number of parallel workers")
 	flags.BoolVar(&o.force, "force", false, "replace existing output after successful conversion")
 	showVersion := flags.Bool("version", false, "print the version and exit")
@@ -146,8 +147,8 @@ func validFormat(s string) bool { return s == "auto" || s == "text" || s == "csv
 // compression itself is detected from the file's first bytes.
 var compressionSuffixes = []string{".gz", ".zst", ".bz2", ".xz", ".lz4"}
 
-// rotation matches suffixes such as ".1" and logrotate's "-20260718".
-var rotation = regexp.MustCompile(`[-.][0-9][-0-9.]*$`)
+// rotation matches suffixes such as ".1", logrotate's "-20260718", or ".old".
+var rotation = regexp.MustCompile(`(?:[-.][0-9][-0-9.]*|[-.]old)$`)
 
 func detect(path string) string {
 	name := strings.ToLower(filepath.Base(path))
@@ -181,6 +182,9 @@ func run(ctx context.Context, paths []string, o options, out io.Writer) error {
 	if len(paths) == 1 && paths[0] == "-" {
 		if o.dir == "" {
 			o.dir = "."
+		}
+		if o.dryRun {
+			return errors.New("--dry-run does not support stdin")
 		}
 		return fromStdin(ctx, o.format, o.dir, func(path string) error { return convert(ctx, path, "stdin", "stdin", o.format, o, out) })
 	}
@@ -234,6 +238,9 @@ func run(ctx context.Context, paths []string, o options, out io.Writer) error {
 					firstIgnored = path
 				}
 				ignored++
+				if o.dryRun {
+					fmt.Fprintln(out, "ignored", path, "(unrecognized filename)")
+				}
 			}
 			return
 		}
@@ -249,11 +256,7 @@ func run(ctx context.Context, paths []string, o options, out io.Writer) error {
 		}
 		matched++
 		// Overlapping arguments can name the same file more than once.
-		key, err := filepath.Abs(path)
-		if err != nil {
-			addErr(err)
-			return
-		}
+		key := sourceKey(path)
 		if o.dir != "" && !o.removeSource {
 			key += "\x00" + relative
 		}
@@ -261,6 +264,10 @@ func run(ctx context.Context, paths []string, o options, out io.Writer) error {
 			return
 		}
 		seen[key] = true
+		if o.dryRun {
+			fmt.Fprintf(out, "%s -> %s.postgres.parquet\n", path, outputPath(path, relative, o.dir))
+			return
+		}
 		if ch != nil {
 			select {
 			case ch <- fileJob{path: path, relative: relative, kind: kind}:
@@ -278,7 +285,10 @@ func run(ctx context.Context, paths []string, o options, out io.Writer) error {
 		}
 		walkRoot, err := resolveRoot(root)
 		if err != nil {
-			addErr(err)
+			// --remove-source may already have converted and removed an overlapping input.
+			if !o.removeSource || !seen[sourceKey(root)] || !errors.Is(err, fs.ErrNotExist) {
+				addErr(err)
+			}
 			continue
 		}
 		if walkRoot == "" {
@@ -325,7 +335,7 @@ func run(ctx context.Context, paths []string, o options, out io.Writer) error {
 		close(ch)
 		wg.Wait()
 	}
-	if ignored > 0 {
+	if ignored > 0 && !o.dryRun {
 		fmt.Fprintf(out, "ignored %d files with unrecognized names, such as %s\n", ignored, firstIgnored)
 	}
 	if ctx.Err() != nil {
@@ -335,6 +345,19 @@ func run(ctx context.Context, paths []string, o options, out io.Writer) error {
 		return errors.New("no matching log files")
 	}
 	return errors.Join(errs...)
+}
+
+// sourceKey resolves symlinked directories but keeps the file's own name,
+// which determines the output name.
+func sourceKey(path string) string {
+	dir, err := filepath.EvalSymlinks(filepath.Dir(path))
+	if err == nil {
+		dir, err = filepath.Abs(dir)
+	}
+	if err != nil {
+		return path
+	}
+	return filepath.Join(dir, filepath.Base(path))
 }
 
 // Resolve directory symlinks. For files, return "" to write beside the link.
@@ -478,7 +501,10 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 		if err != nil {
 			return err
 		}
-		if match && unchanged(pg.path, pg.existing) {
+		if match {
+			if !unchanged(pg.path, pg.existing) {
+				return fmt.Errorf("output changed during conversion: %s", pg.path)
+			}
 			if err := checkInput(path, before); err != nil {
 				return err
 			}

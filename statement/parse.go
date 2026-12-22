@@ -75,13 +75,11 @@ func Parse(pg pglog.Entry) (Entry, bool) {
 	msg := pg.Message
 	if rest, ok := strings.CutPrefix(msg, "duration: "); ok {
 		if msStr, ok := strings.CutSuffix(rest, " ms"); ok {
-			dur, ok := parseMillis(msStr)
-			if !ok {
-				return Entry{}, false
+			if dur, ok := parseMillis(msStr); ok {
+				e.Kind = KindDuration
+				e.Duration = &dur
+				return e, true
 			}
-			e.Kind = KindDuration
-			e.Duration = &dur
-			return e, true
 		}
 		msStr, after, ok := strings.Cut(rest, " ms  ")
 		if !ok {

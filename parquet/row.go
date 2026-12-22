@@ -157,8 +157,15 @@ func WriterOptions() []goparquet.WriterOption {
 // The boolean result reports whether any invalid UTF-8 bytes were replaced.
 func NewRow(e pglog.Entry, file string, line int64, opts Options) (Row, bool, error) {
 	repaired := repairUTF8(&e)
+	if !utf8.ValidString(file) {
+		file = strings.ToValidUTF8(file, "\uFFFD")
+		repaired = true
+	}
 	if e.Timestamp.IsZero() {
 		return Row{}, repaired, fmt.Errorf("missing log timestamp")
+	}
+	if e.LineNum < 0 {
+		return Row{}, repaired, fmt.Errorf("line_num %d must not be negative", e.LineNum)
 	}
 	for _, f := range []struct {
 		name  string

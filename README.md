@@ -25,7 +25,7 @@ pglog2parquet --format json -o ./parquet - < db.json
 pglog2parquet --prefix '%t [%p]: [%l-1] user=%u,db=%d ' ./postgresql.log
 ```
 
-`pglog2parquet` walks directories recursively, handles rotated filenames (e.g. `db.csv.1.gz`, `postgresql.log-20260718`), and detects gzip, Zstandard, bzip2, xz, and LZ4 by content (`.gz`, `.zst`, `.bz2`, `.xz`, `.lz4`). Files in a directory with unrecognized names are counted and reported.
+`pglog2parquet` walks directories recursively, handles rotated filenames (e.g. `db.csv.1.gz`, `postgresql.log-20260718`, `db.log.old`), and detects gzip, Zstandard, bzip2, xz, and LZ4 by content (`.gz`, `.zst`, `.bz2`, `.xz`, `.lz4`). Files in a directory with unrecognized names are counted and reported.
 
 | Format | Recognized filenames |
 | --- | --- |
@@ -72,6 +72,7 @@ ORDER BY statement_log.duration_us DESC;
 - `--skip-invalid` — skip and count malformed CSV or JSON records, and text lines with invalid timestamps
 - `--remove-source` — remove each source file after successful conversion; a source is kept if any of its lines were skipped, if it changed, or if it is a symbolic link
 - `--force` — rebuild existing outputs
+- `--dry-run` — list planned outputs and ignored files without converting
 - `--version` — print the version
 
 Reruns skip files whose SHA-256 digest and conversion flags match the existing Parquet footer. Empty inputs are skipped and never overwrite existing outputs. Invalid UTF-8 bytes are replaced with U+FFFD.
