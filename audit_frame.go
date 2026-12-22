@@ -401,6 +401,7 @@ func parseAuditXML(raw []byte, loc *time.Location) (AuditEntry, bool) {
 		SQLCommand:    fields["COMMAND_CLASS"],
 		IP:            fields["IP"],
 		OSUser:        osUser,
+		PrivUser:      fields["PRIV_USER"],
 		ProxyUser:     fields["PROXY_USER"],
 		ServerVersion: fields["MYSQL_VERSION"],
 		OSVersion:     fields["OS_VERSION"],

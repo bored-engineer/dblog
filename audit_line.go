@@ -1,0 +1,60 @@
+package mysqllog
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// syslogAudit matches server_audit and Percona audit_log records sent to syslog
+// under their default identifiers. The groups are the time and the record.
+var syslogAudit = regexp.MustCompile(`^(?:<\d+>(?:1 )?)?([A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d|\d{4}-\d\d-\d\dT\S+) +\S+ +(?:mysql-server_auditing|percona-audit)(?:\[\d+\])?: *(.*)$`)
+
+// parseLine parses one record of a line-oriented audit log.
+func (s *AuditScanner) parseLine(line string) (AuditEntry, bool) {
+	if s.format == auditFormatSyslog {
+		m := syslogAudit.FindStringSubmatch(line)
+		if m == nil {
+			return AuditEntry{}, false
+		}
+		record := m[2]
+		switch {
+		case strings.HasPrefix(record, "{"):
+			return parseEnterpriseAuditJSON([]byte(record), s.Location)
+		case strings.HasPrefix(record, "<"):
+			return parseAuditXML([]byte(record), s.Location)
+		case strings.HasPrefix(record, `"`):
+			return parsePerconaCSV([]byte(record), s.Location)
+		}
+		// server_audit leaves the time to syslog.
+		ts, ok := s.syslogTime(m[1])
+		if !ok {
+			return AuditEntry{}, false
+		}
+		return parseAudit(strconv.FormatInt(ts.UnixMicro(), 10)+","+record, s.Location)
+	}
+	return parseAudit(line, s.Location)
+}
+
+func (s *AuditScanner) syslogTime(v string) (time.Time, bool) {
+	if t, err := time.Parse(time.RFC3339Nano, v); err == nil {
+		return t.UTC(), true
+	}
+	loc, ref := s.Location, s.Reference
+	if loc == nil {
+		loc = time.UTC
+	}
+	if ref.IsZero() {
+		ref = time.Now()
+	}
+	limit := ref.Add(24 * time.Hour)
+	// Eight years covers the gap between leap days around 2100.
+	for year := limit.In(loc).Year(); year > limit.Year()-9; year-- {
+		t, err := time.ParseInLocation("2006 Jan _2 15:04:05", strconv.Itoa(year)+" "+v, loc)
+		if err == nil && !t.After(limit) {
+			return t.UTC(), true
+		}
+	}
+	return time.Time{}, false
+}

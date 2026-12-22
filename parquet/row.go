@@ -68,6 +68,7 @@ type SlowRow struct {
 	FilesortOnDisk       *bool     `parquet:"filesort_on_disk"`
 	StartTime            time.Time `parquet:"start_time,optional,timestamp(microsecond:utc),delta"`
 	EndTime              time.Time `parquet:"end_time,optional,timestamp(microsecond:utc),delta"`
+	Extra                string    `parquet:"extra,optional"`
 	Message              string    `parquet:"message,optional"`
 	Raw                  string    `parquet:"raw,optional"`
 	File                 string    `parquet:"log_file,dict"`
@@ -92,6 +93,8 @@ type AuditRow struct {
 	IP                   string    `parquet:"ip,optional,dict"`
 	OSUser               string    `parquet:"os_user,optional,dict"`
 	ProxyUser            string    `parquet:"proxy_user,optional,dict"`
+	PrivUser             string    `parquet:"priv_user,optional,dict"`
+	LoginUser            string    `parquet:"login_user,optional,dict"`
 	Query                string    `parquet:"query,optional"`
 	QueryTimeUS          *int64    `parquet:"query_time_us"`
 	BytesSent            *int64    `parquet:"bytes_sent"`
@@ -226,7 +229,7 @@ func NewSlowRow(e mysqllog.Entry, file string, line int64, opts Options) (SlowRo
 	if !opts.KeepRaw {
 		e.Raw = ""
 	}
-	repaired := repairUTF8(&file, &e.Command, &e.UserHost, &e.Database, &e.Message, &e.Raw)
+	repaired := repairUTF8(&file, &e.Command, &e.UserHost, &e.Database, &e.Extra, &e.Message, &e.Raw)
 	return SlowRow{
 		Timestamp:            e.Timestamp,
 		ThreadID:             parseThreadID(e.ThreadID),
@@ -251,6 +254,7 @@ func NewSlowRow(e mysqllog.Entry, file string, line int64, opts Options) (SlowRo
 		FilesortOnDisk:       e.FilesortOnDisk,
 		StartTime:            e.StartTime,
 		EndTime:              e.EndTime,
+		Extra:                e.Extra,
 		Message:              e.Message,
 		Raw:                  e.Raw,
 		File:                 file,
@@ -264,7 +268,7 @@ func NewSlowRow(e mysqllog.Entry, file string, line int64, opts Options) (SlowRo
 func NewAuditRow(e mysqllog.AuditEntry, file string, line int64) (AuditRow, bool) {
 	repaired := repairUTF8(
 		&file, &e.ServerHost, &e.Username, &e.Host, &e.Operation, &e.Database, &e.Object, &e.ExtraFields,
-		&e.Class, &e.SQLCommand, &e.IP, &e.OSUser, &e.ProxyUser, &e.Query,
+		&e.Class, &e.SQLCommand, &e.IP, &e.OSUser, &e.ProxyUser, &e.PrivUser, &e.LoginUser, &e.Query,
 		&e.ConnectionAttributes, &e.ServerVersion, &e.OSVersion, &e.Raw)
 	return AuditRow{
 		Timestamp:            e.Timestamp,
@@ -283,6 +287,8 @@ func NewAuditRow(e mysqllog.AuditEntry, file string, line int64) (AuditRow, bool
 		IP:                   e.IP,
 		OSUser:               e.OSUser,
 		ProxyUser:            e.ProxyUser,
+		PrivUser:             e.PrivUser,
+		LoginUser:            e.LoginUser,
 		Query:                e.Query,
 		QueryTimeUS:          e.QueryTimeUS,
 		BytesSent:            e.BytesSent,

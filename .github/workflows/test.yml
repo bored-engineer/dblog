@@ -43,6 +43,7 @@ jobs:
           go test -run '^$' -fuzz '^FuzzParseAudit$' -fuzztime 30s -fuzzminimizetime 10x .
           go test -run '^$' -fuzz '^FuzzAuditScanner$' -fuzztime 30s -fuzzminimizetime 10x .
           go test -run '^$' -fuzz '^FuzzScanner$' -fuzztime 30s -fuzzminimizetime 10x .
+          go test -run '^$' -fuzz '^FuzzInput$' -fuzztime 30s -fuzzminimizetime 10x ./cmd/mysqllog2parquet
 
   vulnerabilities:
     runs-on: ubuntu-latest

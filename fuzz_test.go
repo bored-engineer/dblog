@@ -29,6 +29,9 @@ func FuzzAuditScanner(f *testing.F) {
 	f.Add("<AUDIT><AUDIT_RECORD NAME=\"Query\" TIMESTAMP=\"2026-01-01T00:00:00Z\" SQLTEXT=\"SELECT 1\"/></AUDIT>\n")
 	f.Add("[\n{\"timestamp\":\"2026-01-01 03:04:05\",\n\"class\":\"a\",\n\"event\":\"b\"},{\"timestamp\":\n]\n[]")
 	f.Add("<AUDIT>\n<AUDIT_RECORD><NAME>Q</NAME><TIMESTAMP>2026-01-01T00:00:00Z</TIMESTAMP></AUDIT_RECORD>\n<AUDIT_RECORD NAME=\"")
+	f.Add("\"Query\",\"1_2026-01-01T00:00:00\",\"2026-01-01T00:00:00Z\",\"select\",\"1\",0,\"SELECT \"\"a\nb\"\"\",\"u\",\"h\",\"\",\"\",\"\"\n\"Quit\",\"2_2026-")
+	f.Add("Jan  1 00:00:00 h mysql-server_auditing: s,u,h,1,2,QUERY,db,'q',0\n<13>1 2026-01-01T00:00:00Z h percona-audit: {}\n")
+	f.Add("\x00\x00cut\"}\n{\"timestamp\":\"2026-01-01 00:00:00\",\"class\":\"a\",\"event\":\"b\"}\n")
 	f.Fuzz(func(t *testing.T, in string) {
 		strict := 0
 		for _, skip := range []bool{false, true} {
@@ -59,6 +62,7 @@ func FuzzScanner(f *testing.F) {
 	f.Add("2016-01-01 12:00:00 1234 [Note] a\n160101  2:03:04 [ERROR] b\n2016-01-01 12:00:01 7f8b5c3fe700 InnoDB: c\n")
 	f.Add("# Time: 160101 12:00:00\n# User@Host: a[a] @ h []\n# Thread_id: 9  Schema:  QC_hit: No\nSET timestamp=1;\nSELECT 1;\n# User@Host: b[b] @ h []\nSELECT 2;\n")
 	f.Fuzz(func(t *testing.T, in string) {
+		in = strings.TrimLeft(in, "\x00") // Scanners drop a leading hole.
 		for _, stream := range []string{ErrorLog, GeneralLog, SlowLog, JSONLog} {
 			s := NewScanner(strings.NewReader(in), stream)
 			s.SkipInvalid = true

@@ -18,6 +18,8 @@ const (
 	auditFormatCSV
 	auditFormatJSON
 	auditFormatXML
+	auditFormatSyslog
+	auditFormatPerconaCSV
 )
 
 // flexInt64 unmarshals either a JSON integer or a quoted decimal string
@@ -294,6 +296,7 @@ func parseEnterpriseAuditJSON(raw []byte, loc *time.Location) (AuditEntry, bool)
 			OSVersion:     r.OSVersion,
 			Timestamp:     ts,
 			Username:      user,
+			PrivUser:      r.PrivUser,
 			Host:          r.Host,
 			ConnectionID:  r.ConnectionID.val,
 			QueryID:       parseRecordSeq(r.Record),
@@ -344,6 +347,7 @@ func parseEnterpriseAuditJSON(raw []byte, loc *time.Location) (AuditEntry, bool)
 		Class:        env.Class,
 		Operation:    env.Event,
 		IP:           env.Login.IP,
+		LoginUser:    env.Login.User,
 		OSUser:       env.Login.OS,
 		ProxyUser:    env.Login.Proxy,
 	}
@@ -510,7 +514,35 @@ func detectAuditFormat(br *bufio.Reader) (auditFormat, int64, error) {
 			return auditFormatXML, skippedLines, nil
 		default:
 			_ = br.UnreadByte()
-			return auditFormatCSV, skippedLines, nil
+			return detectLineFormat(br), skippedLines, nil
 		}
 	}
+}
+
+// detectLineFormat distinguishes the one-record-per-line formats from a JSON or
+// XML file whose first line was cut short, such as by rotation.
+func detectLineFormat(br *bufio.Reader) auditFormat {
+	head, _ := br.Peek(br.Size())
+	lines := strings.Split(string(head), "\n")
+	for _, line := range lines {
+		if syslogAudit.MatchString(strings.TrimSuffix(line, "\r")) {
+			return auditFormatSyslog
+		}
+	}
+	for i, line := range lines {
+		line = strings.TrimSpace(line)
+		if i > 0 && strings.HasPrefix(line, "{") {
+			return auditFormatJSON
+		}
+		if i > 0 && strings.HasPrefix(line, "<AUDIT_RECORD") {
+			return auditFormatXML
+		}
+		if perconaCSVStart.MatchString(line) {
+			return auditFormatPerconaCSV
+		}
+		if _, ok := parseAudit(line, nil); ok {
+			break
+		}
+	}
+	return auditFormatCSV
 }

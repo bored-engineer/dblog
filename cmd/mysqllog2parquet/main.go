@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,6 +27,7 @@ import (
 	_ "time/tzdata" // --timezone works without a system zone database
 
 	"github.com/bored-engineer/mysqllog"
+	"github.com/bored-engineer/mysqllog/internal/nulskip"
 	mysqlparquet "github.com/bored-engineer/mysqllog/parquet"
 	kzstd "github.com/klauspost/compress/zstd"
 	"github.com/parquet-go/parquet-go"
@@ -48,6 +50,8 @@ func realMain(args []string, stdout, stderr io.Writer) int {
 	flags.BoolVar(&o.skipInvalid, "skip-invalid", false, "skip and count malformed JSON and audit records instead of failing the file")
 	flags.BoolVar(&o.keepRaw, "keep-raw", false, "keep raw record text in Parquet output")
 	flags.BoolVar(&o.removeSource, "remove-source", false, "remove each source file after conversion, unless lines or records were skipped")
+	flags.BoolVar(&o.removeActive, "remove-active", false, "with --remove-source, also remove files without a rotation or compression suffix, which a server may still be writing")
+	flags.BoolVar(&o.keepReplaced, "keep-replaced", false, "preserve outputs whose source was rotated away or rewritten (always on with --remove-source and stdin)")
 	flags.BoolVar(&o.dryRun, "dry-run", false, "list planned outputs and ignored files without converting")
 	showVersion := flags.Bool("version", false, "print the version and exit")
 	flags.IntVarP(&o.jobs, "jobs", "j", runtime.GOMAXPROCS(0), "number of parallel workers")
@@ -111,6 +115,8 @@ type options struct {
 	skipInvalid  bool
 	keepRaw      bool
 	removeSource bool
+	removeActive bool
+	keepReplaced bool
 	dryRun       bool
 	jobs         int
 	location     *time.Location
@@ -188,6 +194,7 @@ func detect(path string) string {
 		{"mysql-general.log", "general"},
 		{"mysql_general.log", "general"},
 		{"mysql-slowquery.log", "slow"},
+		{"mysql.log", "general"},
 		{"server_audit.log", "audit"},
 		{"audit.log", "audit"},
 		{"audit_filter.log", "audit"},
@@ -342,6 +349,13 @@ func run(paths []string, o options, out io.Writer) error {
 				return nil
 			}
 			name := d.Name()
+			// Links are not followed, so say which logs that leaves out.
+			if d.Type()&fs.ModeSymlink != 0 && detect(path) != "" {
+				mu.Lock()
+				fmt.Fprintln(out, "skipped", path, "(symbolic link; name it as an argument to convert it)")
+				mu.Unlock()
+				return nil
+			}
 			if !d.Type().IsRegular() || strings.HasSuffix(strings.ToLower(name), ".parquet") || strings.HasPrefix(name, tmpPrefix) || seen[sourceKey(path)] {
 				return nil
 			}
@@ -362,11 +376,9 @@ func run(paths []string, o options, out io.Writer) error {
 					return nil
 				}
 				if sniffed == "" {
-					if o.format == "auto" {
-						mu.Lock()
-						fmt.Fprintln(out, "skipped", path, "(not a MySQL JSON log)")
-						mu.Unlock()
-					}
+					mu.Lock()
+					fmt.Fprintln(out, "skipped", path, "(not a MySQL JSON log)")
+					mu.Unlock()
 					return nil
 				}
 				kind = sniffed
@@ -390,7 +402,9 @@ func run(paths []string, o options, out io.Writer) error {
 		wg.Wait()
 	}
 	if o.ctx.Err() != nil {
-		return o.ctx.Err()
+		// Keep the failures already found in other files.
+		errs = slices.DeleteFunc(errs, func(err error) bool { return errors.Is(err, context.Canceled) })
+		return errors.Join(append(errs, o.ctx.Err())...)
 	}
 	if ignored > 0 && !o.dryRun {
 		fmt.Fprintf(out, "ignored %d files with unrecognized names (list them with --dry-run)\n", ignored)
@@ -435,10 +449,22 @@ func process(path, display, relative, kind string, o options, out io.Writer) err
 	dst := base + outputSuffix(kind)
 	var repaired int
 	var keptSymlink bool
-	n, skipped, err := convert(path, display, dst, kind, filepath.ToSlash(relative), o, &repaired, &keptSymlink)
+	var archived string
+	// Removing a log that the server holds open would discard its later writes.
+	keptActive := o.removeSource && !o.removeActive && display != "stdin" && activeName(path)
+	if keptActive {
+		o.removeSource, o.keepReplaced = false, true
+	}
+	n, skipped, err := convert(path, display, dst, kind, filepath.ToSlash(relative), o, &repaired, &keptSymlink, &archived)
+	if archived != "" {
+		fmt.Fprintln(out, "preserved previous output as", archived)
+	}
+	if keptActive && skipped == 0 && (err == nil || errors.Is(err, errCurrent)) {
+		defer fmt.Fprintf(out, "kept %s (may still be in use; pass --remove-active to remove it)\n", display)
+	}
 	if keptSymlink {
 		defer fmt.Fprintf(out, "kept %s (symbolic link)\n", display)
-	} else if o.removeSource && display != "stdin" && skipped > 0 && (err == nil || errors.Is(err, errCurrent)) {
+	} else if (o.removeSource || keptActive) && display != "stdin" && skipped > 0 && (err == nil || errors.Is(err, errCurrent)) {
 		defer fmt.Fprintf(out, "kept %s (%d skipped lines or records are not in the output)\n", display, skipped)
 	}
 	if repaired > 0 && err == nil {
@@ -594,7 +620,7 @@ func sniffJSONLines(path string, o options) (string, error) {
 		return "", err
 	}
 	defer closeInput()
-	cr := &contextReader{ctx: o.ctx, r: r}
+	cr := &contextReader{ctx: o.ctx, r: nulskip.NewReader(r)}
 	lines := bufio.NewScanner(io.LimitReader(cr, int64(sniffLimit)))
 	lines.Buffer(make([]byte, min(64<<10, sniffLimit)), sniffLimit)
 	first, empty, sawArray, partial := true, true, false, false
@@ -664,7 +690,18 @@ var (
 	errSymlink = errors.New("symbolic link")
 )
 
-func convert(path, display, dst, kind, relative string, o options, repaired *int, keptSymlink *bool) (n int, skipped int64, err error) {
+// activeName reports whether path lacks every mark of a rotated file.
+func activeName(path string) bool {
+	name := strings.ToLower(filepath.Base(path))
+	for _, suffix := range compressionSuffixes {
+		if strings.HasSuffix(name, suffix) {
+			return false
+		}
+	}
+	return !rotation.MatchString(name) && !auditRotation.MatchString(name)
+}
+
+func convert(path, display, dst, kind, relative string, o options, repaired *int, keptSymlink *bool, archived *string) (n int, skipped int64, err error) {
 	src, err := os.Open(path)
 	if err != nil {
 		return 0, 0, err
@@ -684,6 +721,11 @@ func convert(path, display, dst, kind, relative string, o options, repaired *int
 	meta["source.timezone"] = zone.String()
 	meta["source.skip_invalid"] = strconv.FormatBool(o.skipInvalid)
 	meta["source.keep_raw"] = strconv.FormatBool(o.keepRaw)
+	// An output must record that its source may be gone before that happens,
+	// so one built without the flag is rebuilt.
+	if o.removeSource && display != "stdin" {
+		meta[removeSourceKey] = "true"
+	}
 	existing, err := os.Lstat(dst)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return 0, 0, err
@@ -732,6 +774,7 @@ func convert(path, display, dst, kind, relative string, o options, repaired *int
 	defer os.Remove(tmp.Name())
 	if kind == "audit" {
 		s := mysqllog.NewAuditScanner(input)
+		s.Reference = before.ModTime()
 		s.KeepRaw = o.keepRaw
 		s.SkipInvalid = o.skipInvalid
 		s.Location = o.location
@@ -788,6 +831,19 @@ func convert(path, display, dst, kind, relative string, o options, repaired *int
 	}
 	if existing != nil && !unchanged(dst, existing) {
 		return n, skipped, errors.New("output changed during conversion")
+	}
+	if existing != nil {
+		keep := o.keepReplaced || o.removeSource || display == "stdin"
+		archive, err := replacedOutput(dst, outputSuffix(kind), path, keep)
+		if err != nil {
+			return n, skipped, err
+		}
+		if archive != "" {
+			if err := preserve(dst, archive); err != nil {
+				return n, skipped, err
+			}
+			*archived = archive
+		}
 	}
 	if existing != nil || o.force {
 		err = os.Rename(tmp.Name(), dst)

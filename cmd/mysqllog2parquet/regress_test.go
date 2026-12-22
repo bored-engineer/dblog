@@ -132,7 +132,7 @@ func TestRemoveSourceKeepsIncomplete(t *testing.T) {
 	// The second run finds current output and must reach the same decision.
 	for range 2 {
 		var out bytes.Buffer
-		if err := run([]string{dir}, options{format: "auto", removeSource: true, skipInvalid: true}, &out); err != nil {
+		if err := run([]string{dir}, options{format: "auto", removeSource: true, removeActive: true, skipInvalid: true}, &out); err != nil {
 			t.Fatal(err)
 		}
 		if strings.Count(out.String(), "kept ") != 2 {
@@ -175,7 +175,7 @@ func TestOverlappingInputs(t *testing.T) {
 		writeFile(t, path, errorLine)
 		writeFile(t, audit, "[\n"+auditEvent+"\n]\n")
 		var out bytes.Buffer
-		if err := run([]string{dir, path, path, audit, audit}, options{format: "auto", jobs: jobs, removeSource: true}, &out); err != nil {
+		if err := run([]string{dir, path, path, audit, audit}, options{format: "auto", jobs: jobs, removeSource: true, removeActive: true}, &out); err != nil {
 			t.Fatal(err)
 		}
 		if strings.Count(out.String(), "(1 records)") != 2 {
@@ -255,7 +255,7 @@ func TestRemoveSourceKeepsSymlink(t *testing.T) {
 	}
 	for range 2 {
 		var out bytes.Buffer
-		if err := run([]string{linkPath}, options{format: "auto", removeSource: true}, &out); err != nil {
+		if err := run([]string{linkPath}, options{format: "auto", removeSource: true, removeActive: true}, &out); err != nil {
 			t.Fatal(err)
 		}
 		if !strings.Contains(out.String(), "symbolic link") {

@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/bored-engineer/mysqllog/internal/nulskip"
 )
 
 // AuditLog identifies MySQL, MariaDB, Percona, and Aurora audit events.
@@ -37,6 +39,11 @@ type AuditEntry struct {
 	IP         string
 	OSUser     string
 	ProxyUser  string
+	// PrivUser is the account whose privileges applied (Percona). LoginUser is
+	// the name the client logged in with (MySQL Enterprise). Either can differ
+	// from Username with proxy, wildcard or anonymous accounts.
+	PrivUser  string
+	LoginUser string
 	// Query is the SQL text of table access events, whose Object is the table.
 	Query string
 	// Query statistics are optional in MySQL Enterprise JSON logs.
@@ -67,6 +74,10 @@ type AuditScanner struct {
 	// without an offset. Aurora timestamps are absolute Unix microseconds and
 	// MySQL Enterprise JSON timestamps are always UTC.
 	Location *time.Location
+	// Reference dates syslog timestamps, which lack a year: each resolves to
+	// the latest such date no later than a day after Reference. It defaults to
+	// the current time.
+	Reference time.Time
 
 	br      *bufio.Reader
 	format  auditFormat
@@ -89,7 +100,7 @@ func NewAuditScanner(r io.Reader) *AuditScanner {
 
 // Reset discards buffered data and starts reading from r.
 func (s *AuditScanner) Reset(r io.Reader) {
-	s.br = bufio.NewReaderSize(r, 64<<10)
+	s.br = bufio.NewReaderSize(nulskip.NewReader(r), 64<<10)
 	s.format = auditFormatAuto
 	s.lines = nil
 	s.pos = 0
@@ -136,6 +147,8 @@ func (s *AuditScanner) Scan() bool {
 		return s.scanFramed("JSON", s.nextJSON, parseEnterpriseAuditJSON)
 	case auditFormatXML:
 		return s.scanFramed("XML", s.nextXML, parseAuditXML)
+	case auditFormatPerconaCSV:
+		return s.scanFramed("CSV", s.nextPerconaCSV, parsePerconaCSV)
 	}
 	if s.lines == nil {
 		s.lines = newLineScanner(s.br)
@@ -146,7 +159,11 @@ func (s *AuditScanner) Scan() bool {
 		if len(bytes.TrimSpace(raw)) == 0 {
 			continue
 		}
-		e, ok := parseAudit(string(raw), s.Location)
+		line := string(raw)
+		if s.format == auditFormatSyslog && !syslogAudit.MatchString(line) {
+			continue // Other programs share the syslog file.
+		}
+		e, ok := s.parseLine(line)
 		if ok {
 			if s.KeepRaw {
 				e.Raw = string(raw)

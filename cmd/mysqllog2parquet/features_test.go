@@ -239,7 +239,7 @@ func TestRemoveSourceAndParallelJobs(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	code := realMain([]string{"-j", "4", "--remove-source", dir}, &stdout, &stderr)
+	code := realMain([]string{"-j", "4", "--remove-source", "--remove-active", dir}, &stdout, &stderr)
 	if code != 1 || !strings.Contains(stderr.String(), "bad.err") {
 		t.Fatalf("exit=%d stderr=%q", code, stderr.String())
 	}
@@ -268,7 +268,7 @@ func TestRemoveSourceAndParallelJobs(t *testing.T) {
 	}
 	stdout.Reset()
 	stderr.Reset()
-	if code := realMain([]string{"--remove-source", rerun}, &stdout, &stderr); code != 0 {
+	if code := realMain([]string{"--remove-source", "--remove-active", rerun}, &stdout, &stderr); code != 0 {
 		t.Fatalf("rerun exit=%d stderr=%q", code, stderr.String())
 	}
 	if _, err := os.Stat(rerun); !os.IsNotExist(err) {

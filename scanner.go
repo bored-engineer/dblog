@@ -3,12 +3,15 @@ package mysqllog
 
 import (
 	"bufio"
+	"encoding/json"
 	"fmt"
 	"io"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/bored-engineer/mysqllog/internal/nulskip"
 )
 
 // Text log formats accepted by NewScanner.
@@ -82,6 +85,9 @@ type Entry struct {
 	FilesortOnDisk       *bool
 	StartTime            time.Time
 	EndTime              time.Time
+	// Extra is a JSON object of slow log counters without a field of their own,
+	// such as Percona's InnoDB statistics.
+	Extra string
 }
 
 const (
@@ -107,6 +113,9 @@ var (
 	banner       = regexp.MustCompile(`^.+, Version: .+ started with:$`)
 	bannerHeader = regexp.MustCompile(`^Time\s+Id\s+Command\s+Argument$`)
 	userHost     = regexp.MustCompile(`^# User@Host:\s*(.*?)\s+Id:\s*(\d+)\s*$`)
+	// The crash handler writes outside the error log format, older releases
+	// without a date.
+	crashStart = regexp.MustCompile(`^(` + rfcStamp + `|\d\d:\d\d:\d\d) UTC - (?:mysqld|mariadbd) got (?:signal|exception) .*$`)
 )
 
 type headKind uint8
@@ -114,6 +123,7 @@ type headKind uint8
 const (
 	headRecord headKind = iota
 	headSafe
+	headCrash
 	headBanner
 	// MySQL 5.6 and MariaDB omit the time until the second changes. The time is
 	// resolved in Scan, after the preceding record has updated lastTime.
@@ -158,7 +168,7 @@ func NewScanner(r io.Reader, stream string) *Scanner {
 
 // Reset discards buffered data and starts reading from r.
 func (s *Scanner) Reset(r io.Reader) {
-	s.lines = newLineScanner(r)
+	s.lines = newLineScanner(nulskip.NewReader(r))
 	s.start = nil
 	s.pending = nil
 	s.pendingLine = 0
@@ -273,6 +283,11 @@ func (s *Scanner) head(line string, h *head) (head, bool) {
 		if next, ok := s.match(safeStart, headSafe, line); ok {
 			return next, true
 		}
+		if m := crashStart.FindStringSubmatch(line); m != nil {
+			// A time of day alone is resolved against the preceding record.
+			ts, _ := parseStamp(m[1], time.UTC)
+			return head{kind: headCrash, line: line, m: m, ts: ts}, true
+		}
 		return s.match(errorLegacy, headRecord, line)
 	case SlowLog:
 		// A second User@Host line starts a record that reuses the last
@@ -381,17 +396,20 @@ func (s *Scanner) Scan() bool {
 	if h.kind == headInherit {
 		h.ts = s.lastTime
 	}
+	if h.kind == headCrash && h.ts.IsZero() {
+		h.ts = onDay(s.lastTime, h.m[1])
+	}
 	e.Timestamp = h.ts
 	switch {
 	case h.kind == headInherit && s.stream == SlowLog:
 		parseSlow(&e, e.Raw)
 	default:
-		if s.stream == SlowLog || s.stream == GeneralLog {
-			s.lastTime = h.ts
-		}
+		s.lastTime = h.ts
 		_, tail, multi := strings.Cut(e.Raw, "\n")
 		m := h.m
 		switch {
+		case h.kind == headCrash:
+			e.Severity, e.Message = SeverityError, h.line
 		case h.kind == headSafe:
 			e.Component, e.Message = m[2], m[3]
 		case s.stream == ErrorLog:
@@ -407,6 +425,22 @@ func (s *Scanner) Scan() bool {
 	}
 	s.entry = e
 	return true
+}
+
+// onDay returns the first time of day clock (UTC) at or shortly before or after
+// last, or the zero time without a preceding record.
+func onDay(last time.Time, clock string) time.Time {
+	t, err := time.Parse(time.TimeOnly, clock)
+	if err != nil || last.IsZero() {
+		return time.Time{}
+	}
+	y, m, d := last.Date()
+	ts := time.Date(y, m, d, t.Hour(), t.Minute(), t.Second(), 0, time.UTC)
+	// The crash follows the last record, so an earlier time is the next day.
+	if ts.Before(last.Add(-time.Minute)) {
+		ts = ts.AddDate(0, 0, 1)
+	}
+	return ts
 }
 
 func number(v string) *int64 {
@@ -455,6 +489,13 @@ func parseSlow(e *Entry, tail string) {
 	// Once a "SET timestamp=" is known to follow, the SET lines before it need
 	// no further lookahead, which keeps parsing linear.
 	inHeader := false
+	extra := make(map[string]string)
+	defer func() {
+		if len(extra) > 0 {
+			b, _ := json.Marshal(extra) // Strings always marshal.
+			e.Extra = string(b)
+		}
+	}()
 	header := func(rest string) bool {
 		inHeader = inHeader || hasSlowTimestamp(rest)
 		return inHeader
@@ -470,8 +511,9 @@ func parseSlow(e *Entry, tail string) {
 			}
 		case strings.HasPrefix(line, "# administrator command:"):
 			e.Command = strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(line, "# administrator command:")), ";")
+		case strings.HasPrefix(line, "# explain:"):
 		case strings.HasPrefix(line, "# "):
-			parseSlowStats(e, line)
+			parseSlowStats(e, line, extra)
 		case strings.HasPrefix(line, "use ") && strings.HasSuffix(line, ";") && hasSlowTimestamp(rest):
 			e.Database = unquoteIdent(strings.TrimSuffix(strings.TrimPrefix(line, "use "), ";"))
 		default:
@@ -586,7 +628,7 @@ func unquoteIdent(v string) string {
 }
 
 // A key immediately followed by another key has an empty value (e.g. Schema).
-func parseSlowStats(e *Entry, line string) {
+func parseSlowStats(e *Entry, line string, extra map[string]string) {
 	f := strings.Fields(strings.TrimPrefix(line, "#"))
 	for i := 0; i < len(f); {
 		key, ok := strings.CutSuffix(f[i], ":")
@@ -652,6 +694,8 @@ func parseSlowStats(e *Entry, line string) {
 					e.EndTime = t
 				}
 			}
+		default:
+			extra[key] = v
 		}
 	}
 }

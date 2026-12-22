@@ -60,6 +60,7 @@ type sourceReader struct {
 	file     *os.File
 	sum      hash.Hash
 	expected string
+	size     int64 // bytes hashed
 }
 
 func (r *sourceReader) Read(p []byte) (int, error) {
@@ -68,6 +69,7 @@ func (r *sourceReader) Read(p []byte) (int, error) {
 	}
 	n, err := r.file.Read(p)
 	r.sum.Write(p[:n])
+	r.size += int64(n)
 	return n, err
 }
 
@@ -79,6 +81,7 @@ func (r *sourceReader) preflight() error {
 	}
 	r.expected = r.digest()
 	r.sum.Reset()
+	r.size = 0
 	_, err := r.file.Seek(0, io.SeekStart)
 	return err
 }
@@ -100,6 +103,7 @@ func (m metadata) stamp(w interface{ SetKeyValueMetadata(string, string) }, src 
 		return fmt.Errorf("input changed during conversion")
 	}
 	w.SetKeyValueMetadata("source.sha256", digest)
+	w.SetKeyValueMetadata(sizeKey, strconv.FormatInt(src.size, 10))
 	for k, v := range m {
 		w.SetKeyValueMetadata(k, v)
 	}
