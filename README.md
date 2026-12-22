@@ -19,19 +19,21 @@ return s.Error()
 ```
 
 Set `log_timezone = 'UTC'` or use numeric offsets such as `-03`.
-Ambiguous abbreviations such as `PST` cause an error.
+For named abbreviations, set the scanner’s `Location` or pass `-timezone America/Los_Angeles` for Pacific time.
 
 For stderr, use one of these `log_line_prefix` settings.
 
 ```conf
 log_line_prefix = '%m [%p] '
+log_line_prefix = '%m [%p] %q%u@%d '
+log_line_prefix = '%m:%r:%u@%d:[%p]:'
 log_line_prefix = '%t:%r:%u@%d:[%p]:'
 log_line_prefix = '%m:%r:%u@%d:[%p]:%l:%e:%s:%v:%x:%c:%q%a:'
 ```
 
 The text scanner groups continuation lines and fields such as DETAIL and STATEMENT with their message.
 `Skipped()` counts unrecognized lines. Stderr's `%l` counts prefixed lines, while csvlog and jsonlog count entries.
-Scanners report severities in English and preserve invalid UTF-8 bytes.
+`Line()` gives the first physical line of each record. Scanners report severities in English and preserve invalid UTF-8 bytes.
 
 ## Convert to Parquet
 
@@ -41,22 +43,28 @@ Build with Go 1.26.3 or later.
 go build ./cmd/pglog2parquet
 ./pglog2parquet ./logs
 ./pglog2parquet -format csv ./export
+./pglog2parquet -format json -out ./parquet - < db.json
 ```
 
 The command scans directories recursively. It detects gzip, Zstandard and bzip2 by content
-and accepts `.gz`, `.zst` and `.bz2` suffixes. Pass files with other names explicitly using `-format`.
+and accepts `.gz`, `.zst` and `.bz2` suffixes. Rotated files such as `db.csv.1.gz` are supported.
+Use `-format` to filter a directory or override detection for an explicit file.
 
 | Format | Recognized filenames |
 | --- | --- |
 | text | `*.log`, `*.txt`, `postgresql.log.*` |
 | csv | `*.csv`, `*.csvlog` |
-| json | `*.json`, `*.jsonlog`, `*.jsonl` |
+| json | `*.json`, `*.jsonlog`, `*.jsonl`, `*.ndjson` |
 
-Each input writes up to two [outputs](cmd/pglog2parquet/row.go) beside the original file, in input order.
+By default, each input writes up to two [outputs](cmd/pglog2parquet/row.go) beside the original file, in input order.
 
 - `db.csv.gz.pgaudit.parquet` contains valid pgAudit SESSION and OBJECT events.
 - `db.csv.gz.postgres.parquet` contains everything else, including malformed audit messages.
 
+Both outputs include `log_file` (relative path) and `log_line` (one-based physical line in the decompressed input).
+
+Use `-skip-invalid` to skip and count malformed CSV or JSON entries. JSON recovery expects one object per line.
+An unterminated CSV quote can consume the rest of the file. Files with only invalid records fail.
 The converter replaces invalid UTF-8 with U+FFFD and reports the affected record count.
 
 ```sql
@@ -64,6 +72,9 @@ SELECT "timestamp", "user", dbname, command, statement
 FROM read_parquet('logs/**/*.pgaudit.parquet')
 WHERE class = 'DDL';
 ```
+
+Use `-out DIR` to preserve relative paths under DIR. With multiple inputs, each keeps its top-level name.
+With `-format FORMAT -`, the command buffers stdin in a temporary file and names the output `stdin` plus the usual suffix.
 
 Convert completed logs on a filesystem that supports hard links. Reruns skip outputs when
 the source SHA-256, writer and settings match. Missing streams are rebuilt and stale outputs

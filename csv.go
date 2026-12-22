@@ -1,10 +1,12 @@
 package pglog
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/bored-engineer/pglog/internal/pgcsv"
 )
@@ -44,9 +46,12 @@ const (
 
 // CSVScanner reads csvlog records and translates severities to English.
 type CSVScanner struct {
-	reader *pgcsv.Reader
-	entry  Entry
-	err    error
+	Location           *time.Location
+	SkipInvalid        bool
+	skipped, startLine int
+	reader             *pgcsv.Reader
+	entry              Entry
+	err                error
 }
 
 var _ Scanner = (*CSVScanner)(nil)
@@ -62,27 +67,44 @@ func (s *CSVScanner) Reset(r io.Reader) {
 	s.reader = pgcsv.NewReader(pgcsv.NormalizeNewlines(r))
 	s.entry = Entry{}
 	s.err = nil
+	s.skipped = 0
+	s.startLine = 0
 }
 
 func (s *CSVScanner) Scan() bool {
 	if s.err != nil {
 		return false
 	}
-	record, err := s.reader.Read()
-	if err == io.EOF {
-		return false
-	} else if err != nil {
-		s.err = fmt.Errorf("failed to read CSV record: %w", err)
-		return false
-	}
+	for {
+		record, err := s.reader.Read()
+		if err == io.EOF {
+			return false
+		} else if err != nil {
+			if s.SkipInvalid && (errors.Is(err, pgcsv.ErrQuote) || errors.Is(err, pgcsv.ErrUnterminated)) {
+				s.skipped++
+				if err := s.reader.DiscardLine(); err != nil {
+					s.err = err
+					return false
+				}
+				continue
+			}
+			s.err = fmt.Errorf("failed to read CSV record: %w", err)
+			return false
+		}
 
-	entry, err := parseCSVRecord(record)
-	if err != nil {
-		s.err = fmt.Errorf("line %d: %w", s.reader.Line(), err)
-		return false
+		entry, err := parseCSVRecord(record, s.Location)
+		if err != nil {
+			if s.SkipInvalid {
+				s.skipped++
+				continue
+			}
+			s.err = fmt.Errorf("line %d: %w", s.reader.Line(), err)
+			return false
+		}
+		s.startLine = s.reader.Line()
+		s.entry = *entry
+		return true
 	}
-	s.entry = *entry
-	return true
 }
 
 func (s *CSVScanner) Entry() Entry {
@@ -104,18 +126,18 @@ func field(record []string, idx int) string {
 // which every csvlog version writes.
 const csvMinColumns = csvMessage + 1
 
-func parseCSVRecord(record []string) (*Entry, error) {
+func parseCSVRecord(record []string, loc *time.Location) (*Entry, error) {
 	if len(record) < csvMinColumns {
 		return nil, fmt.Errorf("csvlog record has %d columns, want at least %d", len(record), csvMinColumns)
 	}
 	if record[csvLogTime] == "" {
 		return nil, fmt.Errorf("csvlog record has no log_time")
 	}
-	timestamp, err := parseTimestamp(record[csvLogTime])
+	timestamp, err := timestampIn(record[csvLogTime], loc)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse log_time: %w", err)
 	}
-	sessionStart, err := parseTimestamp(field(record, csvSessionStartTime))
+	sessionStart, err := timestampIn(field(record, csvSessionStartTime), loc)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse session_start_time: %w", err)
 	}
@@ -248,3 +270,6 @@ func parseLocation(s string) (funcName, fileName string, fileLineNum int) {
 	}
 	return "", rest, line
 }
+
+func (s *CSVScanner) Line() int    { return s.startLine }
+func (s *CSVScanner) Skipped() int { return s.skipped }

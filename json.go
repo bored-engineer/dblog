@@ -1,6 +1,7 @@
 package pglog
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -13,9 +14,15 @@ import (
 
 // JSONScanner reads PostgreSQL jsonlog records.
 type JSONScanner struct {
-	dec   *json.Decoder
-	entry Entry
-	err   error
+	Location *time.Location
+	// SkipInvalid treats each nonblank physical line as one jsonlog record.
+	SkipInvalid              bool
+	input                    *bufio.Reader
+	consumed                 bytes.Buffer
+	skipped, line, startLine int
+	dec                      *json.Decoder
+	entry                    Entry
+	err                      error
 }
 
 var _ Scanner = (*JSONScanner)(nil)
@@ -28,31 +35,86 @@ func NewJSONScanner(r io.Reader) *JSONScanner {
 }
 
 func (s *JSONScanner) Reset(r io.Reader) {
-	s.dec = json.NewDecoder(r)
+	s.input = bufio.NewReader(r)
+	s.dec = nil
+	s.consumed.Reset()
+	s.line = 1
+	s.startLine = 0
+	s.skipped = 0
 	s.entry = Entry{}
 	s.err = nil
+}
+
+type jsonRecord struct {
+	entry Entry
+	loc   *time.Location
+	size  int
+}
+
+func (v *jsonRecord) UnmarshalJSON(data []byte) error {
+	v.size = len(data)
+	return v.entry.unmarshal(data, v.loc)
 }
 
 func (s *JSONScanner) Scan() bool {
 	if s.err != nil {
 		return false
 	}
+	if s.SkipInvalid {
+		return s.scanLines()
+	}
+	if s.dec == nil {
+		// InputOffset excludes decoder read-ahead. Count only bytes through the current object.
+		s.dec = json.NewDecoder(io.TeeReader(s.input, &s.consumed))
+	}
 	offset := s.dec.InputOffset()
 	// The decoder frames and checks each object; Entry.UnmarshalJSON
 	// decodes it, keeping bytes that are not valid UTF-8.
-	var entry Entry
-	if err := s.dec.Decode(&entry); err == io.EOF {
+	var value jsonRecord
+	value.loc = s.Location
+	if err := s.dec.Decode(&value); err == io.EOF {
 		return false
 	} else if err != nil {
 		s.err = fmt.Errorf("failed to decode JSON log entry at byte offset %d: %w", offset, err)
 		return false
 	}
+	entry := value.entry
+	consumed := s.consumed.Next(int(s.dec.InputOffset() - offset))
+	s.startLine = s.line + bytes.Count(consumed[:len(consumed)-value.size], []byte{'\n'})
+	s.line += bytes.Count(consumed, []byte{'\n'})
 	if entry.Timestamp.IsZero() {
 		s.err = fmt.Errorf("JSON log entry at byte offset %d has no timestamp", offset)
 		return false
 	}
 	s.entry = entry
 	return true
+}
+
+func (s *JSONScanner) Line() int    { return s.startLine }
+func (s *JSONScanner) Skipped() int { return s.skipped }
+func (s *JSONScanner) scanLines() bool {
+	for {
+		line, err := s.input.ReadBytes('\n')
+		if err != nil && err != io.EOF {
+			s.err = err
+			return false
+		}
+		if len(line) == 0 {
+			return false
+		}
+		s.line++
+		if len(bytes.TrimSpace(line)) == 0 {
+			continue
+		}
+		var entry Entry
+		if !json.Valid(line) || entry.unmarshal(line, s.Location) != nil || entry.Timestamp.IsZero() {
+			s.skipped++
+			continue
+		}
+		s.entry = entry
+		s.startLine = s.line - 1
+		return true
+	}
 }
 
 func (s *JSONScanner) Entry() Entry {
@@ -65,7 +127,8 @@ func (s *JSONScanner) Error() error {
 
 // UnmarshalJSON reads a jsonlog object, preserving invalid UTF-8 bytes.
 // Unknown keys are ignored and null fields stay empty.
-func (e *Entry) UnmarshalJSON(data []byte) error {
+func (e *Entry) UnmarshalJSON(data []byte) error { return e.unmarshal(data, nil) }
+func (e *Entry) unmarshal(data []byte, loc *time.Location) error {
 	var out Entry
 	var timestamp, sessionStart string
 	p := jsonParser{data: data}
@@ -108,10 +171,10 @@ func (e *Entry) UnmarshalJSON(data []byte) error {
 	}
 
 	var err error
-	if out.Timestamp, err = parseTimestamp(timestamp); err != nil {
+	if out.Timestamp, err = timestampIn(timestamp, loc); err != nil {
 		return fmt.Errorf("timestamp: %w", err)
 	}
-	if out.SessionStart, err = parseTimestamp(sessionStart); err != nil {
+	if out.SessionStart, err = timestampIn(sessionStart, loc); err != nil {
 		return fmt.Errorf("session_start: %w", err)
 	}
 	// jsonlog omits state_code for successful completion, which csvlog

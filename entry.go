@@ -1,7 +1,7 @@
 // Package pglog parses PostgreSQL stderr, csvlog and jsonlog records.
 //
 // Timestamps are converted to UTC. Use log_timezone = 'UTC' or a numeric
-// offset. Other abbreviations return [UnsupportedZoneError].
+// offset, or set the scanner’s Location to resolve named abbreviations.
 //
 // Scanners normalize Windows line endings and preserve embedded carriage
 // returns and invalid UTF-8 bytes.

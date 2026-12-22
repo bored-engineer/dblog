@@ -26,7 +26,7 @@ const textLine = "2026-07-18 03:10:56 UTC::@:[1]:LOG:  hello\n"
 func runOutput(t *testing.T, paths []string, format string, force bool) (string, error) {
 	t.Helper()
 	var out bytes.Buffer
-	err := run(context.Background(), paths, format, force, &out)
+	err := run(context.Background(), paths, options{format: format, force: force}, &out)
 	return out.String(), err
 }
 
@@ -37,9 +37,10 @@ func exists(path string) bool {
 
 func TestDetect(t *testing.T) {
 	for name, want := range map[string]string{
-		"db.csv":                           "csv",
-		"DB.CSVLOG":                        "csv",
-		"db.csv.gz":                        "csv",
+		"db.csv":              "csv",
+		"DB.CSVLOG":           "csv",
+		"db.csv.gz":           "csv",
+		"postgresql.csv.1.gz": "csv", "db.jsonlog.2026-07-01.zst": "json",
 		"db.csv.zst":                       "csv",
 		"db.json":                          "json",
 		"db.jsonlog.bz2":                   "json",
@@ -78,7 +79,7 @@ func TestFormatFlags(t *testing.T) {
 	if _, err := runOutput(t, []string{dir}, "auto", false); err == nil {
 		t.Fatal("parsed CSV as text")
 	}
-	if _, err := runOutput(t, []string{dir}, "csv", true); err != nil {
+	if _, err := runOutput(t, []string{csvAsLog}, "csv", true); err != nil {
 		t.Fatal(err)
 	}
 	if r := read(t, csvAsLog); len(r) != 1 || r[0].User != "alice" {
@@ -260,7 +261,7 @@ func TestInterrupted(t *testing.T) {
 	put(t, path, strings.Repeat(textLine, 5000))
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	err := run(ctx, []string{dir}, "auto", false, io.Discard)
+	err := run(ctx, []string{dir}, options{format: "auto", force: false}, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "interrupted") {
 		t.Fatalf("got %v", err)
 	}
@@ -274,7 +275,7 @@ func TestInterrupted(t *testing.T) {
 	defer cancel()
 	testHookConverted = func(string) { cancel() }
 	t.Cleanup(func() { testHookConverted = nil })
-	if err := run(ctx, []string{path}, "auto", false, io.Discard); !errors.Is(err, context.Canceled) {
+	if err := run(ctx, []string{path}, options{format: "auto", force: false}, io.Discard); !errors.Is(err, context.Canceled) {
 		t.Fatalf("got %v", err)
 	}
 	if exists(path + ".postgres.parquet") {
@@ -301,7 +302,7 @@ func TestSkippedLinesReported(t *testing.T) {
 	}
 
 	unsupported := filepath.Join(dir, "other.log")
-	put(t, unsupported, "2026-07-18 03:10:56.000 UTC [1] alice@db LOG:  unsupported prefix\n")
+	put(t, unsupported, "2026-07-18 03:10:56.000 UTC [1] app=client LOG:  unsupported prefix\n")
 	if _, err := runOutput(t, []string{unsupported}, "auto", false); err == nil || !strings.Contains(err.Error(), "check that log_line_prefix is supported") {
 		t.Fatalf("got %v", err)
 	}

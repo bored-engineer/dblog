@@ -197,3 +197,20 @@ func Split(s string) ([]string, error) {
 	}
 	return record, nil
 }
+
+// DiscardLine resynchronizes after a misplaced quote.
+func (r *Reader) DiscardLine() error {
+	for {
+		_, err := r.r.ReadSlice('\n')
+		if err == bufio.ErrBufferFull {
+			continue
+		}
+		if err == nil {
+			r.line++
+		}
+		if err == io.EOF {
+			return nil
+		}
+		return err
+	}
+}

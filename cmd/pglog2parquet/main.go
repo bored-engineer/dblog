@@ -1,4 +1,4 @@
-// Command pglog2parquet converts local PostgreSQL logs into adjacent Parquet files.
+// Command pglog2parquet converts local PostgreSQL logs into Parquet files.
 package main
 
 import (
@@ -16,8 +16,12 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
+	"time"
+	_ "time/tzdata"
 
 	"github.com/bored-engineer/pglog"
 	"github.com/bored-engineer/pglog/pgaudit"
@@ -26,11 +30,20 @@ import (
 	"github.com/parquet-go/parquet-go/compress/zstd"
 )
 
+type options struct {
+	format, dir        string
+	force, skipInvalid bool
+	location           *time.Location
+}
+
 func main() {
+	dir := flag.String("out", "", "output directory")
+	zone := flag.String("timezone", "", "IANA zone for named log abbreviations")
+	skip := flag.Bool("skip-invalid", false, "skip malformed CSV and JSON records")
 	format := flag.String("format", "auto", "input format (auto, text, csv, json)")
 	force := flag.Bool("force", false, "refresh both outputs after conversion, removing stale outputs with no matching records")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "Usage: pglog2parquet [options] FILE|DIRECTORY ...")
+		fmt.Fprintln(os.Stderr, "Usage: pglog2parquet [options] FILE|DIRECTORY|- ...")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -38,8 +51,17 @@ func main() {
 		flag.Usage()
 		os.Exit(2)
 	}
+	o := options{format: *format, force: *force, dir: *dir, skipInvalid: *skip}
+	if *zone != "" {
+		loc, err := time.LoadLocation(*zone)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+		o.location = loc
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err := run(ctx, flag.Args(), *format, *force, os.Stdout)
+	err := run(ctx, flag.Args(), o, os.Stdout)
 	interrupted := ctx.Err() != nil
 	stop()
 	if err != nil {
@@ -57,6 +79,8 @@ func validFormat(s string) bool { return s == "auto" || s == "text" || s == "csv
 // compression itself is detected from the file's first bytes.
 var compressionSuffixes = []string{".gz", ".zst", ".bz2"}
 
+var rotation = regexp.MustCompile(`\.[0-9][-0-9.]*$`)
+
 func detect(path string) string {
 	name := strings.ToLower(filepath.Base(path))
 	for _, suffix := range compressionSuffixes {
@@ -65,10 +89,11 @@ func detect(path string) string {
 			break
 		}
 	}
+	name = rotation.ReplaceAllString(name, "")
 	switch filepath.Ext(name) {
 	case ".csv", ".csvlog":
 		return "csv"
-	case ".json", ".jsonlog", ".jsonl":
+	case ".json", ".jsonlog", ".jsonl", ".ndjson":
 		return "json"
 	case ".log", ".txt":
 		return "text"
@@ -81,10 +106,20 @@ func detect(path string) string {
 	return ""
 }
 
-func run(ctx context.Context, paths []string, format string, force bool, out io.Writer) error {
+func run(ctx context.Context, paths []string, o options, out io.Writer) error {
+	if err := validateInputs(paths, o.dir); err != nil {
+		return err
+	}
+	if len(paths) == 1 && paths[0] == "-" {
+		if o.dir == "" {
+			o.dir = "."
+		}
+		return fromStdin(ctx, o.format, o.dir, func(path string) error { return convert(ctx, path, "stdin", o.format, o, out) })
+	}
+	format := o.format
 	var errs []error
 	matched := 0
-	visit := func(path string, explicit bool) {
+	visit := func(path, relative string, explicit bool) {
 		if strings.HasSuffix(strings.ToLower(path), ".parquet") {
 			return
 		}
@@ -93,6 +128,9 @@ func run(ctx context.Context, paths []string, format string, force bool, out io.
 			return
 		}
 		if format != "auto" {
+			if !explicit && kind != format {
+				return
+			}
 			kind = format
 		}
 		if kind == "" {
@@ -100,7 +138,7 @@ func run(ctx context.Context, paths []string, format string, force bool, out io.
 			return
 		}
 		matched++
-		if err := convert(ctx, path, kind, force, out); err != nil {
+		if err := convert(ctx, path, relative, kind, o, out); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", path, err))
 		}
 	}
@@ -115,11 +153,11 @@ func run(ctx context.Context, paths []string, format string, force bool, out io.
 		}
 		if walkRoot == "" {
 			// An explicit symlink to a regular file.
-			visit(root, true)
+			visit(root, filepath.Base(root), true)
 			continue
 		}
 		// Errors are collected so one unreadable entry does not stop the walk.
-		filepath.WalkDir(walkRoot, func(path string, d fs.DirEntry, err error) error {
+		walkErr := filepath.WalkDir(walkRoot, func(path string, d fs.DirEntry, err error) error {
 			if ctx.Err() != nil {
 				return filepath.SkipAll
 			}
@@ -135,10 +173,24 @@ func run(ctx context.Context, paths []string, format string, force bool, out io.
 				return nil
 			}
 			if d.Type().IsRegular() {
-				visit(display, path == walkRoot)
+				rel := filepath.Base(root)
+				if path != walkRoot {
+					var err error
+					rel, err = filepath.Rel(walkRoot, path)
+					if err != nil {
+						return err
+					}
+				}
+				if path != walkRoot && len(paths) > 1 && o.dir != "" {
+					rel = filepath.Join(filepath.Base(root), rel)
+				}
+				visit(display, rel, path == walkRoot)
 			}
 			return nil
 		})
+		if walkErr != nil {
+			errs = append(errs, walkErr)
+		}
 	}
 	if ctx.Err() != nil {
 		errs = append(errs, errors.New("interrupted"))
@@ -208,7 +260,12 @@ func decompress(path string, r io.Reader) (io.Reader, func(), error) {
 	return br, nop, nil
 }
 
-func convert(ctx context.Context, path, kind string, force bool, out io.Writer) error {
+func convert(ctx context.Context, path, relative, kind string, o options, out io.Writer) error {
+	force := o.force
+	base, err := outputBase(path, relative, o.dir)
+	if err != nil {
+		return err
+	}
 	src, err := os.Open(path)
 	if err != nil {
 		return err
@@ -219,8 +276,8 @@ func convert(ctx context.Context, path, kind string, force bool, out io.Writer) 
 		return err
 	}
 	raw := &sourceReader{ctx: ctx, file: src, sum: sha256.New()}
-	pg := output[row]{path: path + ".postgres.parquet"}
-	audit := output[auditRow]{path: path + ".pgaudit.parquet"}
+	pg := output[row]{path: base + ".postgres.parquet"}
+	audit := output[auditRow]{path: base + ".pgaudit.parquet"}
 	defer pg.cleanup()
 	defer audit.cleanup()
 	if err := pg.prepare(); err != nil {
@@ -230,6 +287,13 @@ func convert(ctx context.Context, path, kind string, force bool, out io.Writer) 
 		return err
 	}
 	meta := provenance(kind)
+	meta["source.path"] = filepath.ToSlash(relative)
+	meta["source.skip_invalid"] = strconv.FormatBool(o.skipInvalid)
+	if o.location != nil {
+		meta["source.timezone"] = o.location.String()
+	} else {
+		meta["source.timezone"] = "strict"
+	}
 	if !force && (pg.existing != nil || audit.existing != nil) {
 		if err := raw.preflight(); err != nil {
 			return err
@@ -264,7 +328,7 @@ func convert(ctx context.Context, path, kind string, force bool, out io.Writer) 
 		return err
 	}
 	defer closeInput()
-	stats, err := writeParquet(ctx, input, kind, &pg, &audit)
+	stats, err := writeParquet(ctx, input, kind, meta["source.path"], o, &pg, &audit)
 	if err != nil {
 		return err
 	}
@@ -288,6 +352,9 @@ func convert(ctx context.Context, path, kind string, force bool, out io.Writer) 
 	}
 	if stats.skipped > 0 {
 		fmt.Fprintf(out, "%s: skipped %d unrecognized lines\n", path, stats.skipped)
+	}
+	if stats.invalid > 0 {
+		fmt.Fprintf(out, "%s: %d invalid skipped\n", relative, stats.invalid)
 	}
 	if stats.repaired > 0 {
 		fmt.Fprintf(out, "%s: replaced invalid UTF-8 with U+FFFD in %d records\n", path, stats.repaired)
@@ -422,21 +489,34 @@ func (o *output[T]) publish(force bool, out io.Writer) error {
 }
 
 type convertStats struct {
+	invalid int
 	// skipped counts text log lines that matched no supported prefix.
 	skipped int
 	// repaired counts records with bytes that were not valid UTF-8.
 	repaired int
 }
 
-func writeParquet(ctx context.Context, src io.Reader, kind string, pg *output[row], audit *output[auditRow]) (stats convertStats, err error) {
-	var s pglog.Scanner
+func writeParquet(ctx context.Context, src io.Reader, kind, relative string, o options, pg *output[row], audit *output[auditRow]) (stats convertStats, err error) {
+	var s interface {
+		pglog.Scanner
+		Line() int
+		Skipped() int
+	}
 	switch kind {
 	case "text":
-		s = pglog.NewTextScanner(src)
+		scanner := pglog.NewTextScanner(src)
+		scanner.Location = o.location
+		s = scanner
 	case "csv":
-		s = pglog.NewCSVScanner(src)
+		scanner := pglog.NewCSVScanner(src)
+		scanner.Location = o.location
+		scanner.SkipInvalid = o.skipInvalid
+		s = scanner
 	case "json":
-		s = pglog.NewJSONScanner(src)
+		scanner := pglog.NewJSONScanner(src)
+		scanner.Location = o.location
+		scanner.SkipInvalid = o.skipInvalid
+		s = scanner
 	default:
 		return convertStats{}, fmt.Errorf("unknown format %q", kind)
 	}
@@ -455,8 +535,14 @@ func writeParquet(ctx context.Context, src io.Reader, kind string, pg *output[ro
 		}
 		r, err := makeRow(entry)
 		if err != nil {
+			if o.skipInvalid && kind != "text" {
+				stats.invalid++
+				continue
+			}
 			return convertStats{}, fmt.Errorf("record %d: %w", n, err)
 		}
+		r.LogFile = relative
+		r.LogLine = int64(s.Line())
 		if a, ok := pgaudit.Parse(entry); ok {
 			err = audit.add(makeAuditRow(r, a))
 		} else {
@@ -471,8 +557,13 @@ func writeParquet(ctx context.Context, src io.Reader, kind string, pg *output[ro
 	}
 	if ts, ok := s.(*pglog.TextScanner); ok {
 		stats.skipped = ts.Skipped()
+	} else {
+		stats.invalid += s.Skipped()
 	}
-	if n == 0 {
+	if pg.count+audit.count == 0 {
+		if stats.invalid > 0 {
+			return stats, fmt.Errorf("no valid records (%d invalid skipped)", stats.invalid)
+		}
 		if stats.skipped > 0 {
 			return convertStats{}, fmt.Errorf("no PostgreSQL records recognized in %d lines; check that log_line_prefix is supported", stats.skipped)
 		}

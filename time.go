@@ -14,7 +14,8 @@ const localLayout = "2006-01-02 15:04:05.999999999"
 // parseTimestamp parses a PostgreSQL log timestamp such as
 // "2026-07-18 03:10:56.123 UTC" and returns it in UTC. It returns the zero
 // time.Time if s is empty.
-func parseTimestamp(s string) (time.Time, error) {
+func parseTimestamp(s string) (time.Time, error) { return timestampIn(s, nil) }
+func timestampIn(s string, loc *time.Location) (time.Time, error) {
 	if s == "" {
 		return time.Time{}, nil
 	}
@@ -22,7 +23,7 @@ func parseTimestamp(s string) (time.Time, error) {
 	if i < 0 {
 		return time.Time{}, fmt.Errorf("failed to parse timestamp %q: missing time zone", s)
 	}
-	t, err := parseLocalTime(s[:i], s[i+1:])
+	t, err := parseLocalTime(s[:i], s[i+1:], loc)
 	if err != nil {
 		return time.Time{}, fmt.Errorf("failed to parse timestamp %q: %w", s, err)
 	}
@@ -31,12 +32,19 @@ func parseTimestamp(s string) (time.Time, error) {
 
 // parseLocalTime combines a date and time without a zone with the zone
 // abbreviation PostgreSQL printed after it.
-func parseLocalTime(local, zone string) (time.Time, error) {
+func parseLocalTime(local, zone string, loc *time.Location) (time.Time, error) {
 	t, err := time.Parse(localLayout, local)
 	if err != nil {
 		return time.Time{}, err
 	}
 	offset, err := zoneOffset(zone)
+	if err != nil && loc != nil {
+		// A fabricated zero-offset abbreviation from ParseInLocation must not pass.
+		candidate, e := time.ParseInLocation(localLayout+" MST", local+" "+zone, loc)
+		if name, _ := candidate.In(loc).Zone(); e == nil && name == zone && candidate.Location() == loc {
+			return candidate.UTC(), nil
+		}
+	}
 	if err != nil {
 		return time.Time{}, err
 	}

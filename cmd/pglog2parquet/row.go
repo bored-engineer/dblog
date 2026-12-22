@@ -13,6 +13,8 @@ import (
 
 // Keep the on-disk schema independent of Go's platform-dependent int width.
 type row struct {
+	LogFile          string     `parquet:"log_file,dict"`
+	LogLine          int64      `parquet:"log_line,delta"`
 	Timestamp        time.Time  `parquet:"timestamp,timestamp(millisecond:utc),delta"`
 	User             string     `parquet:"user,optional,dict"`
 	Dbname           string     `parquet:"dbname,optional,dict"`
@@ -46,6 +48,8 @@ type row struct {
 }
 
 type auditRow struct {
+	LogFile         string    `parquet:"log_file,dict"`
+	LogLine         int64     `parquet:"log_line,delta"`
 	Timestamp       time.Time `parquet:"timestamp,timestamp(millisecond:utc),delta"`
 	User            string    `parquet:"user,optional,dict"`
 	Dbname          string    `parquet:"dbname,optional,dict"`
@@ -151,6 +155,8 @@ func repairUTF8(e *pglog.Entry) bool {
 
 func makeAuditRow(r row, a pgaudit.Entry) auditRow {
 	return auditRow{
+		LogFile:         r.LogFile,
+		LogLine:         r.LogLine,
 		Timestamp:       r.Timestamp,
 		User:            r.User,
 		Dbname:          r.Dbname,

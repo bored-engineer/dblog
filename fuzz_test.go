@@ -75,9 +75,17 @@ func FuzzCSVScanner(f *testing.F) {
 	f.Add("2026-07-18 03:10:56.123 UTC,alice,db,123,10.0.0.1(5432),5f2b.7b,1,SELECT,2026-07-18 03:00:00 UTC,3/4,0,LOG,00000,hello,,,,,,,,\"exec_simple_query, postgres.c:1\",psql,client backend,,0\n")
 	f.Add("2026-07-18 03:10:56 UTC,alice,db,123,,,,,,,,LOG,00000,\"multi\nline\"\n")
 	f.Fuzz(func(t *testing.T, input string) {
-		s := NewCSVScanner(strings.NewReader(input))
-		for s.Scan() {
-			checkEntry(t, s.Entry())
+		for _, skip := range []bool{false, true} {
+			s := NewCSVScanner(strings.NewReader(input))
+			s.SkipInvalid = skip
+			last := 0
+			for s.Scan() {
+				if s.Line() < 1 || s.Line() < last {
+					t.Fatalf("line %d after %d", s.Line(), last)
+				}
+				last = s.Line()
+				checkEntry(t, s.Entry())
+			}
 		}
 	})
 }
@@ -86,9 +94,17 @@ func FuzzJSONScanner(f *testing.F) {
 	f.Add(`{"timestamp":"2026-07-18 03:10:56.123 UTC","user":"alice","pid":1333,"remote_port":5432,"session_start":"2026-07-18 03:00:00 UTC","message":"hello"}`)
 	f.Add(`{"timestamp":"2026-07-18 03:10:56.123 +0530","pid":1}{"timestamp":"x"}`)
 	f.Fuzz(func(t *testing.T, input string) {
-		s := NewJSONScanner(strings.NewReader(input))
-		for s.Scan() {
-			checkEntry(t, s.Entry())
+		for _, skip := range []bool{false, true} {
+			s := NewJSONScanner(strings.NewReader(input))
+			s.SkipInvalid = skip
+			last := 0
+			for s.Scan() {
+				if s.Line() < 1 || s.Line() < last {
+					t.Fatalf("line %d after %d", s.Line(), last)
+				}
+				last = s.Line()
+				checkEntry(t, s.Entry())
+			}
 		}
 	})
 }

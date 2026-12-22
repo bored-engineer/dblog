@@ -6,6 +6,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/bored-engineer/pglog/internal/pgcsv"
 )
@@ -13,6 +14,8 @@ import (
 // TextScanner reads stderr logs with one of these log_line_prefix settings:
 //
 //	"%m [%p] "
+//	"%m [%p] %q%u@%d "
+//	%m:%r:%u@%d:[%p]:
 //	%t:%r:%u@%d:[%p]:
 //	%m:%r:%u@%d:[%p]:%l:%e:%s:%v:%x:%c:%q%a:
 //
@@ -23,9 +26,12 @@ import (
 // Severities are reported in English. SQLSTATE and cursor positions are
 // extracted from messages, and localized [unknown] placeholders become empty.
 type TextScanner struct {
-	reader  *bufio.Reader
-	lineBuf []byte
-	pending *Entry
+	// Location resolves named zone abbreviations.
+	Location               *time.Location
+	pendingLine, startLine int
+	reader                 *bufio.Reader
+	lineBuf                []byte
+	pending                *Entry
 	// field receives buffered continuations, or is nil if none are expected.
 	field   *string
 	buf     strings.Builder
@@ -55,6 +61,8 @@ func (s *TextScanner) Reset(r io.Reader) {
 	s.err = nil
 	s.eof = false
 	s.line = 0
+	s.pendingLine = 0
+	s.startLine = 0
 	s.skipped = 0
 }
 
@@ -63,6 +71,8 @@ func (s *TextScanner) Skipped() int {
 	return s.skipped
 }
 
+// Line returns the first physical line of the current entry.
+func (s *TextScanner) Line() int { return s.startLine }
 func (s *TextScanner) Scan() bool {
 	if s.err != nil {
 		return false
@@ -79,7 +89,7 @@ func (s *TextScanner) Scan() bool {
 		}
 		s.line++
 
-		entry, err := parseTextLine(line)
+		entry, err := parseTextLine(line, s.Location)
 		if err != nil {
 			s.err = fmt.Errorf("line %d: %w", s.line, err)
 			break
@@ -89,6 +99,8 @@ func (s *TextScanner) Scan() bool {
 				continue
 			}
 			prev := s.pending
+			s.startLine = s.pendingLine
+			s.pendingLine = s.line
 			s.flush()
 			s.pending = entry
 			s.startField(&entry.Message, entry.Message)
@@ -111,6 +123,7 @@ func (s *TextScanner) Scan() bool {
 	if s.pending != nil {
 		s.flush()
 		finishTextEntry(s.pending)
+		s.startLine = s.pendingLine
 		s.entry = *s.pending
 		s.pending = nil
 		return true
@@ -360,7 +373,7 @@ func scanPrefixHead(s string) (h prefixHead, ok bool) {
 }
 
 // Unrecognized prefixes return (nil, nil). Invalid timestamps return an error.
-func parseTextLine(line string) (*Entry, error) {
+func parseTextLine(line string, loc *time.Location) (*Entry, error) {
 	local, zone, end, ok := scanTimestamp(line)
 	if !ok {
 		return nil, nil
@@ -379,31 +392,44 @@ func parseTextLine(line string) (*Entry, error) {
 		if err != nil || pid < 0 {
 			return nil, nil
 		}
-		entry = parseSimpleTail(prefixHead{pid: pid, tail: tail})
+		head := prefixHead{pid: pid, tail: tail}
+		entry = parseSimpleTail(head)
+		if entry == nil {
+			// %m [%p] %q%u@%d
+			identity, rest, ok := strings.Cut(tail, " ")
+			if !ok {
+				return nil, nil
+			}
+			i := strings.LastIndexByte(identity, '@')
+			if i < 0 {
+				return nil, nil
+			}
+			head.user, head.database, head.tail = identity[:i], identity[i+1:], rest
+			entry = parseSimpleTail(head)
+		}
 	} else {
 		head, ok := scanPrefixHead(line[end+1:])
 		if !ok {
 			return nil, nil
 		}
-		if strings.IndexByte(local, '.') >= 0 {
+		entry = parseSimpleTail(head)
+		if entry == nil {
 			var sessionStart *[2]string
 			entry, sessionStart = parseVerboseTail(head)
 			if entry != nil && sessionStart != nil {
-				t, err := parseLocalTime(sessionStart[0], sessionStart[1])
+				t, err := parseLocalTime(sessionStart[0], sessionStart[1], loc)
 				if err != nil {
 					return nil, fmt.Errorf("session start time: %w", err)
 				}
 				entry.SessionStart = t
 			}
-		} else {
-			entry = parseSimpleTail(head)
 		}
 	}
 	if entry == nil {
 		return nil, nil
 	}
 	normalizeTextEntry(entry)
-	t, err := parseLocalTime(local, zone)
+	t, err := parseLocalTime(local, zone, loc)
 	if err != nil {
 		return nil, fmt.Errorf("log time: %w", err)
 	}
