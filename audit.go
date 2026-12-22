@@ -9,8 +9,7 @@ import (
 	"time"
 )
 
-// AuditLog names the RDS MariaDB Audit Plugin and Aurora MySQL Advanced
-// Auditing stream.
+// AuditLog identifies MariaDB and Aurora audit events.
 const AuditLog = "mysql-audit"
 
 // AuditEntry is one audit event. Object keeps the SQL text with its original
@@ -35,9 +34,8 @@ type AuditEntry struct {
 type AuditScanner struct {
 	// SkipInvalid counts and skips malformed lines instead of stopping.
 	SkipInvalid bool
-	// Location interprets "YYYYMMDD HH:MM:SS" timestamps. Nil means UTC,
-	// which is correct for RDS; self-hosted MariaDB server_audit writes
-	// server local time. Aurora's Unix microseconds are unaffected.
+	// Location defaults to UTC. Set it to the server zone for MariaDB
+	// server_audit. Aurora timestamps are absolute Unix microseconds.
 	Location *time.Location
 
 	lines   *bufio.Scanner
@@ -47,8 +45,7 @@ type AuditScanner struct {
 	err     error
 }
 
-// NewAuditScanner returns a scanner for RDS or MariaDB server_audit
-// (YYYYMMDD HH:MM:SS) and Aurora (Unix microseconds) audit logs.
+// NewAuditScanner reads MariaDB, RDS and Aurora audit logs.
 func NewAuditScanner(r io.Reader) *AuditScanner {
 	return &AuditScanner{lines: newLineScanner(r)}
 }
@@ -89,7 +86,7 @@ func (s *AuditScanner) Scan() bool {
 			s.skipped++
 			continue
 		}
-		// The line itself is not quoted: it can contain SQL and credentials.
+		// Log lines may contain credentials.
 		s.err = fmt.Errorf("invalid MySQL audit record at line %d", s.line)
 		return false
 	}

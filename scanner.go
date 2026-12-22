@@ -1,5 +1,4 @@
-// Package mysqllog parses MySQL text, JSON error and audit logs. Each record retains the
-// original text, including continuation lines and unrecognized file headers.
+// Package mysqllog parses MySQL text, JSON error and audit logs.
 package mysqllog
 
 import (
@@ -12,25 +11,19 @@ import (
 	"time"
 )
 
-// Stream names accepted by NewScanner. They also populate Entry.Stream.
+// Text log formats accepted by NewScanner.
 const (
-	// ErrorLog selects the traditional text error log.
-	ErrorLog = "mysql-error"
-	// GeneralLog selects the general query log.
+	ErrorLog   = "mysql-error"
 	GeneralLog = "mysql-general"
-	// SlowLog selects the slow query log.
-	SlowLog = "mysql-slow"
+	SlowLog    = "mysql-slow"
 )
 
-// maxRecord bounds a single physical line and a buffered multiline record.
-// It is a variable so tests can exercise the limit cheaply.
+// maxRecord limits both physical lines and multiline records.
 var maxRecord = 64 << 20
 
-// Entry is one error, general, slow or JSON error log record. Optional
-// strings are empty and pointers are nil when the source omits a value.
+// Entry holds one log record. Missing numeric fields have nil pointers.
 type Entry struct {
-	// Timestamp is zero for unrecognized leading text and server startup banners.
-	// Legacy timestamps without an offset are in Scanner.Location.
+	// Timestamp is zero for startup banners and unrecognized leading text.
 	Timestamp time.Time `parquet:"timestamp,optional,timestamp(microsecond:utc)"`
 	// Stream is ErrorLog, GeneralLog or SlowLog. JSON events use ErrorLog.
 	Stream    string `parquet:"log_type,dict"`
@@ -48,8 +41,7 @@ type Entry struct {
 	Message      string `parquet:"message,optional"`
 	// Raw is the complete record text with newlines normalized to "\n".
 	Raw string `parquet:"raw"`
-	// MySQL JSON diagnostic fields. SourceFile and SourceLine identify
-	// server code, not the input log.
+	// SourceFile and SourceLine refer to MySQL server code.
 	ErrSymbol  string `parquet:"err_symbol,optional,dict"`
 	SQLState   string `parquet:"sql_state,optional,dict"`
 	SourceFile string `parquet:"source_file,optional,dict"`
@@ -71,22 +63,17 @@ type Entry struct {
 
 const (
 	rfcStamp = `\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)`
-	// MySQL 5.6 and MariaDB write "2006-01-02 15:04:05"; MySQL 5.5 and
-	// older MariaDB write "060102 15:04:05" with a space-padded hour.
-	// Neither has an offset.
+	// Legacy MySQL and MariaDB timestamps lack a UTC offset.
 	legacyStamp = `\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?|\d{6}\s+\d{1,2}:\d\d:\d\d`
 	stamp       = `(` + rfcStamp + `)`
 	anyStamp    = `(` + rfcStamp + `|` + legacyStamp + `)`
 )
 
 var (
-	// The component is only present after an error code (MySQL 8.0 and later),
-	// so a bracketed word at the start of a 5.7 message stays in the message.
+	// Require an error code before the component to avoid consuming bracketed message text.
 	errorStart = regexp.MustCompile(`^` + stamp + `\s+(\d+)\s+\[([^\]]+)\]\s+(?:\[(MY-\d+)\]\s+(?:\[([^\]]+)\]\s+)?)?(.*)$`)
 	safeStart  = regexp.MustCompile(`^` + anyStamp + `\s+mysqld_safe\s+(.*)$`)
-	// Legacy error lines have an optional decimal thread (or a hex InnoDB
-	// thread handle in 5.6) and an optional severity. The empty groups keep
-	// submatch indexes aligned with errorStart.
+	// Empty groups align legacy captures with errorStart. InnoDB thread IDs can be hex.
 	errorLegacy  = regexp.MustCompile(`^(` + legacyStamp + `)\s+(?:(\d+|[0-9a-f]{8,})\s+)?(?:\[([^\]]+)\]\s+)?()()(.*)$`)
 	generalStart = regexp.MustCompile(`^` + stamp + `\s+(\d+)\s+([^\t]+)(?:\t(.*))?$`)
 	slowStart    = regexp.MustCompile(`^# Time:\s+` + anyStamp + `\s*$`)
@@ -101,12 +88,10 @@ const (
 	headRecord headKind = iota
 	headSafe
 	headBanner
-	// headInherit is a legacy slow log record without its own "# Time:"
-	// line: MySQL 5.6 and MariaDB only write one when the second changes.
+	// MySQL 5.6 and MariaDB omit "# Time:" until the second changes.
 	headInherit
 )
 
-// head is a recognized first line of a record.
 type head struct {
 	kind headKind
 	line string
@@ -114,16 +99,12 @@ type head struct {
 	ts   time.Time
 }
 
-// Scanner reads ErrorLog, GeneralLog, SlowLog or JSONLog records. Use Scan
-// to advance, then Entry and Line. Check Err once Scan returns false.
+// Scanner reads one log record at a time.
 type Scanner struct {
-	// SkipInvalid makes the JSON scanner count and skip invalid events
-	// instead of stopping. Text formats never reject a line.
+	// SkipInvalid skips and counts malformed JSON events.
 	SkipInvalid bool
-	// Location interprets legacy timestamps that carry no offset, from
-	// MySQL 5.5 and 5.6 or MariaDB. Nil means UTC. RFC 3339 timestamps keep
-	// their own offset. A time repeated by a daylight saving transition
-	// resolves to the first occurrence.
+	// Location applies to timestamps without offsets and defaults to UTC.
+	// Repeated local times resolve to the first occurrence.
 	Location *time.Location
 
 	lines       *bufio.Scanner
@@ -141,8 +122,7 @@ type Scanner struct {
 	lastTime    time.Time
 }
 
-// NewScanner returns a Scanner for one of ErrorLog, GeneralLog, SlowLog or
-// JSONLog. Any other stream makes the first Scan fail.
+// NewScanner defers unknown stream errors until the first Scan.
 func NewScanner(r io.Reader, stream string) *Scanner {
 	s := &Scanner{lines: newLineScanner(r), stream: stream}
 	switch stream {
@@ -166,8 +146,6 @@ func newLineScanner(r io.Reader) *bufio.Scanner {
 	return lines
 }
 
-// lineError adds the physical line number to a read error such as
-// bufio.ErrTooLong.
 func lineError(err error, line int64) error {
 	if err == nil {
 		return nil
@@ -192,12 +170,9 @@ func (s *Scanner) Line() int64 { return s.startLine }
 // Skipped returns how many invalid JSON events SkipInvalid has dropped.
 func (s *Scanner) Skipped() int64 { return s.skipped }
 
-// Matched reports whether the current record began with a recognized line:
-// a log entry, or a server startup banner. It is false for unrecognized
-// leading text, for example input in a different format.
+// Matched reports whether the record starts with a log entry or startup banner.
 func (s *Scanner) Matched() bool { return s.matched }
 
-// parseStamp reads an RFC 3339 or legacy timestamp; legacy values are in loc.
 func parseStamp(v string, loc *time.Location) (time.Time, error) {
 	if strings.Contains(v, "T") {
 		return time.Parse(time.RFC3339Nano, v)
@@ -216,9 +191,7 @@ func parseStamp(v string, loc *time.Location) (time.Time, error) {
 	return time.ParseInLocation("060102 15:04:05", date+" "+clock, loc)
 }
 
-// match returns a record head if re matches line with a valid timestamp.
-// A line shaped like a record but with an impossible timestamp (for
-// example month 13) is treated as continuation text.
+// Invalid timestamps leave the line in the preceding record.
 func (s *Scanner) match(re *regexp.Regexp, kind headKind, line string) (head, bool) {
 	if m := re.FindStringSubmatch(line); m != nil {
 		if ts, err := parseStamp(m[1], s.Location); err == nil {
@@ -280,7 +253,6 @@ func (s *Scanner) Scan() bool {
 			break
 		}
 		if !begun {
-			// Leading blank lines belong to no record.
 			if line == "" {
 				continue
 			}
@@ -289,7 +261,6 @@ func (s *Scanner) Scan() bool {
 				h = &next
 			}
 		} else {
-			// Fail the batch instead of buffering an unbounded malformed file.
 			if raw.Len()+1+len(line) > maxRecord {
 				s.err = fmt.Errorf("line %d: MySQL log record starting at line %d exceeds %d MiB", s.line, s.startLine, maxRecord>>20)
 				return false
@@ -379,14 +350,11 @@ func parseSlow(e *Entry, tail string) {
 		case strings.HasPrefix(line, "# administrator command:"):
 			e.Command = strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(line, "# administrator command:")), ";")
 		case strings.HasPrefix(line, "# "):
-			// Query_time, and MariaDB lines such as Thread_id/Schema and
-			// Rows_affected/Bytes_sent.
 			parseSlowStats(e, line)
 		case strings.HasPrefix(line, "use ") && strings.HasSuffix(line, ";") && strings.HasPrefix(rest, "SET timestamp="):
 			e.Database = unquoteIdent(strings.TrimSuffix(strings.TrimPrefix(line, "use "), ";"))
 		case strings.HasPrefix(line, "SET timestamp="):
-			// A legacy record before any "# Time:" line in the file has no
-			// inherited time; the statement start time is the best estimate.
+			// Before the first "# Time:", fall back to the statement start time.
 			if e.Timestamp.IsZero() {
 				if ts := number(strings.TrimSuffix(strings.TrimPrefix(line, "SET timestamp="), ";")); ts != nil {
 					e.Timestamp = time.Unix(*ts, 0).UTC()
@@ -412,9 +380,7 @@ func unquoteIdent(v string) string {
 	return v
 }
 
-// parseSlowStats reads "Key: value" pairs, including log_slow_extra fields.
-// A key directly followed by another key, such as an empty MariaDB Schema,
-// has an empty value.
+// A key immediately followed by another key has an empty value (e.g. Schema).
 func parseSlowStats(e *Entry, line string) {
 	f := strings.Fields(strings.TrimPrefix(line, "#"))
 	for i := 0; i < len(f); {

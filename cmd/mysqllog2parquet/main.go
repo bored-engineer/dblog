@@ -121,21 +121,17 @@ func detect(path string) string {
 	return ""
 }
 
-// errEmpty marks input without records. It is reported, not treated as failure,
-// because rotation routinely leaves empty files.
+// Rotation can leave empty files, so errEmpty is normally nonfatal.
 var errEmpty = errors.New("empty MySQL log")
 
-// beforePublish is a test hook that runs after conversion, before the
-// input check and the output link or rename.
+// beforePublish lets tests change the input before the final check.
 var beforePublish func(tmp, dst string)
 
 func run(paths []string, o options, out io.Writer) error {
 	var errs []error
 	matched := 0
 	for _, root := range paths {
-		// Stat follows symlinks, so a linked file or directory argument works.
-		// Symlinks inside a directory are not followed, avoiding loops and
-		// duplicate conversions.
+		// Follow explicit symlinks only.
 		info, err := os.Stat(root)
 		if err != nil {
 			errs = append(errs, err)
@@ -160,12 +156,9 @@ func run(paths []string, o options, out io.Writer) error {
 			}
 			continue
 		}
-		// os.DirFS opens the root through symlinks.
 		err = fs.WalkDir(os.DirFS(root), ".", func(rel string, d fs.DirEntry, err error) error {
 			path := filepath.Join(root, filepath.FromSlash(rel))
 			if err != nil {
-				// Report and keep converting the rest of the tree. DirFS
-				// errors name the relative path; show the real one.
 				if pe, ok := errors.AsType[*fs.PathError](err); ok {
 					pe.Path = path
 				}
@@ -232,7 +225,6 @@ func process(path, relative, kind string, o options, out io.Writer) error {
 	return nil
 }
 
-// openInput returns the decompressed contents of path.
 func openInput(src io.Reader, path string) (io.Reader, func() error, error) {
 	if !strings.HasSuffix(strings.ToLower(path), ".gz") {
 		return src, func() error { return nil }, nil
@@ -244,8 +236,7 @@ func openInput(src io.Reader, path string) (io.Reader, func() error, error) {
 	return gz, gz.Close, nil
 }
 
-// sniffJSON reports whether the first nonblank line is an object with a
-// field the MySQL JSON scanner requires.
+// sniffJSON checks the first nonblank line for a MySQL error event.
 func sniffJSON(path string) (bool, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -365,7 +356,6 @@ func convert(path, dst, kind, relative string, o options) (n int, skipped int64,
 		}
 	}
 	if err == nil {
-		// Persist the data and footer before publishing the file.
 		err = tmp.Sync()
 	}
 	closeErr := tmp.Close()
@@ -399,8 +389,7 @@ func convert(path, dst, kind, relative string, o options) (n int, skipped int64,
 	return n, skipped, nil
 }
 
-// syncDir makes a new directory entry durable. Some platforms and
-// filesystems cannot sync directories, so failures are ignored.
+// Some filesystems do not support directory sync.
 func syncDir(dir string) {
 	if d, err := os.Open(dir); err == nil {
 		_ = d.Sync()
