@@ -60,29 +60,33 @@ Use `--format` to filter a directory or override detection for an explicit file.
 | csv | `*.csv`, `*.csvlog` |
 | json | `*.json`, `*.jsonlog`, `*.jsonl`, `*.ndjson` |
 
-By default, each input writes up to two [outputs](cmd/pglog2parquet/row.go) beside the original file, in input order.
+By default, each input writes one [output](cmd/pglog2parquet/row.go) beside the original file (`db.csv.gz.postgres.parquet`), in input order.
 
-- `db.csv.gz.pgaudit.parquet` contains valid pgAudit SESSION and OBJECT events.
-- `db.csv.gz.postgres.parquet` contains everything else, including malformed audit messages.
+Each row includes `log_file` (relative path), `log_line` (one-based physical line in the decompressed input),
+all PostgreSQL log fields, and four optional nested struct columns populated when the message matches:
 
-Both outputs include `log_file` (relative path) and `log_line` (one-based physical line in the decompressed input).
+- `pgaudit` — valid pgAudit `SESSION` and `OBJECT` events
+- `autoexplain` — `contrib/auto_explain` plans and durations
+- `statement_log` — `log_statement`, `log_duration`, `log_min_duration_statement`, and bound parameters
+- `connection` — `log_connections` and `log_disconnections` lifecycle events
+
+When a message is parsed into one of these structs, `message` is set to `NULL` by default to avoid duplicating the payload; pass `--keep-message` to retain the raw `message` as well.
 
 Use `--skip-invalid` to skip and count malformed CSV or JSON entries. JSON recovery expects one object per line.
 An unterminated CSV quote can consume the rest of the file. Files with only invalid records fail.
 The converter replaces invalid UTF-8 with U+FFFD and reports the affected record count.
 
 ```sql
-SELECT "timestamp", "user", dbname, command, statement
-FROM read_parquet('logs/**/*.pgaudit.parquet')
-WHERE class = 'DDL';
+SELECT "timestamp", "user", dbname, pgaudit.command, pgaudit.statement
+FROM read_parquet('logs/**/*.postgres.parquet')
+WHERE pgaudit.class = 'DDL';
 ```
 
 Use `--out DIR` (`-o DIR`) to preserve relative paths under DIR. With multiple inputs, each keeps its top-level name.
-With `--format FORMAT -`, the command buffers stdin in a temporary file and names the output `stdin` plus the usual suffix.
+With `--format FORMAT -`, the command buffers stdin in a temporary file and names the output `stdin.postgres.parquet`.
 
 Convert completed logs on a filesystem that supports hard links. Reruns skip outputs when
-the source SHA-256, writer and settings match. Missing streams are rebuilt and stale outputs
-are removed when their stream becomes empty. Use `--force` to rebuild both outputs.
+the source SHA-256, writer and settings match. Use `--force` to rebuild.
 Empty inputs are skipped and never overwrite existing outputs.
 
 ## Tests

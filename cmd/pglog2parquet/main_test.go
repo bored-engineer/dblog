@@ -55,16 +55,21 @@ func TestDirectory(t *testing.T) {
 		}
 	}
 	rows := read(t, path)
-	if len(rows) != 2 || rows[0].SessionStart != nil || rows[1].Message != "AUDIT: malformed" {
-		t.Fatal(rows)
+	if len(rows) != 3 || rows[0].SessionStart != nil || rows[0].Message != "ready" || rows[0].PGAudit != nil {
+		t.Fatalf("%+v", rows)
 	}
-	audits, err := parquet.ReadFile[auditRow](path + ".pgaudit.parquet")
-	if err != nil || len(audits) != 1 {
-		t.Fatal(audits, err)
+	if rows[1].Message != "" || rows[1].PGAudit == nil {
+		t.Fatalf("expected parsed pgaudit with nulled message: %+v", rows[1])
 	}
-	a := audits[0]
-	if a.PID != 1333 || a.Rows == nil || *a.Rows != 0 || a.StatementID != 4294967297 || a.Statement != "SELECT 1,2" {
+	a := rows[1].PGAudit
+	if rows[1].PID != 1333 || a.Rows == nil || *a.Rows != 0 || a.StatementID != 4294967297 || a.Statement != "SELECT 1,2" {
 		t.Fatalf("%+v", a)
+	}
+	if rows[2].Message != "AUDIT: malformed" || rows[2].PGAudit != nil {
+		t.Fatalf("malformed audit should remain in message: %+v", rows[2])
+	}
+	if _, err := os.Stat(path + ".pgaudit.parquet"); !os.IsNotExist(err) {
+		t.Fatal("unexpected separate .pgaudit.parquet output")
 	}
 	r := read(t, json)[0]
 	if r.RemotePort != 65535 || r.TXID != 4294967295 || r.QueryID != -12345678901 || r.Timestamp.Nanosecond() != 123000000 || r.SessionStart == nil || r.SessionStart.Hour() != 3 {
@@ -98,36 +103,61 @@ func TestFailedReplacement(t *testing.T) {
 	}
 }
 
-func TestAuditOnlyAndRetry(t *testing.T) {
+func TestStructuredNestedStructsAndKeepMessage(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "db.json")
-	const audit = `{"timestamp":"2026-07-18 03:10:56.123 UTC","pid":123,"user":"alice","line_num":4,"txid":4294967295,"query_id":-42,"message":"AUDIT: OBJECT,1,2,READ,SELECT,TABLE,public.t,select,<none>"}`
-	const normal = `{"timestamp":"2026-07-18 03:10:57 UTC","pid":123,"message":"normal"}`
-	runOne := func(force bool) {
-		t.Helper()
-		if err := run(context.Background(), []string{path}, options{format: "auto", force: force}, io.Discard); err != nil {
-			t.Fatal(err)
+	lines := []string{
+		`{"timestamp":"2026-07-18 03:10:56.123 UTC","pid":123,"user":"alice","dbname":"shop","error_severity":"LOG","line_num":4,"txid":4294967295,"query_id":-42,"message":"AUDIT: OBJECT,1,2,READ,SELECT,TABLE,public.t,select,<none>"}`,
+		`{"timestamp":"2026-07-18 03:10:57.000 UTC","pid":123,"user":"alice","dbname":"shop","error_severity":"LOG","message":"duration: 12.500 ms  plan:\n{\"Query Text\": \"SELECT 1\", \"Plan\": {\"Node Type\": \"Result\"}}"}`,
+		`{"timestamp":"2026-07-18 03:10:58.000 UTC","pid":123,"user":"alice","dbname":"shop","error_severity":"LOG","message":"duration: 1.250 ms  execute s1: SELECT $1, $2","detail":"parameters: $1 = 'hi', $2 = NULL"}`,
+		`{"timestamp":"2026-07-18 03:10:59.000 UTC","pid":123,"error_severity":"LOG","message":"connection authorized: user=alice database=shop application_name=psql SSL enabled (protocol=TLSv1.3, cipher=TLS_AES_256_GCM_SHA384, bits=256)"}`,
+		`{"timestamp":"2026-07-18 03:11:00.000 UTC","pid":123,"error_severity":"LOG","message":"ordinary message"}`,
+	}
+	put(t, path, joinLines(lines))
+
+	// Default: parsed rows have nulled message.
+	if err := run(context.Background(), []string{path}, options{format: "auto"}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	rows := read(t, path)
+	if len(rows) != 5 {
+		t.Fatalf("got %d rows, want 5", len(rows))
+	}
+	if rows[0].Message != "" || rows[0].PGAudit == nil || rows[0].PGAudit.AuditType != "OBJECT" || rows[0].PGAudit.StatementID != 1 || rows[0].PGAudit.Rows != nil {
+		t.Fatalf("pgaudit row: %+v", rows[0])
+	}
+	if rows[1].Message != "" || rows[1].AutoExplain == nil || rows[1].AutoExplain.DurationUS != 12500 || rows[1].AutoExplain.Format != "json" || rows[1].AutoExplain.QueryText != "SELECT 1" || rows[1].AutoExplain.Plan == "" {
+		t.Fatalf("autoexplain row: %+v", rows[1])
+	}
+	if rows[2].Message != "" || rows[2].StatementLog == nil || rows[2].StatementLog.Kind != "execute" || rows[2].StatementLog.DurationUS == nil || *rows[2].StatementLog.DurationUS != 1250 || rows[2].StatementLog.StatementName != "s1" || len(rows[2].StatementLog.Parameters) != 2 || rows[2].StatementLog.Parameters[0].Value != "hi" || !rows[2].StatementLog.Parameters[1].Null {
+		t.Fatalf("statement_log row: %+v", rows[2])
+	}
+	if rows[3].Message != "" || rows[3].Connection == nil || rows[3].Connection.Event != "authorized" || rows[3].Connection.User != "alice" || !rows[3].Connection.SSL || rows[3].Connection.SSLProtocol != "TLSv1.3" || rows[3].Connection.SSLBits != 256 {
+		t.Fatalf("connection row: %+v", rows[3])
+	}
+	if rows[4].Message != "ordinary message" || rows[4].PGAudit != nil || rows[4].AutoExplain != nil || rows[4].StatementLog != nil || rows[4].Connection != nil {
+		t.Fatalf("ordinary row: %+v", rows[4])
+	}
+
+	// With keepMessage=true: provenance changes trigger rebuild and preserve raw message.
+	if err := run(context.Background(), []string{path}, options{format: "auto", keepMessage: true}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	kept := read(t, path)
+	if len(kept) != 5 {
+		t.Fatalf("got %d rows, want 5", len(kept))
+	}
+	for i := range 4 {
+		if kept[i].Message == "" {
+			t.Errorf("row %d: message was cleared under keepMessage=true", i)
 		}
 	}
-	pg, au := path+".postgres.parquet", path+".pgaudit.parquet"
-	put(t, path, audit)
-	runOne(false)
-	if _, err := os.Stat(pg); !os.IsNotExist(err) {
-		t.Fatal("unexpected ordinary file")
+}
+
+func joinLines(ss []string) string {
+	var b bytes.Buffer
+	for _, s := range ss {
+		b.WriteString(s)
+		b.WriteByte('\n')
 	}
-	a, err := parquet.ReadFile[auditRow](au)
-	if err != nil || len(a) != 1 || a[0].LineNum != 4 || a[0].TXID != 4294967295 || a[0].QueryID != -42 || a[0].Rows != nil || a[0].User != "alice" {
-		t.Fatal(a, err)
-	}
-	old, _ := os.Stat(au)
-	put(t, path, audit+"\n"+normal)
-	runOne(false)
-	now, err := os.Stat(au)
-	if err != nil || os.SameFile(old, now) || len(read(t, path)) != 1 {
-		t.Fatal("failed to refresh both streams")
-	}
-	put(t, path, normal)
-	runOne(false)
-	if _, err := os.Stat(au); !os.IsNotExist(err) {
-		t.Fatal("stale audit file")
-	}
+	return b.String()
 }

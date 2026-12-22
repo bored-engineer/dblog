@@ -111,21 +111,27 @@ func TestRerunDigest(t *testing.T) {
 	verifyFooter(t, path+".postgres.parquet", buf.Bytes())
 }
 
-func TestMissingSibling(t *testing.T) {
+func TestKeepMessageProvenance(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "db.log")
 	data := textLine + "2026-07-18 03:10:56 UTC::@:[1]:LOG:  AUDIT: SESSION,1,1,READ,SELECT,TABLE,t,SELECT,<none>\n"
 	put(t, path, data)
-	for _, missing := range []string{"", ".postgres.parquet", ".pgaudit.parquet"} {
-		if missing != "" {
-			if err := os.Remove(path + missing); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if _, err := runOutput(t, []string{path}, "auto", false); err != nil {
-			t.Fatal(err)
-		}
-		for _, suffix := range []string{".postgres.parquet", ".pgaudit.parquet"} {
-			verifyFooter(t, path+suffix, []byte(data))
-		}
+	dst := path + ".postgres.parquet"
+	if _, err := runOutput(t, []string{path}, "auto", false); err != nil {
+		t.Fatal(err)
 	}
+	verifyFooter(t, dst, []byte(data))
+	firstStat, err := os.Stat(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Switching --keep-message must rebuild even though input bytes match.
+	var out bytes.Buffer
+	if err := run(t.Context(), []string{path}, options{format: "auto", keepMessage: true}, &out); err != nil {
+		t.Fatal(err)
+	}
+	secondStat, err := os.Stat(dst)
+	if err != nil || os.SameFile(firstStat, secondStat) {
+		t.Fatal("keep-message change did not rebuild output")
+	}
+	verifyFooter(t, dst, []byte(data))
 }

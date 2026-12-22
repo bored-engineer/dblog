@@ -10,8 +10,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/parquet-go/parquet-go"
 )
 
 func TestDirectoryFilterAndProvenance(t *testing.T) {
@@ -34,12 +32,11 @@ func TestDirectoryFilterAndProvenance(t *testing.T) {
 	const rel = "nested/db.csv.1"
 	path := filepath.Join(dst, rel)
 	rows := read(t, path)
-	if len(rows) != 1 || rows[0].LogFile != rel || rows[0].LogLine != 2 {
+	if len(rows) != 2 || rows[0].LogFile != rel || rows[0].LogLine != 2 || rows[0].PGAudit != nil {
 		t.Fatal(rows)
 	}
-	audit, err := parquet.ReadFile[auditRow](path + ".pgaudit.parquet")
-	if err != nil || len(audit) != 1 || audit[0].LogFile != rel || audit[0].LogLine != 4 {
-		t.Fatal(audit, err)
+	if rows[1].LogFile != rel || rows[1].LogLine != 4 || rows[1].PGAudit == nil || rows[1].Message != "" {
+		t.Fatal(rows[1])
 	}
 	o.skipInvalid = false
 	if err := run(context.Background(), []string{root}, o, io.Discard); err == nil {
@@ -156,13 +153,13 @@ func TestEmptyFilesAndRealMain(t *testing.T) {
 
 	custom := filepath.Join(t.TempDir(), "custom.log")
 	outDir := t.TempDir()
-	put(t, custom, "1784344256.123 [77] alice/shop LOG:  hello custom\n")
+	put(t, custom, "1784344256.123 [77] alice/shop LOG:  statement: SELECT 1\n")
 	var stdout, stderr bytes.Buffer
-	if code := realMain([]string{custom, "--prefix", "%n [%p] %u/%d ", "-o", outDir}, &stdout, &stderr); code != 0 {
+	if code := realMain([]string{custom, "--prefix", "%n [%p] %u/%d ", "--keep-message", "-o", outDir}, &stdout, &stderr); code != 0 {
 		t.Fatalf("custom prefix exit %d: %s", code, stderr.String())
 	}
 	rows := read(t, filepath.Join(outDir, "custom.log"))
-	if len(rows) != 1 || rows[0].PID != 77 || rows[0].User != "alice" || rows[0].Dbname != "shop" || rows[0].Message != "hello custom" {
+	if len(rows) != 1 || rows[0].PID != 77 || rows[0].User != "alice" || rows[0].Dbname != "shop" || rows[0].Message != "statement: SELECT 1" || rows[0].StatementLog == nil || rows[0].StatementLog.SQL != "SELECT 1" {
 		t.Fatalf("%+v", rows)
 	}
 }

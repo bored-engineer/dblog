@@ -427,21 +427,14 @@ func TestRealLogs(t *testing.T) {
 			}
 			csvRows := read(t, filepath.Join(dir, "postgresql.csv"))
 			if strings.HasPrefix(d.Name(), "pgaudit") {
-				csvAudits, err := parquet.ReadFile[auditRow](filepath.Join(dir, "postgresql.csv.pgaudit.parquet"))
-				if err != nil || len(csvAudits) < 30 {
-					t.Fatalf("%d audit rows, %v", len(csvAudits), err)
+				auditCount := 0
+				for _, r := range csvRows {
+					if r.PGAudit != nil {
+						auditCount++
+					}
 				}
-				for _, ext := range []string{"log", "json"} {
-					audits, err := parquet.ReadFile[auditRow](filepath.Join(dir, "postgresql."+ext+".pgaudit.parquet"))
-					if err != nil || len(audits) != len(csvAudits) {
-						t.Fatalf("%s: %d audit rows, csv has %d: %v", ext, len(audits), len(csvAudits), err)
-					}
-					for i := range audits {
-						a, c := audits[i], csvAudits[i]
-						if a.Statement != c.Statement || a.Parameter != c.Parameter || a.Class != c.Class || a.StatementID != c.StatementID || (a.Rows == nil) != (c.Rows == nil) {
-							t.Errorf("%s audit row %d:\n%+v\ncsv:\n%+v", ext, i, a, c)
-						}
-					}
+				if auditCount < 30 {
+					t.Fatalf("got %d pgaudit rows, want >= 30", auditCount)
 				}
 			}
 			for _, ext := range []string{"log", "json"} {
@@ -454,6 +447,13 @@ func TestRealLogs(t *testing.T) {
 					stateCodeDiffers := rows[i].StateCode != csvRows[i].StateCode && (ext == "json" || rows[i].StateCode != "")
 					if rows[i].Message != csvRows[i].Message || rows[i].Statement != csvRows[i].Statement || rows[i].Detail != csvRows[i].Detail || stateCodeDiffers {
 						t.Errorf("%s row %d:\n%+v\ncsv:\n%+v", ext, i, rows[i], csvRows[i])
+					}
+					if (rows[i].PGAudit == nil) != (csvRows[i].PGAudit == nil) {
+						t.Errorf("%s row %d pgaudit presence mismatch", ext, i)
+					} else if a, c := rows[i].PGAudit, csvRows[i].PGAudit; a != nil {
+						if a.Statement != c.Statement || a.Parameter != c.Parameter || a.Class != c.Class || a.StatementID != c.StatementID || (a.Rows == nil) != (c.Rows == nil) {
+							t.Errorf("%s pgaudit row %d:\n%+v\ncsv:\n%+v", ext, i, a, c)
+						}
 					}
 				}
 			}

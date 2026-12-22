@@ -23,7 +23,6 @@ import (
 	_ "time/tzdata"
 
 	"github.com/bored-engineer/pglog"
-	"github.com/bored-engineer/pglog/pgaudit"
 	kzstd "github.com/klauspost/compress/zstd"
 	"github.com/parquet-go/parquet-go"
 	"github.com/parquet-go/parquet-go/compress/zstd"
@@ -31,9 +30,9 @@ import (
 )
 
 type options struct {
-	format, dir, prefix string
-	force, skipInvalid  bool
-	location            *time.Location
+	format, dir, prefix             string
+	force, skipInvalid, keepMessage bool
+	location                        *time.Location
 }
 
 func main() {
@@ -49,7 +48,8 @@ func realMain(args []string, stdout, stderr io.Writer) int {
 	flags.BoolVar(&o.skipInvalid, "skip-invalid", false, "skip malformed CSV and JSON records")
 	flags.StringVar(&o.format, "format", "auto", "input format (auto, text, csv, json)")
 	flags.StringVar(&o.prefix, "prefix", "", "custom PostgreSQL log_line_prefix for text logs")
-	flags.BoolVar(&o.force, "force", false, "refresh both outputs after conversion, removing stale outputs with no matching records")
+	flags.BoolVar(&o.keepMessage, "keep-message", false, "keep raw message column when parsed into pgaudit, autoexplain, statement_log, or connection")
+	flags.BoolVar(&o.force, "force", false, "replace existing output after successful conversion")
 	flags.Usage = func() {
 		fmt.Fprintln(stderr, "Usage: pglog2parquet [options] FILE|DIRECTORY|- ...")
 		flags.PrintDefaults()
@@ -309,18 +309,14 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 	}
 	raw := &sourceReader{ctx: ctx, file: src, sum: sha256.New()}
 	pg := output[row]{path: base + ".postgres.parquet"}
-	audit := output[auditRow]{path: base + ".pgaudit.parquet"}
 	defer pg.cleanup()
-	defer audit.cleanup()
 	if err := pg.prepare(); err != nil {
-		return err
-	}
-	if err := audit.prepare(); err != nil {
 		return err
 	}
 	meta := provenance(kind)
 	meta["source.path"] = filepath.ToSlash(relative)
 	meta["source.skip_invalid"] = strconv.FormatBool(o.skipInvalid)
+	meta["source.keep_message"] = strconv.FormatBool(o.keepMessage)
 	if o.location != nil {
 		meta["source.timezone"] = o.location.String()
 	} else {
@@ -329,28 +325,15 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 	if kind == "text" && o.prefix != "" {
 		meta["source.prefix"] = o.prefix
 	}
-	if !force && (pg.existing != nil || audit.existing != nil) {
+	if !force && pg.existing != nil {
 		if err := raw.preflight(); err != nil {
 			return err
 		}
-		// A matching footer can still have a missing sibling.
-		meta["output.streams"] = streams(pg.existing != nil, audit.existing != nil)
-		current := true
-		for _, dest := range []struct {
-			path, stream string
-			info         fs.FileInfo
-		}{{pg.path, "postgres", pg.existing}, {audit.path, "pgaudit", audit.existing}} {
-			if dest.info == nil {
-				continue
-			}
-			meta["output.stream"] = dest.stream
-			match, err := meta.matches(dest.path, raw.expected)
-			if err != nil {
-				return err
-			}
-			current = current && match && unchanged(dest.path, dest.info)
+		match, err := meta.matches(pg.path, raw.expected)
+		if err != nil {
+			return err
 		}
-		if current {
+		if match && unchanged(pg.path, pg.existing) {
 			if err := checkInput(path, before); err != nil {
 				return err
 			}
@@ -363,9 +346,9 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 		return err
 	}
 	defer closeInput()
-	stats, err := writeParquet(ctx, input, kind, meta["source.path"], o, &pg, &audit)
+	stats, err := writeParquet(ctx, input, kind, meta["source.path"], o, &pg)
 	if errors.Is(err, errEmpty) {
-		if pg.existing != nil || audit.existing != nil {
+		if pg.existing != nil {
 			return errors.New("input has no records; previous output retained")
 		}
 		fmt.Fprintln(out, "skipped", display, "(empty)")
@@ -374,13 +357,7 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 	if err != nil {
 		return err
 	}
-	meta["output.streams"] = streams(pg.count > 0, audit.count > 0)
-	meta["output.stream"] = "postgres"
 	if err := pg.finish(meta, raw); err != nil {
-		return err
-	}
-	meta["output.stream"] = "pgaudit"
-	if err := audit.finish(meta, raw); err != nil {
 		return err
 	}
 	if testHookConverted != nil {
@@ -401,9 +378,6 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 	if stats.repaired > 0 {
 		fmt.Fprintf(out, "%s: replaced invalid UTF-8 with U+FFFD in %d records\n", display, stats.repaired)
 	}
-	if err := audit.publish(force, out); err != nil {
-		return err
-	}
 	return pg.publish(force, out)
 }
 
@@ -422,16 +396,6 @@ func checkInput(path string, before os.FileInfo) error {
 		return errors.New("input changed during conversion")
 	}
 	return nil
-}
-
-func streams(pg, audit bool) string {
-	if pg && audit {
-		return "postgres,pgaudit"
-	}
-	if pg {
-		return "postgres"
-	}
-	return "pgaudit"
 }
 
 type output[T any] struct {
@@ -558,7 +522,7 @@ type convertStats struct {
 	repaired int
 }
 
-func writeParquet(ctx context.Context, src io.Reader, kind, relative string, o options, pg *output[row], audit *output[auditRow]) (stats convertStats, err error) {
+func writeParquet(ctx context.Context, src io.Reader, kind, relative string, o options, pg *output[row]) (stats convertStats, err error) {
 	var s pglog.Scanner
 	switch kind {
 	case "text":
@@ -610,12 +574,8 @@ func writeParquet(ctx context.Context, src io.Reader, kind, relative string, o o
 		}
 		r.LogFile = relative
 		r.LogLine = s.Line()
-		if a, ok := pgaudit.Parse(entry); ok {
-			err = audit.add(makeAuditRow(r, a))
-		} else {
-			err = pg.add(r)
-		}
-		if err != nil {
+		attachParsed(&r, entry, o.keepMessage)
+		if err := pg.add(r); err != nil {
 			return convertStats{}, err
 		}
 	}
@@ -627,7 +587,7 @@ func writeParquet(ctx context.Context, src io.Reader, kind, relative string, o o
 	} else {
 		stats.invalid += s.Skipped()
 	}
-	if pg.count+audit.count == 0 {
+	if pg.count == 0 {
 		if stats.invalid > 0 {
 			return stats, fmt.Errorf("no valid records (%d invalid skipped)", stats.invalid)
 		}
