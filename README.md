@@ -4,7 +4,7 @@ Convert PostgreSQL logs (`stderr`, `csvlog`, `jsonlog`) to Zstandard-compressed 
 
 ## Install
 
-Requires Go 1.25 or later.
+Requires Go 1.26.3 or later.
 
 ```sh
 go install github.com/bored-engineer/pglog/cmd/pglog2parquet@latest
