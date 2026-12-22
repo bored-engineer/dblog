@@ -65,7 +65,7 @@ jobs:
             fi
             rm -rf "$stage"
           done
-          (cd dist && sha256sum *.tar.gz *.zip > checksums.txt)
+          (cd dist && sha256sum -- *.tar.gz *.zip > checksums.txt)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
@@ -87,9 +87,12 @@ jobs:
         with:
           name: dist
           path: dist
-      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      - name: Verify checksums
+        run: cd dist && sha256sum --check --strict checksums.txt
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-checksums: dist/checksums.txt
+          subject-path: dist/*
       - name: Publish release
         env:
           GH_REPO: ${{ github.repository }}

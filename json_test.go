@@ -34,7 +34,7 @@ func TestJSONErrorLog(t *testing.T) {
 }
 
 func TestJSONInvalid(t *testing.T) {
-	for _, bad := range []string{`{"msg":"secret"`, `{"time":"secret","msg":"x"}`, `{"msg":"x","thread":1.2}`, `null`, `{}`, `[]`, `{"msg":"x"}{}`} {
+	for _, bad := range []string{`{"msg":"secret"`, `{"time":"secret","msg":"x"}`, `{"ts":9223372036854775807,"msg":"x"}`, `{"ts":-999999999999999999,"msg":"x"}`, `{"msg":"x","thread":1.2}`, `null`, `{}`, `[]`, `{"msg":"x"}{}`} {
 		s := NewScanner(strings.NewReader("{\"msg\":\"ok\"}\n\n"+bad), JSONLog)
 		if !s.Scan() || s.Scan() || s.Err() == nil || !strings.Contains(s.Err().Error(), "line 3") || strings.Contains(s.Err().Error(), "secret") {
 			t.Fatal(bad, s.Err())

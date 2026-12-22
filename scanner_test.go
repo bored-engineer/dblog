@@ -113,8 +113,10 @@ func TestCRLF(t *testing.T) {
 func TestErrorLogVariants(t *testing.T) {
 	entries, _, s := scanAll(t, ErrorLog, "2026-01-01T00:00:00Z 1 [Note] [Entrypoint] hello\n"+
 		"2026-01-01T00:00:01.000000Z mysqld_safe Logging to '/var/log/mysqld.log'.\n"+
-		"2026-01-01T00:00:02Z 2 [ERROR] [MY-012345] no component\n")
-	if s.Err() != nil || len(entries) != 3 {
+		"2026-01-01T00:00:02Z 2 [ERROR] [MY-012345] no component\n"+
+		"2026-01-01T00:00:03.000000Z mariadbd-safe Starting mariadbd daemon\n"+
+		"2026-01-01T00:00:04.000000Z 0x7f971c063700  InnoDB: Assertion failure\n")
+	if s.Err() != nil || len(entries) != 5 {
 		t.Fatal(entries, s.Err())
 	}
 	if e := entries[0]; e.Component != "" || e.Message != "[Entrypoint] hello" || e.Severity != "Note" {
@@ -124,6 +126,12 @@ func TestErrorLogVariants(t *testing.T) {
 		t.Fatalf("%+v", e)
 	}
 	if e := entries[2]; e.Code != "MY-012345" || e.Component != "" || e.Message != "no component" {
+		t.Fatalf("%+v", e)
+	}
+	if e := entries[3]; e.Component != "mariadbd-safe" || e.Message != "Starting mariadbd daemon" {
+		t.Fatalf("%+v", e)
+	}
+	if e := entries[4]; e.ThreadID != "0x7f971c063700" || e.Message != "InnoDB: Assertion failure" {
 		t.Fatalf("%+v", e)
 	}
 	if s.Skipped() != 0 {
@@ -350,6 +358,16 @@ func TestSlowLogExtraSetHeaders(t *testing.T) {
 	}
 	if e := entries[1]; e.Message != "SELECT 1;" {
 		t.Fatalf("%+v", e)
+	}
+	// Combined comma-separated SET lines (File_query_log::write_slow in sql/log.cc).
+	const combined = "# User@Host: a[a] @ h []  Id: 7\n" +
+		"# Query_time: 1.0  Lock_time: 0.0 Rows_sent: 0  Rows_examined: 0\n" +
+		"use shop;\n" +
+		"SET last_insert_id=1,insert_id=42,timestamp=1767225600;\n" +
+		"INSERT INTO orders (name) VALUES ('foo');\n"
+	entries, _, _ = scanIn(t, SlowLog, nil, combined)
+	if len(entries) != 1 || entries[0].Database != "shop" || entries[0].Message != "INSERT INTO orders (name) VALUES ('foo');" || !entries[0].Timestamp.Equal(time.Unix(1767225600, 0).UTC()) {
+		t.Fatalf("combined SET: %+v", entries)
 	}
 	// Out-of-range fallback SET timestamp is ignored rather than producing an unrepresentable year.
 	entries, _, _ = scanIn(t, SlowLog, nil, "# User@Host: a[a] @ h []\nSET timestamp=9999999999999999;\nSELECT 1;\n")

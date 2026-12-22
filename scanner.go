@@ -95,9 +95,10 @@ const (
 var (
 	// Require an error code before the component to avoid consuming bracketed message text.
 	errorStart = regexp.MustCompile(`^` + stamp + `\s+(\d+)\s+\[([^\]]+)\]\s+(?:\[(MY-\d+)\]\s+(?:\[([^\]]+)\]\s+)?)?(.*)$`)
-	safeStart  = regexp.MustCompile(`^` + anyStamp + `\s+mysqld_safe\s+(.*)$`)
-	// Empty groups align legacy captures with errorStart. InnoDB thread IDs can be hex (with or without 0x).
-	errorLegacy  = regexp.MustCompile(`^(` + legacyStamp + `)\s+(?:(\d+|(?:0x)?[0-9a-fA-F]{8,})\s+)?(?:\[([^\]]+)\]\s+)?()()(.*)$`)
+	safeStart  = regexp.MustCompile(`^` + anyStamp + `\s+(mysqld_safe|mariadbd[-_]safe)\s+(.*)$`)
+	// Empty groups align legacy captures with errorStart. InnoDB thread IDs can be hex (with or without 0x),
+	// and MySQL 5.7/InnoDB may pair RFC3339 timestamps with hex thread handles.
+	errorLegacy  = regexp.MustCompile(`^` + anyStamp + `\s+(?:(\d+|(?:0x)?[0-9a-fA-F]{8,})\s+)?(?:\[([^\]]+)\]\s+)?()()(.*)$`)
 	generalStart = regexp.MustCompile(`^` + anyStamp + `\s+(\d+)\s+([^\t]+)(?:\t(.*))?$`)
 	// MySQL/MariaDB always write a tab after Command (even for Quit); requiring it avoids splitting tab-indented SQL.
 	generalRepeat = regexp.MustCompile(`^(\t\t)[ ]*(\d+) +([^\t]+)\t(.*)$`)
@@ -376,7 +377,7 @@ func (s *Scanner) Scan() bool {
 		m := h.m
 		switch {
 		case h.kind == headSafe:
-			e.Component, e.Message = "mysqld_safe", m[2]
+			e.Component, e.Message = m[2], m[3]
 		case s.stream == ErrorLog:
 			e.ThreadID, e.Severity, e.Code, e.Component, e.Message = m[2], m[3], m[4], m[5], m[6]
 		case s.stream == GeneralLog:
@@ -457,23 +458,27 @@ func parseSlow(e *Entry, tail string) {
 			parseSlowStats(e, line)
 		case strings.HasPrefix(line, "use ") && strings.HasSuffix(line, ";") && hasSlowTimestamp(rest):
 			e.Database = unquoteIdent(strings.TrimSuffix(strings.TrimPrefix(line, "use "), ";"))
-		case isSlowExtraSet(line) && header(rest):
-			// Server-injected SET last_insert_id/insert_id/pseudo_thread_id precedes SET timestamp.
-		case strings.HasPrefix(line, "SET timestamp="):
-			// Before the first "# Time:", fall back to the statement start time.
-			if e.Timestamp.IsZero() {
-				if ts := number(strings.TrimSuffix(strings.TrimPrefix(line, "SET timestamp="), ";")); ts != nil {
-					if t := time.Unix(*ts, 0).UTC(); t.Year() >= 1 && t.Year() <= 9999 {
-						e.Timestamp = t
+		default:
+			if ts, hasTS, ok := parseSlowSet(line); ok {
+				if hasTS {
+					// Before the first "# Time:", fall back to the statement start time.
+					if e.Timestamp.IsZero() && ts != nil {
+						if t := time.Unix(*ts, 0).UTC(); t.Year() >= 1 && t.Year() <= 9999 {
+							e.Timestamp = t
+						}
 					}
+					// Administrator commands follow SET timestamp in place of a query.
+					if !strings.HasPrefix(rest, "# administrator command:") {
+						e.Message = rest
+						return
+					}
+					break
+				}
+				if header(rest) {
+					// Server-injected SET last_insert_id/insert_id/pseudo_thread_id precedes SET timestamp.
+					break
 				}
 			}
-			// Administrator commands follow SET timestamp in place of a query.
-			if !strings.HasPrefix(rest, "# administrator command:") {
-				e.Message = rest
-				return
-			}
-		default:
 			e.Message = tail
 			return
 		}
@@ -481,26 +486,46 @@ func parseSlow(e *Entry, tail string) {
 	}
 }
 
-func isSlowExtraSet(line string) bool {
-	if !strings.HasSuffix(line, ";") {
-		return false
+// parseSlowSet parses server-injected slow log SET lines, which MySQL writes
+// either individually or comma-separated (e.g. "SET insert_id=42,timestamp=1;").
+func parseSlowSet(line string) (ts *int64, hasTS bool, ok bool) {
+	body, ok := strings.CutPrefix(line, "SET ")
+	if !ok {
+		return nil, false, false
 	}
-	for _, prefix := range []string{"SET last_insert_id=", "SET insert_id=", "SET pseudo_thread_id="} {
-		if v, ok := strings.CutPrefix(line, prefix); ok {
-			return number(strings.TrimSuffix(v, ";")) != nil
+	body, ok = strings.CutSuffix(body, ";")
+	if !ok || body == "" {
+		return nil, false, false
+	}
+	for part := range strings.SplitSeq(body, ",") {
+		key, val, found := strings.Cut(part, "=")
+		if !found {
+			return nil, false, false
+		}
+		n := number(val)
+		if n == nil {
+			return nil, false, false
+		}
+		switch key {
+		case "timestamp":
+			ts, hasTS = n, true
+		case "last_insert_id", "insert_id", "pseudo_thread_id":
+		default:
+			return nil, false, false
 		}
 	}
-	return false
+	return ts, hasTS, true
 }
 
 func hasSlowTimestamp(rest string) bool {
 	for rest != "" {
 		line, next, _ := strings.Cut(rest, "\n")
-		if strings.HasPrefix(line, "SET timestamp=") {
-			return true
-		}
-		if !isSlowExtraSet(line) {
+		_, hasTS, ok := parseSlowSet(line)
+		if !ok {
 			return false
+		}
+		if hasTS {
+			return true
 		}
 		rest = next
 	}

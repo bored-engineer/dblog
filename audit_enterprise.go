@@ -161,6 +161,16 @@ type enterpriseAuditEnvelope struct {
 	} `json:"shutdown_data"`
 	// Percona releases before 8.4.10 write server_id at the top level.
 	ServerID flexInt64 `json:"server_id"`
+	// MariaDB Enterprise server_audit_log_format=JSON fields.
+	ServerHost    string    `json:"serverhost"`
+	Username      string    `json:"username"`
+	Host          string    `json:"host"`
+	ConnectionID2 flexInt64 `json:"connectionid"`
+	QueryID       flexInt64 `json:"queryid"`
+	Operation     string    `json:"operation"`
+	Database      string    `json:"database"`
+	Object        string    `json:"object"`
+	RetCode       flexInt32 `json:"retcode"`
 }
 
 type perconaAuditRecord struct {
@@ -234,8 +244,10 @@ func parseAuditTimestamp(s string, loc *time.Location) (time.Time, error) {
 	if loc == nil {
 		loc = time.UTC
 	}
-	if t, err := time.ParseInLocation("2006-01-02 15:04:05", s, loc); err == nil {
-		return t.UTC(), nil
+	for _, layout := range []string{"2006-01-02 15:04:05", "20060102 15:04:05"} {
+		if t, err := time.ParseInLocation(layout, s, loc); err == nil {
+			return t.UTC(), nil
+		}
 	}
 	return time.Time{}, errors.New("invalid audit timestamp")
 }
@@ -284,7 +296,25 @@ func parseEnterpriseAuditJSON(raw []byte, loc *time.Location) (AuditEntry, bool)
 	}
 
 	if env.Class == "" && env.Event == "" {
-		return AuditEntry{}, false
+		if env.Operation == "" {
+			return AuditEntry{}, false
+		}
+		ts, err := parseAuditTimestamp(env.Timestamp, loc)
+		if err != nil {
+			return AuditEntry{}, false
+		}
+		return AuditEntry{
+			Timestamp:    ts,
+			ServerHost:   env.ServerHost,
+			Username:     env.Username,
+			Host:         env.Host,
+			ConnectionID: env.ConnectionID2.val,
+			QueryID:      env.QueryID.val,
+			Operation:    env.Operation,
+			Database:     env.Database,
+			Object:       env.Object,
+			ReturnCode:   int32(env.RetCode),
+		}, true
 	}
 	// These timestamps are documented as UTC but carry no suffix.
 	ts, err := parseAuditTimestamp(env.Timestamp, time.UTC)

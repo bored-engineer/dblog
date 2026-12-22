@@ -230,7 +230,7 @@ func run(paths []string, o options, out io.Writer) error {
 	}
 	var ch chan fileJob
 	var wg sync.WaitGroup
-	if o.jobs > 1 {
+	if o.jobs > 1 && !o.dryRun {
 		ch = make(chan fileJob, o.jobs)
 		for range o.jobs {
 			wg.Add(1)
@@ -519,6 +519,8 @@ func (r *lz4Reader) Read(p []byte) (int, error) {
 	}
 }
 
+var sniffLimit = 64 << 20
+
 // sniffJSON identifies whether a JSON file is a MySQL JSON error log ("json"),
 // a MySQL Enterprise / Percona JSON audit log ("audit"), or unrelated ("").
 // Empty files return "json" so convert handles them as nonfatal empty logs.
@@ -539,12 +541,12 @@ func sniffJSON(path string, o options) (string, error) {
 	}
 	defer closeInput()
 	cr := &contextReader{ctx: o.ctx, r: r}
-	s := mysqllog.NewAuditScanner(io.LimitReader(cr, 64<<20))
+	s := mysqllog.NewAuditScanner(io.LimitReader(cr, int64(sniffLimit)))
 	s.SkipInvalid = true
 	s.KeepRaw = true
 	for s.Scan() {
 		e := s.Entry()
-		if e.Class != "" || strings.Contains(e.Raw, `"audit_record"`) {
+		if e.Class != "" || strings.Contains(e.Raw, `"audit_record"`) || (strings.Contains(e.Raw, `"operation"`) && strings.Contains(e.Raw, `"connectionid"`)) {
 			return "audit", nil
 		}
 	}
@@ -583,8 +585,9 @@ func sniffJSONLines(path string, o options) (string, error) {
 		return "", err
 	}
 	defer closeInput()
-	lines := bufio.NewScanner(r)
-	lines.Buffer(make([]byte, 64<<10), 64<<20)
+	cr := &contextReader{ctx: o.ctx, r: r}
+	lines := bufio.NewScanner(io.LimitReader(cr, int64(sniffLimit)))
+	lines.Buffer(make([]byte, min(64<<10, sniffLimit)), sniffLimit)
 	first, empty, sawArray, partial := true, true, false, false
 	for lines.Scan() {
 		if err := o.ctx.Err(); err != nil {
@@ -617,7 +620,9 @@ func sniffJSONLines(path string, o options) (string, error) {
 		}
 		var fields map[string]json.RawMessage
 		if json.Valid(candidate) && json.Unmarshal(candidate, &fields) == nil {
-			if fields["audit_record"] != nil || (fields["class"] != nil && fields["event"] != nil && fields["timestamp"] != nil) {
+			if fields["audit_record"] != nil ||
+				(fields["class"] != nil && fields["event"] != nil && fields["timestamp"] != nil) ||
+				(fields["operation"] != nil && fields["connectionid"] != nil && fields["timestamp"] != nil) {
 				return "audit", nil
 			}
 			if !sawArray && (fields["msg"] != nil || fields["err_code"] != nil || fields["err_symbol"] != nil) {
@@ -631,10 +636,13 @@ func sniffJSONLines(path string, o options) (string, error) {
 			partial = true
 		}
 	}
-	if empty {
-		return "json", lines.Err()
+	if empty && cr.err == nil && lines.Err() == nil {
+		return "json", nil
 	}
-	return "", lines.Err()
+	if errors.Is(lines.Err(), bufio.ErrTooLong) {
+		return "", nil
+	}
+	return "", cr.err
 }
 
 var (

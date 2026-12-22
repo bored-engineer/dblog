@@ -228,6 +228,22 @@ func TestAuditJSONConnectionAttributesAndExtraClasses(t *testing.T) {
 	}
 }
 
+func TestMariaDBEnterpriseAuditJSON(t *testing.T) {
+	const in = `{"timestamp":"20260606 12:00:00","serverhost":"db-01","username":"root","host":"192.168.1.50:54321","connectionid":42,"queryid":105,"operation":"QUERY","database":"employees","object":"SELECT * FROM t1","retcode":0}` + "\n"
+	berlin := time.FixedZone("+02:00", 7200)
+	entries, _, s := scanAudit(in, func(s *AuditScanner) { s.Location = berlin })
+	if s.Err() != nil || len(entries) != 1 {
+		t.Fatalf("entries=%+v err=%v", entries, s.Err())
+	}
+	e := entries[0]
+	if !e.Timestamp.Equal(time.Date(2026, 6, 6, 10, 0, 0, 0, time.UTC)) ||
+		e.ServerHost != "db-01" || e.Username != "root" || e.Host != "192.168.1.50:54321" ||
+		e.ConnectionID != 42 || e.QueryID != 105 || e.Operation != "QUERY" ||
+		e.Database != "employees" || e.Object != "SELECT * FROM t1" || e.ReturnCode != 0 {
+		t.Fatalf("%+v", e)
+	}
+}
+
 func TestAuditKeepRaw(t *testing.T) {
 	const csv = "20260101 00:00:00,h,u,host,1,2,CONNECT,,,0"
 	for _, in := range []string{csv, jsonPretty[2:], strings.TrimSpace(xmlRecord)} {

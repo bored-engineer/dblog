@@ -47,11 +47,13 @@ func TestDetectRotatedNames(t *testing.T) {
 func TestJSONSniffing(t *testing.T) {
 	pretty := "[\n  {\n    " + strings.ReplaceAll(strings.Trim(auditEvent, "{}"), ",", ",\n    ") + "\n  }"
 	prettyPercona := "{\n  \"audit_record\": {\n    \"name\": \"Query\",\n    \"record\": \"1_2026-01-01T00:00:00\",\n    \"timestamp\": \"2026-01-01T03:04:05 UTC\",\n    \"sqltext\": \"SELECT 1\"\n  }\n}\n"
+	mariadbJSON := `{"timestamp":"20260606 12:00:00","serverhost":"db-01","username":"root","host":"localhost","connectionid":42,"queryid":1,"operation":"QUERY","database":"shop","object":"SELECT 1","retcode":0}` + "\n"
 	for _, tc := range []struct{ name, data, suffix, wantOp string }{
 		{"one-line audit", "[\n" + auditEvent + "\n]\n", ".mysql_audit.parquet", "startup"},
 		{"pretty audit", pretty + "\n]\n", ".mysql_audit.parquet", "startup"},
 		{"active pretty audit", pretty + ",\n", ".mysql_audit.parquet", "startup"},
 		{"pretty percona audit", prettyPercona, ".mysql_audit.parquet", "Query"},
+		{"mariadb json audit", mariadbJSON, ".mysql_audit.parquet", "QUERY"},
 	} {
 		for _, explicit := range []bool{false, true} {
 			dir := t.TempDir()
@@ -76,14 +78,28 @@ func TestJSONSniffing(t *testing.T) {
 	if err := run([]string{dir}, options{format: "auto"}, io.Discard); err == nil || !strings.Contains(err.Error(), "line 1") {
 		t.Fatal(err)
 	}
-	// Unrelated documents are still skipped.
+	// Unrelated documents are still skipped, including single-line files exceeding sniffLimit.
 	dir = t.TempDir()
 	writeFile(t, filepath.Join(dir, "a.json"), "{\n \"items\": [\n  {\"msg\": \"x\"}\n ]\n}\n")
 	writeFile(t, filepath.Join(dir, "b.json"), "[\n {\n  \"timestamp\": \"2026-01-01 00:00:00\",\n  \"event\": \"x\"\n }\n]\n")
+	writeFile(t, filepath.Join(dir, "huge.json"), `{"blob":"`+strings.Repeat("x", 2048)+`"}`)
 	writeFile(t, filepath.Join(dir, "error.log"), errorLine)
+	defer func(v int) { sniffLimit = v }(sniffLimit)
+	sniffLimit = 1024
 	var out bytes.Buffer
-	if err := run([]string{dir}, options{format: "auto"}, &out); err != nil || strings.Count(out.String(), "not a MySQL JSON log") != 2 {
+	if err := run([]string{dir}, options{format: "auto"}, &out); err != nil || strings.Count(out.String(), "not a MySQL JSON log") != 3 {
 		t.Fatal(err, out.String())
+	}
+	// A single-line audit array longer than sniffLimit still falls back to AuditScanner.
+	dir = t.TempDir()
+	array := "[" + strings.Repeat(auditEvent+",", 20) + auditEvent + "]"
+	writeFile(t, filepath.Join(dir, "minified.json"), array)
+	if err := run([]string{dir}, options{format: "auto"}, io.Discard); err != nil {
+		t.Fatalf("minified audit array: %v", err)
+	}
+	rows, err := parquet.ReadFile[mysqlparquet.AuditRow](filepath.Join(dir, "minified.json.mysql_audit.parquet"))
+	if err != nil || len(rows) != 21 {
+		t.Fatalf("minified rows=%d err=%v", len(rows), err)
 	}
 }
 
