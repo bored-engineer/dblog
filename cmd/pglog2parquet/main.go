@@ -50,9 +50,9 @@ func realMain(args []string, stdout, stderr io.Writer) int {
 	var o options
 	flags.StringVarP(&o.dir, "out", "o", "", "output directory")
 	zone := flags.String("timezone", "", "IANA zone for named log abbreviations")
-	flags.BoolVar(&o.skipInvalid, "skip-invalid", false, "skip malformed CSV and JSON records and text lines with invalid timestamps")
-	flags.StringVar(&o.format, "format", "auto", "input format (auto, text, csv, json)")
-	flags.StringVar(&o.prefix, "prefix", "", "custom PostgreSQL log_line_prefix for text logs")
+	flags.BoolVar(&o.skipInvalid, "skip-invalid", false, "skip malformed or oversized records and text lines with invalid timestamps, and accept files that mostly do not match the log_line_prefix")
+	flags.StringVar(&o.format, "format", "auto", "input format (auto, text, csv, json, syslog, cloud)")
+	flags.StringVar(&o.prefix, "prefix", "", "custom PostgreSQL log_line_prefix for text, syslog and cloud logs")
 	flags.BoolVar(&o.keepMessage, "keep-message", false, "keep raw message column when parsed into pgaudit, autoexplain, statement_log, or connection")
 	flags.BoolVar(&o.removeSource, "remove-source", false, "remove each source file after converting it completely")
 	flags.BoolVar(&o.dryRun, "dry-run", false, "list planned outputs and ignored files without converting")
@@ -141,7 +141,25 @@ func prefixHasTime(prefix string) bool {
 	return false
 }
 
-func validFormat(s string) bool { return s == "auto" || s == "text" || s == "csv" || s == "json" }
+func validFormat(s string) bool {
+	switch s {
+	case "auto", "text", "csv", "json", "syslog", "cloud":
+		return true
+	}
+	return false
+}
+
+// nameKind is the format that detect reports for files of format. Syslog and
+// cloud files share names with the plain ones, so they are never detected.
+func nameKind(format string) string {
+	switch format {
+	case "syslog":
+		return "text"
+	case "cloud":
+		return "json"
+	}
+	return format
+}
 
 // compressionSuffixes are stripped before detecting the format; the
 // compression itself is detected from the file's first bytes.
@@ -251,7 +269,7 @@ func run(ctx context.Context, paths []string, o options, out io.Writer) error {
 			return
 		}
 		if format != "auto" {
-			if !explicit && kind != format {
+			if !explicit && kind != nameKind(format) {
 				return
 			}
 			kind = format
@@ -401,9 +419,12 @@ func unwrapPathError(err error) error {
 
 func decompress(path string, r io.Reader) (io.Reader, func(), error) {
 	br := bufio.NewReader(r)
-	magic, _ := br.Peek(6)
+	magic, err := br.Peek(6)
 	nop := func() {}
 	switch {
+	case len(magic) == 0 && err == io.EOF:
+		// Rotation can leave an empty file under a compressed name.
+		return br, nop, nil
 	case bytes.HasPrefix(magic, []byte{0x1f, 0x8b}):
 		gz, err := gzip.NewReader(br)
 		if err != nil {
@@ -496,14 +517,14 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 	} else {
 		meta["source.timezone"] = "strict"
 	}
-	if kind == "text" && o.prefix != "" {
+	if o.prefix != "" && kind != "csv" && kind != "json" {
 		meta["source.prefix"] = o.prefix
 	}
 	if !force && pg.existing != nil {
 		if err := raw.preflight(); err != nil {
 			return err
 		}
-		match, complete, err := meta.matches(pg.path, raw.expected)
+		match, lost, err := meta.matches(pg.path, raw.expected)
 		if err != nil {
 			return err
 		}
@@ -515,9 +536,12 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 				return err
 			}
 			fmt.Fprintln(out, "skipped", display)
+			if lost.dropped != "0" {
+				fmt.Fprintf(out, "%s: existing output lacks %s lines or records\n", display, lost.dropped)
+			}
 			if o.removeSource && display != "stdin" {
 				_ = src.Close()
-				return removeSource(path, display, before, complete, out)
+				return removeSource(path, display, before, lost.reason(), out)
 			}
 			return nil
 		}
@@ -538,7 +562,11 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 	if err != nil {
 		return err
 	}
-	meta[droppedKey] = strconv.FormatInt(stats.skipped+stats.invalid, 10)
+	lost := loss{
+		dropped:  strconv.FormatInt(stats.skipped+stats.invalid, 10),
+		repaired: strconv.Itoa(stats.repaired),
+	}
+	meta[droppedKey], meta[repairedKey] = lost.dropped, lost.repaired
 	if err := pg.finish(meta, raw); err != nil {
 		return err
 	}
@@ -554,6 +582,9 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 	if stats.skipped > 0 {
 		fmt.Fprintf(out, "%s: skipped %d unrecognized lines\n", display, stats.skipped)
 	}
+	if stats.mismatched > 0 {
+		fmt.Fprintf(out, "%s: %d of them look like PostgreSQL records with another log_line_prefix; see --prefix\n", display, stats.mismatched)
+	}
 	if stats.invalid > 0 {
 		fmt.Fprintf(out, "%s: %d invalid skipped\n", display, stats.invalid)
 	}
@@ -568,14 +599,15 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 	}
 	if o.removeSource && display != "stdin" {
 		_ = src.Close()
-		return removeSource(path, display, before, stats.skipped+stats.invalid == 0, out)
+		return removeSource(path, display, before, lost.reason(), out)
 	}
 	return nil
 }
 
 // removeSource deletes a converted file unless that would lose data: when
-// some of it is not in the output, or it is only a link to the log.
-func removeSource(path, display string, before os.FileInfo, complete bool, out io.Writer) error {
+// some of it is not in the output, which lost explains, or it is only a link
+// to the log.
+func removeSource(path, display string, before os.FileInfo, lost string, out io.Writer) error {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return err
@@ -584,8 +616,8 @@ func removeSource(path, display string, before os.FileInfo, complete bool, out i
 		fmt.Fprintf(out, "%s: source kept, it is a symbolic link\n", display)
 		return nil
 	}
-	if !complete {
-		fmt.Fprintf(out, "%s: source kept, some lines were not converted\n", display)
+	if lost != "" {
+		fmt.Fprintf(out, "%s: source kept, %s\n", display, lost)
 		return nil
 	}
 	if err := checkInput(path, before); err != nil {
@@ -745,24 +777,42 @@ func syncDir(dir string) {
 }
 
 type convertStats struct {
-	invalid  int64
-	skipped  int64
-	repaired int
+	invalid int64
+	skipped int64
+	// mismatched counts the skipped lines that look like PostgreSQL records.
+	mismatched int64
+	repaired   int
 }
 
 func writeParquet(ctx context.Context, src io.Reader, kind, relative string, o options, pg *output[pgparquet.Row]) (stats convertStats, err error) {
 	var s pglog.Scanner
 	switch kind {
 	case "text":
-		var scanner *pglog.TextScanner
+		scanner := pglog.NewTextScanner(src)
 		if o.prefix != "" {
-			var err error
-			scanner, err = pglog.NewTextScannerWithPrefix(src, o.prefix)
-			if err != nil {
+			if scanner, err = pglog.NewTextScannerWithPrefix(src, o.prefix); err != nil {
 				return convertStats{}, err
 			}
-		} else {
-			scanner = pglog.NewTextScanner(src)
+		}
+		scanner.Location = o.location
+		scanner.SkipInvalid = o.skipInvalid
+		s = scanner
+	case "syslog":
+		scanner := pglog.NewSyslogScanner(src)
+		if o.prefix != "" {
+			if scanner, err = pglog.NewSyslogScannerWithPrefix(src, o.prefix); err != nil {
+				return convertStats{}, err
+			}
+		}
+		scanner.Location = o.location
+		scanner.SkipInvalid = o.skipInvalid
+		s = scanner
+	case "cloud":
+		scanner := pglog.NewCloudScanner(src)
+		if o.prefix != "" {
+			if scanner, err = pglog.NewCloudScannerWithPrefix(src, o.prefix); err != nil {
+				return convertStats{}, err
+			}
 		}
 		scanner.Location = o.location
 		scanner.SkipInvalid = o.skipInvalid
@@ -807,8 +857,8 @@ func writeParquet(ctx context.Context, src io.Reader, kind, relative string, o o
 	if err := s.Err(); err != nil {
 		return convertStats{}, fmt.Errorf("record %d: %w", n+1, err)
 	}
-	if ts, ok := s.(*pglog.TextScanner); ok {
-		stats.skipped = ts.Skipped()
+	if ts, ok := s.(interface{ Mismatched() int64 }); ok {
+		stats.skipped, stats.mismatched = s.Skipped(), ts.Mismatched()
 	} else {
 		stats.invalid += s.Skipped()
 	}
@@ -820,6 +870,10 @@ func writeParquet(ctx context.Context, src io.Reader, kind, relative string, o o
 			return convertStats{}, fmt.Errorf("no PostgreSQL records recognized in %d lines; check that log_line_prefix is supported%s", stats.skipped, zoneHint(o))
 		}
 		return convertStats{}, errEmpty
+	}
+	// A prefix with %q can match background processes and miss every session.
+	if stats.mismatched > int64(pg.count) && !o.skipInvalid {
+		return convertStats{}, fmt.Errorf("%d lines look like PostgreSQL records but do not match the log_line_prefix, and only %d do; set --prefix, or pass --skip-invalid to convert those", stats.mismatched, pg.count)
 	}
 	return stats, ctx.Err()
 }

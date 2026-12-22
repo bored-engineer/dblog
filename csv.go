@@ -53,6 +53,7 @@ type CSVScanner struct {
 	// After a quoting error it resumes at the next physical line.
 	SkipInvalid        bool
 	skipped, startLine int64
+	columns            int // in the last record that ended with a newline
 	reader             *pgcsv.Reader
 	entry              Entry
 	err                error
@@ -75,6 +76,7 @@ func (s *CSVScanner) Reset(r io.Reader) {
 	s.err = nil
 	s.skipped = 0
 	s.startLine = 0
+	s.columns = 0
 }
 
 // Scan advances to the next record and reports whether one was read.
@@ -100,7 +102,12 @@ func (s *CSVScanner) Scan() bool {
 			return false
 		}
 
-		entry, err := parseCSVRecord(record, s.Location)
+		var entry *Entry
+		if s.reader.AtEOF() && s.cutOff(len(record)) {
+			err = fmt.Errorf("csvlog record is cut off after %d columns", len(record))
+		} else {
+			entry, err = parseCSVRecord(record, s.Location)
+		}
 		if err != nil {
 			if s.SkipInvalid {
 				s.skipped++
@@ -109,11 +116,16 @@ func (s *CSVScanner) Scan() bool {
 			s.err = fmt.Errorf("line %d: %w", s.reader.Line(), err)
 			return false
 		}
+		s.columns = len(record)
 		s.startLine = s.reader.Line()
 		s.entry = *entry
 		return true
 	}
 }
+
+// cutOff reports whether a last record without a newline is incomplete, which
+// shows in it being shorter than the one before it.
+func (s *CSVScanner) cutOff(columns int) bool { return columns < s.columns }
 
 // Entry returns the record read by the last successful Scan.
 func (s *CSVScanner) Entry() Entry {
@@ -260,7 +272,9 @@ func parseInt64Field(s string) (int64, error) {
 // The %r escape uses host(port).
 func parseConnectionFrom(s string) (host string, port uint16) {
 	if strings.HasSuffix(s, ")") {
-		if i := strings.LastIndexByte(s, '('); i >= 0 && i+1 < len(s)-1 {
+		// A port has at most five digits, so look no further back.
+		base := max(0, len(s)-len("(65535)"))
+		if i := base + strings.LastIndexByte(s[base:], '('); i >= base && i+1 < len(s)-1 {
 			if p, err := strconv.ParseUint(s[i+1:len(s)-1], 10, 16); err == nil && s[i+1] != '+' {
 				return s[:i], uint16(p)
 			}

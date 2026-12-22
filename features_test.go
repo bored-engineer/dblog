@@ -175,8 +175,8 @@ func TestHardeningAndEdgeCases(t *testing.T) {
 		}
 		js := NewJSONScanner(strings.NewReader(`{"timestamp":"2026-07-18 03:10:56 UTC","message":"` + long + `"}` + "\n"))
 		js.SkipInvalid = true
-		if _, err := collect(js); err == nil {
-			t.Error("json scanner (SkipInvalid) accepted oversized line")
+		if entries, err := collect(js); err != nil || len(entries) != 0 || js.Skipped() != 1 {
+			t.Errorf("json scanner (SkipInvalid): entries=%+v skipped=%d err=%v", entries, js.Skipped(), err)
 		}
 	})
 
@@ -197,6 +197,32 @@ func TestHardeningAndEdgeCases(t *testing.T) {
 		entries, err := collect(js)
 		if err != nil || len(entries) != 1 || entries[0].Message != "caf\xe9" || js.Skipped() != 1 {
 			t.Fatalf("entries=%+v skipped=%d err=%v", entries, js.Skipped(), err)
+		}
+	})
+
+	t.Run("RDS prefix with bracketed digits in dbname", func(t *testing.T) {
+		line := "2026-07-18 03:10:56 UTC:127.0.0.1(54321):alice@app:[1]:prod:[999]:LOG:  hello\n"
+		entries, err := collect(NewTextScanner(strings.NewReader(line)))
+		if err != nil || len(entries) != 1 || entries[0].Dbname != "app:[1]:prod" || entries[0].Pid != 999 || entries[0].Message != "hello" {
+			t.Fatalf("entries=%+v err=%v", entries, err)
+		}
+	})
+
+	t.Run("JSONScanner SkipInvalid CRLF at exact maxRecord", func(t *testing.T) {
+		old := maxRecord
+		maxRecord = 128
+		defer func() { maxRecord = old }()
+		prefix := `{"timestamp":"2026-07-18 03:10:56 UTC","message":"`
+		pad := strings.Repeat("x", maxRecord-len(prefix)-2)
+		line := prefix + pad + `"}`
+		if len(line) != maxRecord {
+			t.Fatalf("len=%d", len(line))
+		}
+		js := NewJSONScanner(strings.NewReader(line + "\r\n"))
+		js.SkipInvalid = true
+		entries, err := collect(js)
+		if err != nil || len(entries) != 1 || entries[0].Message != pad {
+			t.Fatalf("entries=%+v err=%v", entries, err)
 		}
 	})
 }

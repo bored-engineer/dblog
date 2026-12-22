@@ -1,6 +1,6 @@
 # pglog [![Go Reference](https://pkg.go.dev/badge/github.com/bored-engineer/pglog.svg)](https://pkg.go.dev/github.com/bored-engineer/pglog)
 
-Convert PostgreSQL logs (`stderr`, `csvlog`, `jsonlog`) to Zstandard-compressed Parquet files.
+Convert PostgreSQL logs (`stderr`, `csvlog`, `jsonlog`, `syslog`, and cloud JSON exports) to Zstandard-compressed Parquet files.
 
 ## Install
 
@@ -32,21 +32,28 @@ pglog2parquet --prefix '%t [%p]: [%l-1] user=%u,db=%d ' ./postgresql.log
 | `text` | `*.log`, `*.txt`, `postgresql.log.*` |
 | `csv` | `*.csv`, `*.csvlog`, `postgresql.csv.*` |
 | `json` | `*.json`, `*.jsonlog`, `*.jsonl`, `*.ndjson`, `postgresql.json.*` |
+| `syslog` | same as `text`, only with `--format syslog` |
+| `cloud` | same as `json`, only with `--format cloud` |
+
+`syslog` reads files written with `log_destination = 'syslog'`. It needs `syslog_sequence_numbers = on` (the default) and a `log_line_prefix` with a timestamp. Lines of other programs are skipped.
+
+`cloud` reads CloudNativePG container logs, and Google Cloud Logging and Azure Monitor JSON exports. Objects that hold no PostgreSQL entry are skipped.
 
 ### Output
 
 Each input file produces `<file>.postgres.parquet` beside the source (or under `--out` / `-o`, preserving relative paths). With `--format FORMAT -`, stdin is written to `stdin.postgres.parquet`.
 
-Every row carries `log_file`, `log_line` (1-based physical line in the decompressed input), standard PostgreSQL log columns ([parquet/row.go](parquet/row.go)), and four optional nested struct columns when the message matches:
+Every row carries `log_file`, `log_line` (1-based physical line in the decompressed input), standard PostgreSQL log columns ([parquet/row.go](parquet/row.go)), and five optional nested struct columns when the message matches:
 
 - `pgaudit` — pgAudit `SESSION` and `OBJECT` events
 - `autoexplain` — `contrib/auto_explain` plans and durations
-- `statement_log` — `log_statement`, `log_duration`, `log_min_duration_statement`, bound parameters in `DETAIL`, and fastpath function calls
-- `connection` — `log_connections` and `log_disconnections` lifecycle events
+- `statement_log` — `log_statement`, `log_duration`, `log_min_duration_statement`, bound parameters in `DETAIL`, the `PREPARE` behind an `EXECUTE`, and fastpath function calls
+- `connection` — `log_connections` and `log_disconnections` lifecycle events, and failed connection attempts (`event = 'failed'`)
+- `event` — lock waits, deadlocks, temporary files, checkpoints, and autovacuum runs
 
-These columns are parsed from English messages only. Logs written with another `lc_messages` keep their translated text in `message`, although severities and field labels are still recognized. Set `lc_messages = 'C'` to populate them. Syslog output (`log_destination = 'syslog'`) is not supported.
+These columns are parsed from English messages only. Logs written with another `lc_messages` keep their translated text in `message`, although severities and field labels are still recognized. Set `lc_messages = 'C'` to populate them.
 
-When a message is parsed into one of these structs, `message` is set to `NULL` by default to avoid duplicating the payload; pass `--keep-message` to retain it.
+When a message is parsed into one of these structs, `message` is set to `NULL` by default to avoid duplicating the payload; pass `--keep-message` to retain it. Failed connections and `event` rows always keep it, as their structs do not hold all of it.
 
 ```sql
 -- pgAudit DDL events
@@ -59,18 +66,24 @@ SELECT timestamp, "user", statement_log.duration_us, statement_log.sql
 FROM read_parquet('logs/**/*.postgres.parquet')
 WHERE statement_log.duration_us > 1000000
 ORDER BY statement_log.duration_us DESC;
+
+-- Longest lock waits
+SELECT timestamp, "user", event.lock_mode, event.lock_target, event.duration_us, statement
+FROM read_parquet('logs/**/*.postgres.parquet')
+WHERE event.kind = 'lock_acquired'
+ORDER BY event.duration_us DESC;
 ```
 
 ### Flags
 
-- `--format` — `auto` (default), `text`, `csv`, `json`
+- `--format` — `auto` (default), `text`, `csv`, `json`, `syslog`, `cloud`
 - `-o`, `--out` — output directory
 - `-j`, `--jobs` — number of parallel workers (default: `GOMAXPROCS`)
-- `--prefix` — custom PostgreSQL `log_line_prefix` for `stderr` logs; must include `%m`, `%t`, or `%n` before any `%q`
+- `--prefix` — custom PostgreSQL `log_line_prefix` for `text`, `syslog` and `cloud` logs; must include `%m`, `%t`, or `%n` before any `%q`
 - `--timezone` — IANA time zone (e.g. `America/Los_Angeles`) for named abbreviations; UTC and numeric offsets need no flag
 - `--keep-message` — keep raw `message` when a structured struct is populated
-- `--skip-invalid` — skip and count malformed CSV or JSON records, and text lines with invalid timestamps
-- `--remove-source` — remove each source file after successful conversion; a source is kept if any of its lines were skipped, if it changed, or if it is a symbolic link
+- `--skip-invalid` — skip and count malformed records, lines over 64 MiB, and text lines with invalid timestamps; also accept files where most records do not match the `log_line_prefix`, which otherwise fail
+- `--remove-source` — remove each source file after successful conversion; a source is kept if any of its lines were skipped, if invalid UTF-8 in it was replaced, if it changed, or if it is a symbolic link
 - `--force` — rebuild existing outputs
 - `--dry-run` — list planned outputs and ignored files without converting
 - `--version` — print the version
@@ -89,12 +102,14 @@ Without `--prefix`, `stderr` logs are auto-detected for upstream, Debian, RDS/Au
 %m:%r:%u@%d:[%p]:%l:%e:%s:%v:%x:%c:%q%a:
 %t [%p]: [%l-1] user=%u,db=%d,app=%a,client=%h 
 %m [%p]: [%l-1] db=%d,user=%u 
+%t [%p]: user=%u,db=%d,app=%a,client=%h 
+%t [%p]: 
 %m-%c-%u-%d-%p-%l-
 ```
 
 ## Go library
 
-The parser packages have zero third-party dependencies (standard library only): `pglog` (`NewTextScanner`, `NewTextScannerWithPrefix`, `NewCSVScanner`, `NewJSONScanner`) and structured subpackages `pgaudit`, `autoexplain`, `statement`, and `connection`. The `pglog/parquet` subpackage exports the Parquet row schema (`Row`) and `parquet-go` writer options used by `pglog2parquet`.
+The parser packages have zero third-party dependencies (standard library only): `pglog` (`NewTextScanner`, `NewTextScannerWithPrefix`, `NewCSVScanner`, `NewJSONScanner`, `NewSyslogScanner`, `NewCloudScanner`) and structured subpackages `pgaudit`, `autoexplain`, `statement`, `connection`, and `event`. The `pglog/parquet` subpackage exports the Parquet row schema (`Row`) and `parquet-go` writer options used by `pglog2parquet`.
 
 ```go
 s := pglog.NewTextScanner(r)
@@ -112,9 +127,10 @@ return s.Err()
 go test ./...
 ```
 
-Fixtures in [testdata/pg18](testdata/pg18) and [testdata/rds-iam](testdata/rds-iam) can be refreshed from a local PostgreSQL installation:
+Fixtures in [testdata/pg18](testdata/pg18) can be refreshed from a local PostgreSQL installation, and those in [testdata/versions](testdata/versions) with Docker:
 
 ```sh
 testdata/pg18/generate.sh
+testdata/versions/generate.sh # PostgreSQL 13 to 18, requires Docker
 go run ./internal/gentranslations --locale "$(pg_config --localedir)" -o translations.go
 ```

@@ -1,0 +1,99 @@
+package pglog
+
+import (
+	"errors"
+	"io"
+	"strings"
+	"testing"
+)
+
+const (
+	cnpgRecord = `{"level":"info","ts":1.5,"logger":"postgres","msg":"record","record":{"log_time":"2026-07-18 03:10:56.123 UTC","user_name":"alice","database_name":"shop","process_id":"42","connection_from":"10.0.0.1:5000","session_id":"6b.2a","session_line_num":"3","error_severity":"ERROR","sql_state_code":"42P01","message":"relation \"t\" does not exist","query":"SELECT 1","query_pos":"8","application_name":"psql","backend_type":"client backend","query_id":"-7"},"logging_pod":"c-1"}`
+	cnpgAudit  = `{"logger":"pgaudit","msg":"record","record":{"log_time":"2026-07-18 03:10:57.123 UTC","process_id":"42","error_severity":"LOG","audit":{"audit_type":"SESSION","statement_id":"1","substatement_id":"1","class":"READ","command":"SELECT","statement":"SELECT 1, \"a\"","parameter":"<none>","rows":"2"}}}`
+	cnpgOther  = `{"level":"info","logger":"instance-manager","msg":"ready"}`
+	gcpEntry   = `{"insertId":"x","textPayload":"2026-07-18 03:10:58.123 UTC [43]: [1-1] db=shop,user=bob LOG:  statement: SELECT 1,\n\t2,\n3","timestamp":"2026-07-18T03:10:58.123Z"}`
+	azureEntry = `{"time":"x","properties":{"errorLevel":"ERROR","sqlerrcode":"22012","message":"2026-07-18 03:10:59.456 UTC-6b297c67.2c-bob-shop-44-7-ERROR:  division by zero"}}`
+)
+
+func TestCloudScanner(t *testing.T) {
+	for name, log := range map[string]string{
+		"lines": strings.Join([]string{cnpgRecord, cnpgAudit, cnpgOther, gcpEntry, azureEntry}, "\n") + "\n",
+		"array": "[\n  " + strings.Join([]string{cnpgRecord, cnpgAudit, cnpgOther, gcpEntry, azureEntry}, ",\n  ") + "\n]\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := NewCloudScanner(strings.NewReader(log))
+			var lines []int64
+			var got []Entry
+			for s.Scan() {
+				got, lines = append(got, s.Entry()), append(lines, s.Line())
+			}
+			if s.Err() != nil || len(got) != 4 || s.Skipped() != 1 || s.Mismatched() != 0 {
+				t.Fatalf("got %d entries, skipped %d, err %v", len(got), s.Skipped(), s.Err())
+			}
+			if lines[1]-lines[0] != 1 || lines[2]-lines[1] != 2 {
+				t.Errorf("lines %v", lines)
+			}
+			e := got[0]
+			if e.User != "alice" || e.Dbname != "shop" || e.Pid != 42 || e.RemoteHost != "10.0.0.1" || e.RemotePort != 5000 || e.LineNum != 3 ||
+				e.StateCode != "42P01" || e.Message != `relation "t" does not exist` || e.CursorPosition != 8 || e.QueryID != -7 {
+				t.Errorf("%+v", e)
+			}
+			if want := `AUDIT: SESSION,1,1,READ,SELECT,,,"SELECT 1, ""a""",<none>,2`; got[1].Message != want {
+				t.Errorf("got %q, want %q", got[1].Message, want)
+			}
+			if e := got[2]; e.User != "bob" || e.Dbname != "shop" || e.Message != "statement: SELECT 1,\n2,\n3" {
+				t.Errorf("%+v", e)
+			}
+			if e := got[3]; e.User != "bob" || e.StateCode != "22012" || e.ErrorSeverity != "ERROR" || e.Message != "division by zero" {
+				t.Errorf("%+v", e)
+			}
+		})
+	}
+}
+
+func TestCloudScannerInvalid(t *testing.T) {
+	bad := []string{
+		"not json",
+		`{"textPayload":}`,
+		"{\"textPayload\":\"caf\xe9\"}",
+		`{"record":{"log_time":"yesterday"}}`,
+		`{"textPayload":"2026-07-18 03:10:58.123 PDT [43] LOG:  x"}`,
+		"{\"a\":\"b\nc\"}",
+	}
+	for _, b := range bad {
+		if _, err := collect(NewCloudScanner(strings.NewReader(b))); err == nil {
+			t.Errorf("accepted %q", b)
+		}
+	}
+	s := NewCloudScanner(strings.NewReader(strings.Join(bad, "\n") + "\n" + cnpgRecord + "\n" + `{"cut":"of`))
+	s.SkipInvalid = true
+	entries, err := collect(s)
+	if err != nil || len(entries) != 1 || s.Skipped() < int64(len(bad))+1 {
+		t.Errorf("entries=%d skipped=%d err=%v", len(entries), s.Skipped(), err)
+	}
+
+	boom := errors.New("boom")
+	s = NewCloudScanner(io.MultiReader(strings.NewReader(cnpgRecord+"\n{"), errReader{boom}))
+	s.SkipInvalid = true
+	if entries, err := collect(s); len(entries) != 1 || !errors.Is(err, boom) {
+		t.Errorf("entries=%d err=%v", len(entries), err)
+	}
+}
+
+func TestCloudScannerPrefix(t *testing.T) {
+	const log = `{"textPayload":"2026-07-18 03:10:58.123 UTC [43] <bob> LOG:  hi"}`
+	s := NewCloudScanner(strings.NewReader(log))
+	if entries, err := collect(s); err != nil || len(entries) != 0 || s.Mismatched() != 1 {
+		t.Errorf("entries=%+v mismatched=%d err=%v", entries, s.Mismatched(), err)
+	}
+	s, err := NewCloudScannerWithPrefix(strings.NewReader(log), "%m [%p] <%u> ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entries, err := collect(s); err != nil || len(entries) != 1 || entries[0].User != "bob" {
+		t.Errorf("entries=%+v err=%v", entries, err)
+	}
+	if _, err := NewCloudScannerWithPrefix(strings.NewReader(log), "%Z"); err == nil {
+		t.Error("accepted an invalid prefix")
+	}
+}

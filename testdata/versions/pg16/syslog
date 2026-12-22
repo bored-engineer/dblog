@@ -1,0 +1,327 @@
+Dec 22 22:48:35 db1 local0.info postgres[31]: [1-1] 2026-12-22 22:48:35.464 UTC [31]: [1-1] LOG:  redirecting log output to logging collector process
+Dec 22 22:48:35 db1 local0.info postgres[31]: [1-2] 2026-12-22 22:48:35.464 UTC [31]: [2-1] HINT:  Future log output will appear in directory "log".
+Dec 22 22:48:35 db1 local0.info postgres[31]: [2-1] 2026-12-22 22:48:35.466 UTC [31]: [3-1] LOG:  starting PostgreSQL 16.16 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit
+Dec 22 22:48:35 db1 local0.info postgres[31]: [3-1] 2026-12-22 22:48:35.466 UTC [31]: [4-1] LOG:  listening on IPv4 address "127.0.0.1", port 54331
+Dec 22 22:48:35 db1 local0.info postgres[31]: [4-1] 2026-12-22 22:48:35.467 UTC [31]: [5-1] LOG:  listening on IPv6 address "::1", port 54331
+Dec 22 22:48:35 db1 local0.info postgres[35]: [5-1] 2026-12-22 22:48:35.469 UTC [35]: [1-1] LOG:  database system was shut down at 2026-12-22 22:48:34 UTC
+Dec 22 22:48:35 db1 local0.info postgres[31]: [5-1] 2026-12-22 22:48:35.472 UTC [31]: [6-1] LOG:  database system is ready to accept connections
+Dec 22 22:48:35 db1 local0.info postgres[40]: [6-1] 2026-12-22 22:48:35.550 UTC [40]: [1-1] user=[unknown],db=[unknown],app=[unknown],client=127.0.0.1 LOG:  connection received: host=127.0.0.1 port=56110
+Dec 22 22:48:35 db1 local0.info postgres[40]: [7-1] 2026-12-22 22:48:35.551 UTC [40]: [2-1] user=postgres,db=postgres,app=[unknown],client=127.0.0.1 LOG:  connection authorized: user=postgres database=postgres application_name=psql
+Dec 22 22:48:35 db1 local0.info postgres[40]: [8-1] 2026-12-22 22:48:35.559 UTC [40]: [3-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  duration: 3.451 ms  statement: CREATE ROLE pwuser LOGIN PASSWORD 'right'
+Dec 22 22:48:35 db1 local0.info postgres[40]: [9-1] 2026-12-22 22:48:35.559 UTC [40]: [4-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  disconnection: session time: 0:00:00.008 user=postgres database=postgres host=127.0.0.1 port=56110
+Dec 22 22:48:35 db1 local0.info postgres[42]: [6-1] 2026-12-22 22:48:35.561 UTC [42]: [1-1] user=[unknown],db=[unknown],app=[unknown],client=127.0.0.1 LOG:  connection received: host=127.0.0.1 port=56186
+Dec 22 22:48:35 db1 local0.info postgres[42]: [7-1] 2026-12-22 22:48:35.561 UTC [42]: [2-1] user=postgres,db=postgres,app=[unknown],client=127.0.0.1 LOG:  connection authorized: user=postgres database=postgres application_name=psql
+Dec 22 22:48:35 db1 local0.info postgres[42]: [8-1] 2026-12-22 22:48:35.562 UTC [42]: [3-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  duration: 0.348 ms  statement: CREATE ROLE rejected LOGIN
+Dec 22 22:48:35 db1 local0.info postgres[42]: [9-1] 2026-12-22 22:48:35.562 UTC [42]: [4-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  disconnection: session time: 0:00:00.001 user=postgres database=postgres host=127.0.0.1 port=56186
+Dec 22 22:48:35 db1 local0.info postgres[44]: [6-1] 2026-12-22 22:48:35.564 UTC [44]: [1-1] user=[unknown],db=[unknown],app=[unknown],client=127.0.0.1 LOG:  connection received: host=127.0.0.1 port=56194
+Dec 22 22:48:35 db1 local0.info postgres[44]: [7-1] 2026-12-22 22:48:35.564 UTC [44]: [2-1] user=postgres,db=postgres,app=[unknown],client=127.0.0.1 LOG:  connection authorized: user=postgres database=postgres application_name=psql
+Dec 22 22:48:35 db1 local0.info postgres[44]: [8-1] 2026-12-22 22:48:35.567 UTC [44]: [3-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  duration: 1.520 ms  statement: CREATE TABLE t AS SELECT i AS id, 0 AS n FROM generate_series(1, 100) i
+Dec 22 22:48:35 db1 local0.info postgres[44]: [9-1] 2026-12-22 22:48:35.567 UTC [44]: [4-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  disconnection: session time: 0:00:00.002 user=postgres database=postgres host=127.0.0.1 port=56194
+Dec 22 22:48:35 db1 local0.info postgres[46]: [6-1] 2026-12-22 22:48:35.569 UTC [46]: [1-1] user=[unknown],db=[unknown],app=[unknown],client=127.0.0.1 LOG:  connection received: host=127.0.0.1 port=56234
+Dec 22 22:48:35 db1 local0.err postgres[46]: [7-1] 2026-12-22 22:48:35.573 UTC [46]: [2-1] user=pwuser,db=postgres,app=[unknown],client=127.0.0.1 FATAL:  password authentication failed for user "pwuser"
+Dec 22 22:48:35 db1 local0.err postgres[46]: [7-2] 2026-12-22 22:48:35.573 UTC [46]: [3-1] user=pwuser,db=postgres,app=[unknown],client=127.0.0.1 DETAIL:  Connection matched file "/var/lib/postgresql/data/pg_hba.conf" line 1: "host all pwuser 127.0.0.1/32 md5"
+Dec 22 22:48:35 db1 local0.info postgres[48]: [6-1] 2026-12-22 22:48:35.575 UTC [48]: [1-1] user=[unknown],db=[unknown],app=[unknown],client=127.0.0.1 LOG:  connection received: host=127.0.0.1 port=56292
+Dec 22 22:48:35 db1 local0.err postgres[48]: [7-1] 2026-12-22 22:48:35.576 UTC [48]: [2-1] user=rejected,db=postgres,app=[unknown],client=127.0.0.1 FATAL:  pg_hba.conf rejects connection for host "127.0.0.1", user "rejected", database "postgres", no encryption
+Dec 22 22:48:35 db1 local0.info postgres[50]: [6-1] 2026-12-22 22:48:35.578 UTC [50]: [1-1] user=[unknown],db=[unknown],app=[unknown],client=127.0.0.1 LOG:  connection received: host=127.0.0.1 port=56298
+Dec 22 22:48:35 db1 local0.info postgres[50]: [7-1] 2026-12-22 22:48:35.578 UTC [50]: [2-1] user=nobody,db=postgres,app=[unknown],client=127.0.0.1 LOG:  connection authorized: user=nobody database=postgres application_name=psql
+Dec 22 22:48:35 db1 local0.err postgres[50]: [8-1] 2026-12-22 22:48:35.578 UTC [50]: [3-1] user=nobody,db=postgres,app=[unknown],client=127.0.0.1 FATAL:  role "nobody" does not exist
+Dec 22 22:48:35 db1 local0.info postgres[52]: [6-1] 2026-12-22 22:48:35.580 UTC [52]: [1-1] user=[unknown],db=[unknown],app=[unknown],client=127.0.0.1 LOG:  connection received: host=127.0.0.1 port=56326
+Dec 22 22:48:35 db1 local0.info postgres[52]: [7-1] 2026-12-22 22:48:35.580 UTC [52]: [2-1] user=postgres,db=no_such_db,app=[unknown],client=127.0.0.1 LOG:  connection authorized: user=postgres database=no_such_db application_name=psql
+Dec 22 22:48:35 db1 local0.err postgres[52]: [8-1] 2026-12-22 22:48:35.581 UTC [52]: [3-1] user=postgres,db=no_such_db,app=[unknown],client=127.0.0.1 FATAL:  database "no_such_db" does not exist
+Dec 22 22:48:35 db1 local0.info postgres[54]: [6-1] 2026-12-22 22:48:35.583 UTC [54]: [1-1] user=[unknown],db=[unknown],app=[unknown],client=::1 LOG:  connection received: host=::1 port=46066
+Dec 22 22:48:35 db1 local0.err postgres[54]: [7-1] 2026-12-22 22:48:35.583 UTC [54]: [2-1] user=postgres,db=postgres,app=[unknown],client=::1 FATAL:  no pg_hba.conf entry for host "::1", user "postgres", database "postgres", no encryption
+Dec 22 22:48:35 db1 local0.info postgres[56]: [6-1] 2026-12-22 22:48:35.585 UTC [56]: [1-1] user=[unknown],db=[unknown],app=[unknown],client=127.0.0.1 LOG:  connection received: host=127.0.0.1 port=56382
+Dec 22 22:48:35 db1 local0.info postgres[56]: [7-1] 2026-12-22 22:48:35.585 UTC [56]: [2-1] user=postgres,db=postgres,app=[unknown],client=127.0.0.1 LOG:  connection authorized: user=postgres database=postgres application_name=pgbench
+Dec 22 22:48:35 db1 local0.info postgres[56]: [8-1] 2026-12-22 22:48:35.586 UTC [56]: [3-1] user=postgres,db=postgres,app=pgbench,client=127.0.0.1 LOG:  disconnection: session time: 0:00:00.001 user=postgres database=postgres host=127.0.0.1 port=56382
+Dec 22 22:48:35 db1 local0.info postgres[57]: [6-1] 2026-12-22 22:48:35.586 UTC [57]: [1-1] user=[unknown],db=[unknown],app=[unknown],client=127.0.0.1 LOG:  connection received: host=127.0.0.1 port=56412
+Dec 22 22:48:35 db1 local0.info postgres[57]: [7-1] 2026-12-22 22:48:35.587 UTC [57]: [2-1] user=postgres,db=postgres,app=[unknown],client=127.0.0.1 LOG:  connection authorized: user=postgres database=postgres application_name=pgbench
+Dec 22 22:48:35 db1 local0.info postgres[57]: [8-1] 2026-12-22 22:48:35.587 UTC [57]: [3-1] user=postgres,db=postgres,app=pgbench,client=127.0.0.1 LOG:  duration: 0.125 ms  parse <unnamed>: SELECT $1::text, $2::text;
+Dec 22 22:48:35 db1 local0.info postgres[57]: [9-1] 2026-12-22 22:48:35.587 UTC [57]: [4-1] user=postgres,db=postgres,app=pgbench,client=127.0.0.1 LOG:  duration: 0.041 ms  bind <unnamed>: SELECT $1::text, $2::text;
+Dec 22 22:48:35 db1 local0.info postgres[57]: [9-2] 2026-12-22 22:48:35.587 UTC [57]: [5-1] user=postgres,db=postgres,app=pgbench,client=127.0.0.1 DETAIL:  parameters: $1 = 'abc', $2 = 'longe...'
+Dec 22 22:48:35 db1 local0.info postgres[57]: [10-1] 2026-12-22 22:48:35.588 UTC [57]: [6-1] user=postgres,db=postgres,app=pgbench,client=127.0.0.1 LOG:  duration: 0.007 ms  execute <unnamed>: SELECT $1::text, $2::text;
+Dec 22 22:48:35 db1 local0.info postgres[57]: [10-2] 2026-12-22 22:48:35.588 UTC [57]: [7-1] user=postgres,db=postgres,app=pgbench,client=127.0.0.1 DETAIL:  parameters: $1 = 'abc', $2 = 'longe...'
+Dec 22 22:48:35 db1 local0.info postgres[57]: [11-1] 2026-12-22 22:48:35.588 UTC [57]: [8-1] user=postgres,db=postgres,app=pgbench,client=127.0.0.1 LOG:  disconnection: session time: 0:00:00.001 user=postgres database=postgres host=127.0.0.1 port=56412
+Dec 22 22:48:35 db1 local0.info postgres[59]: [6-1] 2026-12-22 22:48:35.589 UTC [59]: [1-1] user=[unknown],db=[unknown],app=[unknown],client=127.0.0.1 LOG:  connection received: host=127.0.0.1 port=56432
+Dec 22 22:48:35 db1 local0.info postgres[59]: [7-1] 2026-12-22 22:48:35.590 UTC [59]: [2-1] user=postgres,db=postgres,app=[unknown],client=127.0.0.1 LOG:  connection authorized: user=postgres database=postgres application_name=psql
+Dec 22 22:48:35 db1 local0.info postgres[59]: [8-1] 2026-12-22 22:48:35.591 UTC [59]: [3-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  duration: 0.354 ms  statement: PREPARE p (int) AS SELECT n FROM t WHERE id = $1;
+Dec 22 22:48:35 db1 local0.info postgres[59]: [9-1] 2026-12-22 22:48:35.591 UTC [59]: [4-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  duration: 0.318 ms  statement: EXECUTE p(1);
+Dec 22 22:48:35 db1 local0.info postgres[59]: [9-2] 2026-12-22 22:48:35.591 UTC [59]: [5-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 DETAIL:  prepare: PREPARE p (int) AS SELECT n FROM t WHERE id = $1;
+Dec 22 22:48:35 db1 local0.info postgres[59]: [10-1] 2026-12-22 22:48:35.595 UTC [59]: [6-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  temporary file: path "base/pgsql_tmp/pgsql_tmp59.1", size 286720
+Dec 22 22:48:35 db1 local0.info postgres[59]: [10-2] 2026-12-22 22:48:35.595 UTC [59]: [7-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 STATEMENT:  SELECT count(*) FROM (SELECT i FROM generate_series(1, 20000) i ORDER BY i DESC) s;
+Dec 22 22:48:35 db1 local0.info postgres[59]: [11-1] 2026-12-22 22:48:35.595 UTC [59]: [8-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  temporary file: path "base/pgsql_tmp/pgsql_tmp59.0", size 280000
+Dec 22 22:48:35 db1 local0.info postgres[59]: [11-2] 2026-12-22 22:48:35.595 UTC [59]: [9-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 STATEMENT:  SELECT count(*) FROM (SELECT i FROM generate_series(1, 20000) i ORDER BY i DESC) s;
+Dec 22 22:48:35 db1 local0.info postgres[59]: [12-1] 2026-12-22 22:48:35.595 UTC [59]: [10-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  duration: 4.423 ms  statement: SELECT count(*) FROM (SELECT i FROM generate_series(1, 20000) i ORDER BY i DESC) s;
+Dec 22 22:48:35 db1 local0.info postgres[59]: [13-1] 2026-12-22 22:48:35.596 UTC [59]: [11-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  disconnection: session time: 0:00:00.006 user=postgres database=postgres host=127.0.0.1 port=56432
+Dec 22 22:48:35 db1 local0.info postgres[63]: [6-1] 2026-12-22 22:48:35.598 UTC [63]: [1-1] user=[unknown],db=[unknown],app=[unknown],client=127.0.0.1 LOG:  connection received: host=127.0.0.1 port=56468
+Dec 22 22:48:35 db1 local0.info postgres[63]: [7-1] 2026-12-22 22:48:35.599 UTC [63]: [2-1] user=postgres,db=postgres,app=[unknown],client=127.0.0.1 LOG:  connection authorized: user=postgres database=postgres application_name=psql
+Dec 22 22:48:35 db1 local0.info postgres[63]: [8-1] 2026-12-22 22:48:35.599 UTC [63]: [3-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  duration: 0.138 ms  statement: SELECT 'word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word50 word51 word52 word53 word54 word55 word56 word57 word58 word59 word60 word61 word62 word63 word64 word65 word66 word67 word68 word69 word70 word71 word72 word73 word74 word75 word76 word77 word78 word79 word80 word81 word82 word83 word84 word85 word86 word87 word88 word89 word90 word91 word92 word93 word94 word95 word96 word97 word98 word99 word100 word101 word102 word103 word104 word105 word106 word107 word108 word109
+Dec 22 22:48:35 db1 local0.info postgres[63]: [8-2]  word110 word111 word112 word113 word114 word115 word116 word117 word118 word119 word120 word121 word122 word123 word124 word125 word126 word127 word128 word129 word130 word131 word132 word133 word134 word135 word136 word137 word138 word139 word140 word141 word142 word143 word144 word145 word146 word147 word148 word149 word150 word151 word152 word153 word154 word155 word156 word157 word158 word159 word160 word161 word162 word163 word164 word165 word166 word167 word168 word169 word170 word171 word172 word173 word174 word175 word176 word177 word178 word179 word180 word181 word182 word183 word184 word185 word186 word187 word188 word189 word190 word191 word192 word193 word194 word195 word196 word197 word198 word199 word200 word201 word202 word203 word204 word205 word206 word207 word208 word209 word210 word211 word212 word213 word214 word215 word216 word217 word218 word219 word220 word221
+Dec 22 22:48:35 db1 local0.info postgres[63]: [8-3]  word222 word223 word224 word225 word226 word227 word228 word229 word230 word231 word232 word233 word234 word235 word236 word237 word238 word239 word240 word241 word242 word243 word244 word245 word246 word247 word248 word249 word250 word251 word252 word253 word254 word255 word256 word257 word258 word259 word260 word261 word262 word263 word264 word265 word266 word267 word268 word269 word270 word271 word272 word273 word274 word275 word276 word277 word278 word279 word280 word281 word282 word283 word284 word285 word286 word287 word288 word289 word290 word291 word292 word293 word294 word295 word296 word297 word298 word299 word300 word301 word302 word303 word304 word305 word306 word307 word308 word309 word310 word311 word312 word313 word314 word315 word316 word317 word318 word319 word320 word321 word322 word323 word324 word325 word326 word327 word328 word329 word330 word331 word332 word333
+Dec 22 22:48:35 db1 local0.info postgres[63]: [8-4]  word334 word335 word336 word337 word338 word339 word340 word341 word342 word343 word344 word345 word346 word347 word348 word349 word350 word351 word352 word353 word354 word355 word356 word357 word358 word359 word360 word361 word362 word363 word364 word365 word366 word367 word368 word369 word370 word371 word372 word373 word374 word375 word376 word377 word378 word379 word380 word381 word382 word383 word384 word385 word386 word387 word388 word389 word390 word391 word392 word393 word394 word395 word396 word397 word398 word399 word400 ' AS long,
+Dec 22 22:48:35 db1 local0.info postgres[63]: [8-5] 		1 AS tabbed
+Dec 22 22:48:35 db1 local0.info postgres[63]: [9-1] 2026-12-22 22:48:35.600 UTC [63]: [4-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  disconnection: session time: 0:00:00.001 user=postgres database=postgres host=127.0.0.1 port=56468
+Dec 22 22:48:35 db1 local0.info postgres[67]: [6-1] 2026-12-22 22:48:35.602 UTC [67]: [1-1] user=[unknown],db=[unknown],app=[unknown],client=127.0.0.1 LOG:  connection received: host=127.0.0.1 port=56478
+Dec 22 22:48:35 db1 local0.info postgres[67]: [7-1] 2026-12-22 22:48:35.602 UTC [67]: [2-1] user=postgres,db=postgres,app=[unknown],client=127.0.0.1 LOG:  connection authorized: user=postgres database=postgres application_name=psql
+Dec 22 22:48:36 db1 local0.info postgres[69]: [6-1] 2026-12-22 22:48:36.003 UTC [69]: [1-1] user=[unknown],db=[unknown],app=[unknown],client=127.0.0.1 LOG:  connection received: host=127.0.0.1 port=56732
+Dec 22 22:48:36 db1 local0.info postgres[69]: [7-1] 2026-12-22 22:48:36.003 UTC [69]: [2-1] user=postgres,db=postgres,app=[unknown],client=127.0.0.1 LOG:  connection authorized: user=postgres database=postgres application_name=psql
+Dec 22 22:48:36 db1 local0.info postgres[69]: [8-1] 2026-12-22 22:48:36.106 UTC [69]: [3-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  process 69 still waiting for ShareLock on transaction 733 after 101.503 ms
+Dec 22 22:48:36 db1 local0.info postgres[69]: [8-2] 2026-12-22 22:48:36.106 UTC [69]: [4-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 DETAIL:  Process holding the lock: 67. Wait queue: 69.
+Dec 22 22:48:36 db1 local0.info postgres[69]: [8-3] 2026-12-22 22:48:36.106 UTC [69]: [5-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 CONTEXT:  while updating tuple (0,1) in relation "t"
+Dec 22 22:48:36 db1 local0.info postgres[69]: [8-4] 2026-12-22 22:48:36.106 UTC [69]: [6-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 STATEMENT:  UPDATE t SET n = 2 WHERE id = 1
+Dec 22 22:48:36 db1 local0.info postgres[70]: [6-1] 2026-12-22 22:48:36.476 UTC [70]: [1-1] LOG:  automatic analyze of table "postgres.public.t"
+Dec 22 22:48:36 db1 local0.info postgres[70]: [6-2] 	avg read rate: 39.062 MB/s, avg write rate: 23.438 MB/s
+Dec 22 22:48:36 db1 local0.info postgres[70]: [6-3] 	buffer usage: 120 hits, 5 misses, 3 dirtied
+Dec 22 22:48:36 db1 local0.info postgres[70]: [6-4] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:36 db1 local0.info postgres[70]: [7-1] 2026-12-22 22:48:36.476 UTC [70]: [2-1] LOG:  automatic vacuum of table "postgres.pg_catalog.pg_database": index scans: 0
+Dec 22 22:48:36 db1 local0.info postgres[70]: [7-2] 	pages: 0 removed, 1 remain, 1 scanned (100.00% of total)
+Dec 22 22:48:36 db1 local0.info postgres[70]: [7-3] 	tuples: 0 removed, 3 remain, 0 are dead but not yet removable
+Dec 22 22:48:36 db1 local0.info postgres[70]: [7-4] 	removable cutoff: 733, which was 3 XIDs old when operation ended
+Dec 22 22:48:36 db1 local0.info postgres[70]: [7-5] 	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+Dec 22 22:48:36 db1 local0.info postgres[70]: [7-6] 	index scan not needed: 0 pages from table (0.00% of total) had 0 dead item identifiers removed
+Dec 22 22:48:36 db1 local0.info postgres[70]: [7-7] 	avg read rate: 226.449 MB/s, avg write rate: 339.674 MB/s
+Dec 22 22:48:36 db1 local0.info postgres[70]: [7-8] 	buffer usage: 13 hits, 4 misses, 6 dirtied
+Dec 22 22:48:36 db1 local0.info postgres[70]: [7-9] 	WAL usage: 2 records, 2 full page images, 16125 bytes
+Dec 22 22:48:36 db1 local0.info postgres[70]: [7-10] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:36 db1 local0.info postgres[70]: [8-1] 2026-12-22 22:48:36.486 UTC [70]: [3-1] LOG:  automatic analyze of table "postgres.pg_catalog.pg_database"
+Dec 22 22:48:36 db1 local0.info postgres[70]: [8-2] 	avg read rate: 12.784 MB/s, avg write rate: 10.653 MB/s
+Dec 22 22:48:36 db1 local0.info postgres[70]: [8-3] 	buffer usage: 737 hits, 18 misses, 15 dirtied
+Dec 22 22:48:36 db1 local0.info postgres[70]: [8-4] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.01 s
+Dec 22 22:48:36 db1 local0.info postgres[70]: [9-1] 2026-12-22 22:48:36.487 UTC [70]: [4-1] LOG:  automatic analyze of table "postgres.pg_catalog.pg_auth_members"
+Dec 22 22:48:36 db1 local0.info postgres[70]: [9-2] 	avg read rate: 23.438 MB/s, avg write rate: 7.812 MB/s
+Dec 22 22:48:36 db1 local0.info postgres[70]: [9-3] 	buffer usage: 120 hits, 3 misses, 1 dirtied
+Dec 22 22:48:36 db1 local0.info postgres[70]: [9-4] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:36 db1 local0.info postgres[70]: [10-1] 2026-12-22 22:48:36.487 UTC [70]: [5-1] LOG:  automatic analyze of table "postgres.pg_catalog.pg_shdescription"
+Dec 22 22:48:36 db1 local0.info postgres[70]: [10-2] 	avg read rate: 15.625 MB/s, avg write rate: 7.812 MB/s
+Dec 22 22:48:36 db1 local0.info postgres[70]: [10-3] 	buffer usage: 68 hits, 2 misses, 1 dirtied
+Dec 22 22:48:36 db1 local0.info postgres[70]: [10-4] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:36 db1 local0.info postgres[67]: [8-1] 2026-12-22 22:48:36.605 UTC [67]: [3-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  duration: 1002.640 ms  statement: BEGIN; UPDATE t SET n = 1 WHERE id = 1; SELECT pg_sleep(1); COMMIT
+Dec 22 22:48:36 db1 local0.info postgres[69]: [9-1] 2026-12-22 22:48:36.605 UTC [69]: [7-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  process 69 acquired ShareLock on transaction 733 after 600.715 ms
+Dec 22 22:48:36 db1 local0.info postgres[69]: [9-2] 2026-12-22 22:48:36.605 UTC [69]: [8-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 CONTEXT:  while updating tuple (0,1) in relation "t"
+Dec 22 22:48:36 db1 local0.info postgres[69]: [9-3] 2026-12-22 22:48:36.605 UTC [69]: [9-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 STATEMENT:  UPDATE t SET n = 2 WHERE id = 1
+Dec 22 22:48:36 db1 local0.info postgres[67]: [9-1] 2026-12-22 22:48:36.605 UTC [67]: [4-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  disconnection: session time: 0:00:01.003 user=postgres database=postgres host=127.0.0.1 port=56478
+Dec 22 22:48:36 db1 local0.info postgres[69]: [10-1] 2026-12-22 22:48:36.606 UTC [69]: [10-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  duration: 601.528 ms  statement: UPDATE t SET n = 2 WHERE id = 1
+Dec 22 22:48:36 db1 local0.info postgres[69]: [11-1] 2026-12-22 22:48:36.606 UTC [69]: [11-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  disconnection: session time: 0:00:00.603 user=postgres database=postgres host=127.0.0.1 port=56732
+Dec 22 22:48:36 db1 local0.info postgres[73]: [6-1] 2026-12-22 22:48:36.608 UTC [73]: [1-1] user=[unknown],db=[unknown],app=[unknown],client=127.0.0.1 LOG:  connection received: host=127.0.0.1 port=56794
+Dec 22 22:48:36 db1 local0.info postgres[73]: [7-1] 2026-12-22 22:48:36.608 UTC [73]: [2-1] user=postgres,db=postgres,app=[unknown],client=127.0.0.1 LOG:  connection authorized: user=postgres database=postgres application_name=psql
+Dec 22 22:48:36 db1 local0.info postgres[73]: [8-1] 2026-12-22 22:48:36.612 UTC [73]: [3-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  duration: 0.029 ms  statement: BEGIN;
+Dec 22 22:48:36 db1 local0.info postgres[73]: [9-1] 2026-12-22 22:48:36.613 UTC [73]: [4-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  duration: 0.433 ms  statement: UPDATE t SET n = 3 WHERE id = 1;
+Dec 22 22:48:36 db1 local0.info postgres[75]: [6-1] 2026-12-22 22:48:36.809 UTC [75]: [1-1] user=[unknown],db=[unknown],app=[unknown],client=127.0.0.1 LOG:  connection received: host=127.0.0.1 port=56860
+Dec 22 22:48:36 db1 local0.info postgres[75]: [7-1] 2026-12-22 22:48:36.809 UTC [75]: [2-1] user=postgres,db=postgres,app=[unknown],client=127.0.0.1 LOG:  connection authorized: user=postgres database=postgres application_name=psql
+Dec 22 22:48:36 db1 local0.info postgres[75]: [8-1] 2026-12-22 22:48:36.810 UTC [75]: [3-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  duration: 0.031 ms  statement: BEGIN;
+Dec 22 22:48:36 db1 local0.info postgres[75]: [9-1] 2026-12-22 22:48:36.811 UTC [75]: [4-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  duration: 0.542 ms  statement: UPDATE t SET n = 4 WHERE id = 2;
+Dec 22 22:48:36 db1 local0.info postgres[75]: [10-1] 2026-12-22 22:48:36.919 UTC [75]: [5-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  process 75 still waiting for ShareLock on transaction 739 after 108.522 ms
+Dec 22 22:48:36 db1 local0.info postgres[75]: [10-2] 2026-12-22 22:48:36.919 UTC [75]: [6-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 DETAIL:  Process holding the lock: 73. Wait queue: 75.
+Dec 22 22:48:36 db1 local0.info postgres[75]: [10-3] 2026-12-22 22:48:36.919 UTC [75]: [7-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 CONTEXT:  while updating tuple (0,102) in relation "t"
+Dec 22 22:48:36 db1 local0.info postgres[75]: [10-4] 2026-12-22 22:48:36.919 UTC [75]: [8-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 STATEMENT:  UPDATE t SET n = 4 WHERE id = 1;
+Dec 22 22:48:36 db1 local0.info postgres[76]: [6-1] 2026-12-22 22:48:36.998 UTC [76]: [1-1] LOG:  automatic analyze of table "template1.pg_catalog.pg_type"
+Dec 22 22:48:36 db1 local0.info postgres[76]: [6-2] 	avg read rate: 32.924 MB/s, avg write rate: 5.580 MB/s
+Dec 22 22:48:36 db1 local0.info postgres[76]: [6-3] 	buffer usage: 1023 hits, 59 misses, 10 dirtied
+Dec 22 22:48:36 db1 local0.info postgres[76]: [6-4] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.01 s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [7-1] 2026-12-22 22:48:37.008 UTC [76]: [2-1] LOG:  automatic analyze of table "template1.pg_catalog.pg_attribute"
+Dec 22 22:48:37 db1 local0.info postgres[76]: [7-2] 	avg read rate: 36.719 MB/s, avg write rate: 10.156 MB/s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [7-3] 	buffer usage: 497 hits, 47 misses, 13 dirtied
+Dec 22 22:48:37 db1 local0.info postgres[76]: [7-4] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [8-1] 2026-12-22 22:48:37.008 UTC [76]: [3-1] LOG:  automatic aggressive vacuum of table "template1.pg_catalog.pg_class": index scans: 0
+Dec 22 22:48:37 db1 local0.info postgres[76]: [8-2] 	pages: 0 removed, 14 remain, 14 scanned (100.00% of total)
+Dec 22 22:48:37 db1 local0.info postgres[76]: [8-3] 	tuples: 0 removed, 413 remain, 0 are dead but not yet removable
+Dec 22 22:48:37 db1 local0.info postgres[76]: [8-4] 	removable cutoff: 743, which was 0 XIDs old when operation ended
+Dec 22 22:48:37 db1 local0.info postgres[76]: [8-5] 	new relfrozenxid: 743, which is 21 XIDs ahead of previous value
+Dec 22 22:48:37 db1 local0.info postgres[76]: [8-6] 	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+Dec 22 22:48:37 db1 local0.info postgres[76]: [8-7] 	index scan not needed: 0 pages from table (0.00% of total) had 0 dead item identifiers removed
+Dec 22 22:48:37 db1 local0.info postgres[76]: [8-8] 	avg read rate: 207.412 MB/s, avg write rate: 34.569 MB/s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [8-9] 	buffer usage: 53 hits, 6 misses, 1 dirtied
+Dec 22 22:48:37 db1 local0.info postgres[76]: [8-10] 	WAL usage: 1 records, 1 full page images, 3097 bytes
+Dec 22 22:48:37 db1 local0.info postgres[76]: [8-11] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [9-1] 2026-12-22 22:48:37.013 UTC [76]: [4-1] LOG:  automatic analyze of table "template1.pg_catalog.pg_class"
+Dec 22 22:48:37 db1 local0.info postgres[76]: [9-2] 	avg read rate: 6.250 MB/s, avg write rate: 4.688 MB/s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [9-3] 	buffer usage: 531 hits, 4 misses, 3 dirtied
+Dec 22 22:48:37 db1 local0.info postgres[76]: [9-4] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [10-1] 2026-12-22 22:48:37.018 UTC [76]: [5-1] LOG:  automatic analyze of table "template1.pg_catalog.pg_constraint"
+Dec 22 22:48:37 db1 local0.info postgres[76]: [10-2] 	avg read rate: 7.812 MB/s, avg write rate: 3.125 MB/s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [10-3] 	buffer usage: 546 hits, 5 misses, 2 dirtied
+Dec 22 22:48:37 db1 local0.info postgres[76]: [10-4] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [11-1] 2026-12-22 22:48:37.019 UTC [76]: [6-1] LOG:  automatic analyze of table "template1.pg_catalog.pg_index"
+Dec 22 22:48:37 db1 local0.info postgres[76]: [11-2] 	avg read rate: 7.812 MB/s, avg write rate: 7.812 MB/s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [11-3] 	buffer usage: 365 hits, 2 misses, 2 dirtied
+Dec 22 22:48:37 db1 local0.info postgres[76]: [11-4] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [12-1] 2026-12-22 22:48:37.020 UTC [76]: [7-1] LOG:  automatic analyze of table "template1.pg_catalog.pg_rewrite"
+Dec 22 22:48:37 db1 local0.info postgres[76]: [12-2] 	avg read rate: 117.188 MB/s, avg write rate: 7.812 MB/s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [12-3] 	buffer usage: 114 hits, 15 misses, 1 dirtied
+Dec 22 22:48:37 db1 local0.info postgres[76]: [12-4] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [13-1] 2026-12-22 22:48:37.023 UTC [76]: [8-1] LOG:  automatic analyze of table "template1.pg_catalog.pg_description"
+Dec 22 22:48:37 db1 local0.info postgres[76]: [13-2] 	avg read rate: 125.000 MB/s, avg write rate: 7.812 MB/s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [13-3] 	buffer usage: 86 hits, 48 misses, 3 dirtied
+Dec 22 22:48:37 db1 local0.info postgres[76]: [13-4] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [14-1] 2026-12-22 22:48:37.023 UTC [76]: [9-1] LOG:  automatic aggressive vacuum of table "template1.pg_catalog.pg_namespace": index scans: 0
+Dec 22 22:48:37 db1 local0.info postgres[76]: [14-2] 	pages: 0 removed, 1 remain, 1 scanned (100.00% of total)
+Dec 22 22:48:37 db1 local0.info postgres[76]: [14-3] 	tuples: 0 removed, 4 remain, 0 are dead but not yet removable
+Dec 22 22:48:37 db1 local0.info postgres[76]: [14-4] 	removable cutoff: 748, which was 0 XIDs old when operation ended
+Dec 22 22:48:37 db1 local0.info postgres[76]: [14-5] 	new relfrozenxid: 748, which is 26 XIDs ahead of previous value
+Dec 22 22:48:37 db1 local0.info postgres[76]: [14-6] 	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+Dec 22 22:48:37 db1 local0.info postgres[76]: [14-7] 	index scan not needed: 0 pages from table (0.00% of total) had 0 dead item identifiers removed
+Dec 22 22:48:37 db1 local0.info postgres[76]: [14-8] 	avg read rate: 424.592 MB/s, avg write rate: 84.918 MB/s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [14-9] 	buffer usage: 16 hits, 5 misses, 1 dirtied
+Dec 22 22:48:37 db1 local0.info postgres[76]: [14-10] 	WAL usage: 1 records, 1 full page images, 7869 bytes
+Dec 22 22:48:37 db1 local0.info postgres[76]: [14-11] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [15-1] 2026-12-22 22:48:37.023 UTC [76]: [10-1] LOG:  automatic analyze of table "template1.pg_catalog.pg_namespace"
+Dec 22 22:48:37 db1 local0.info postgres[76]: [15-2] 	avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [15-3] 	buffer usage: 62 hits, 0 misses, 0 dirtied
+Dec 22 22:48:37 db1 local0.info postgres[76]: [15-4] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [16-1] 2026-12-22 22:48:37.024 UTC [76]: [11-1] LOG:  automatic aggressive vacuum of table "template1.pg_catalog.pg_depend": index scans: 0
+Dec 22 22:48:37 db1 local0.info postgres[76]: [16-2] 	pages: 0 removed, 13 remain, 13 scanned (100.00% of total)
+Dec 22 22:48:37 db1 local0.info postgres[76]: [16-3] 	tuples: 0 removed, 1704 remain, 0 are dead but not yet removable
+Dec 22 22:48:37 db1 local0.info postgres[76]: [16-4] 	removable cutoff: 749, which was 0 XIDs old when operation ended
+Dec 22 22:48:37 db1 local0.info postgres[76]: [16-5] 	new relfrozenxid: 749, which is 27 XIDs ahead of previous value
+Dec 22 22:48:37 db1 local0.info postgres[76]: [16-6] 	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+Dec 22 22:48:37 db1 local0.info postgres[76]: [16-7] 	index scan not needed: 0 pages from table (0.00% of total) had 0 dead item identifiers removed
+Dec 22 22:48:37 db1 local0.info postgres[76]: [16-8] 	avg read rate: 610.854 MB/s, avg write rate: 0.000 MB/s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [16-9] 	buffer usage: 60 hits, 19 misses, 0 dirtied
+Dec 22 22:48:37 db1 local0.info postgres[76]: [16-10] 	WAL usage: 1 records, 0 full page images, 241 bytes
+Dec 22 22:48:37 db1 local0.info postgres[76]: [16-11] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [17-1] 2026-12-22 22:48:37.025 UTC [76]: [12-1] LOG:  automatic analyze of table "template1.pg_catalog.pg_depend"
+Dec 22 22:48:37 db1 local0.info postgres[76]: [17-2] 	avg read rate: 3.906 MB/s, avg write rate: 3.906 MB/s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [17-3] 	buffer usage: 106 hits, 1 misses, 1 dirtied
+Dec 22 22:48:37 db1 local0.info postgres[76]: [17-4] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [18-1] 2026-12-22 22:48:37.025 UTC [76]: [13-1] LOG:  automatic analyze of table "template1.pg_catalog.pg_ts_config"
+Dec 22 22:48:37 db1 local0.info postgres[76]: [18-2] 	avg read rate: 23.438 MB/s, avg write rate: 15.625 MB/s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [18-3] 	buffer usage: 72 hits, 3 misses, 2 dirtied
+Dec 22 22:48:37 db1 local0.info postgres[76]: [18-4] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [19-1] 2026-12-22 22:48:37.026 UTC [76]: [14-1] LOG:  automatic analyze of table "template1.pg_catalog.pg_ts_config_map"
+Dec 22 22:48:37 db1 local0.info postgres[76]: [19-2] 	avg read rate: 31.250 MB/s, avg write rate: 0.000 MB/s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [19-3] 	buffer usage: 56 hits, 4 misses, 0 dirtied
+Dec 22 22:48:37 db1 local0.info postgres[76]: [19-4] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [20-1] 2026-12-22 22:48:37.026 UTC [76]: [15-1] LOG:  automatic analyze of table "template1.pg_catalog.pg_ts_dict"
+Dec 22 22:48:37 db1 local0.info postgres[76]: [20-2] 	avg read rate: 23.438 MB/s, avg write rate: 7.812 MB/s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [20-3] 	buffer usage: 81 hits, 3 misses, 1 dirtied
+Dec 22 22:48:37 db1 local0.info postgres[76]: [20-4] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [21-1] 2026-12-22 22:48:37.027 UTC [76]: [16-1] LOG:  automatic analyze of table "template1.pg_catalog.pg_init_privs"
+Dec 22 22:48:37 db1 local0.info postgres[76]: [21-2] 	avg read rate: 31.250 MB/s, avg write rate: 7.812 MB/s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [21-3] 	buffer usage: 90 hits, 4 misses, 1 dirtied
+Dec 22 22:48:37 db1 local0.info postgres[76]: [21-4] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [22-1] 2026-12-22 22:48:37.028 UTC [76]: [17-1] LOG:  automatic analyze of table "template1.pg_catalog.pg_collation"
+Dec 22 22:48:37 db1 local0.info postgres[76]: [22-2] 	avg read rate: 66.406 MB/s, avg write rate: 0.000 MB/s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [22-3] 	buffer usage: 147 hits, 17 misses, 0 dirtied
+Dec 22 22:48:37 db1 local0.info postgres[76]: [22-4] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [23-1] 2026-12-22 22:48:37.029 UTC [76]: [18-1] LOG:  automatic analyze of table "template1.information_schema.sql_features"
+Dec 22 22:48:37 db1 local0.info postgres[76]: [23-2] 	avg read rate: 46.875 MB/s, avg write rate: 3.906 MB/s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [23-3] 	buffer usage: 180 hits, 12 misses, 1 dirtied
+Dec 22 22:48:37 db1 local0.info postgres[76]: [23-4] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [24-1] 2026-12-22 22:48:37.030 UTC [76]: [19-1] LOG:  automatic analyze of table "template1.information_schema.sql_implementation_info"
+Dec 22 22:48:37 db1 local0.info postgres[76]: [24-2] 	avg read rate: 15.625 MB/s, avg write rate: 0.000 MB/s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [24-3] 	buffer usage: 79 hits, 2 misses, 0 dirtied
+Dec 22 22:48:37 db1 local0.info postgres[76]: [24-4] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [25-1] 2026-12-22 22:48:37.030 UTC [76]: [20-1] LOG:  automatic analyze of table "template1.information_schema.sql_parts"
+Dec 22 22:48:37 db1 local0.info postgres[76]: [25-2] 	avg read rate: 15.625 MB/s, avg write rate: 0.000 MB/s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [25-3] 	buffer usage: 63 hits, 2 misses, 0 dirtied
+Dec 22 22:48:37 db1 local0.info postgres[76]: [25-4] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [26-1] 2026-12-22 22:48:37.030 UTC [76]: [21-1] LOG:  automatic aggressive vacuum of table "template1.information_schema.sql_sizing": index scans: 0
+Dec 22 22:48:37 db1 local0.info postgres[76]: [26-2] 	pages: 0 removed, 1 remain, 1 scanned (100.00% of total)
+Dec 22 22:48:37 db1 local0.info postgres[76]: [26-3] 	tuples: 0 removed, 23 remain, 0 are dead but not yet removable
+Dec 22 22:48:37 db1 local0.info postgres[76]: [26-4] 	removable cutoff: 758, which was 0 XIDs old when operation ended
+Dec 22 22:48:37 db1 local0.info postgres[76]: [26-5] 	new relfrozenxid: 758, which is 36 XIDs ahead of previous value
+Dec 22 22:48:37 db1 local0.info postgres[76]: [26-6] 	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+Dec 22 22:48:37 db1 local0.info postgres[76]: [26-7] 	index scan not needed: 0 pages from table (0.00% of total) had 0 dead item identifiers removed
+Dec 22 22:48:37 db1 local0.info postgres[76]: [26-8] 	avg read rate: 513.980 MB/s, avg write rate: 102.796 MB/s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [26-9] 	buffer usage: 13 hits, 5 misses, 1 dirtied
+Dec 22 22:48:37 db1 local0.info postgres[76]: [26-10] 	WAL usage: 1 records, 1 full page images, 7889 bytes
+Dec 22 22:48:37 db1 local0.info postgres[76]: [26-11] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [27-1] 2026-12-22 22:48:37.031 UTC [76]: [22-1] LOG:  automatic analyze of table "template1.information_schema.sql_sizing"
+Dec 22 22:48:37 db1 local0.info postgres[76]: [27-2] 	avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+Dec 22 22:48:37 db1 local0.info postgres[76]: [27-3] 	buffer usage: 54 hits, 0 misses, 0 dirtied
+Dec 22 22:48:37 db1 local0.info postgres[76]: [27-4] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:37 db1 local0.info postgres[73]: [10-1] 2026-12-22 22:48:37.225 UTC [73]: [5-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  duration: 611.847 ms  statement: SELECT pg_sleep(0.6);
+Dec 22 22:48:37 db1 local0.info postgres[73]: [11-1] 2026-12-22 22:48:37.325 UTC [73]: [6-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  process 73 detected deadlock while waiting for ShareLock on transaction 740 after 100.220 ms
+Dec 22 22:48:37 db1 local0.info postgres[73]: [11-2] 2026-12-22 22:48:37.325 UTC [73]: [7-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 DETAIL:  Process holding the lock: 75. Wait queue: .
+Dec 22 22:48:37 db1 local0.info postgres[73]: [11-3] 2026-12-22 22:48:37.325 UTC [73]: [8-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 CONTEXT:  while updating tuple (0,2) in relation "t"
+Dec 22 22:48:37 db1 local0.info postgres[73]: [11-4] 2026-12-22 22:48:37.325 UTC [73]: [9-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 STATEMENT:  UPDATE t SET n = 3 WHERE id = 2;
+Dec 22 22:48:37 db1 local0.warn postgres[73]: [12-1] 2026-12-22 22:48:37.325 UTC [73]: [10-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 ERROR:  deadlock detected
+Dec 22 22:48:37 db1 local0.warn postgres[73]: [12-2] 2026-12-22 22:48:37.325 UTC [73]: [11-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 DETAIL:  Process 73 waits for ShareLock on transaction 740; blocked by process 75.
+Dec 22 22:48:37 db1 local0.warn postgres[73]: [12-3] 	Process 75 waits for ShareLock on transaction 739; blocked by process 73.
+Dec 22 22:48:37 db1 local0.warn postgres[73]: [12-4] 	Process 73: UPDATE t SET n = 3 WHERE id = 2;
+Dec 22 22:48:37 db1 local0.warn postgres[73]: [12-5] 	Process 75: UPDATE t SET n = 4 WHERE id = 1;
+Dec 22 22:48:37 db1 local0.warn postgres[73]: [12-6] 2026-12-22 22:48:37.325 UTC [73]: [12-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 HINT:  See server log for query details.
+Dec 22 22:48:37 db1 local0.warn postgres[73]: [12-7] 2026-12-22 22:48:37.325 UTC [73]: [13-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 CONTEXT:  while updating tuple (0,2) in relation "t"
+Dec 22 22:48:37 db1 local0.warn postgres[73]: [12-8] 2026-12-22 22:48:37.325 UTC [73]: [14-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 STATEMENT:  UPDATE t SET n = 3 WHERE id = 2;
+Dec 22 22:48:37 db1 local0.info postgres[75]: [11-1] 2026-12-22 22:48:37.325 UTC [75]: [9-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  process 75 acquired ShareLock on transaction 739 after 514.593 ms
+Dec 22 22:48:37 db1 local0.info postgres[75]: [11-2] 2026-12-22 22:48:37.325 UTC [75]: [10-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 CONTEXT:  while updating tuple (0,102) in relation "t"
+Dec 22 22:48:37 db1 local0.info postgres[75]: [11-3] 2026-12-22 22:48:37.325 UTC [75]: [11-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 STATEMENT:  UPDATE t SET n = 4 WHERE id = 1;
+Dec 22 22:48:37 db1 local0.info postgres[73]: [13-1] 2026-12-22 22:48:37.326 UTC [73]: [15-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  duration: 0.023 ms  statement: COMMIT;
+Dec 22 22:48:37 db1 local0.info postgres[75]: [12-1] 2026-12-22 22:48:37.326 UTC [75]: [12-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  duration: 514.713 ms  statement: UPDATE t SET n = 4 WHERE id = 1;
+Dec 22 22:48:37 db1 local0.info postgres[73]: [14-1] 2026-12-22 22:48:37.326 UTC [73]: [16-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  disconnection: session time: 0:00:00.718 user=postgres database=postgres host=127.0.0.1 port=56794
+Dec 22 22:48:37 db1 local0.info postgres[75]: [13-1] 2026-12-22 22:48:37.326 UTC [75]: [13-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  duration: 0.208 ms  statement: COMMIT;
+Dec 22 22:48:37 db1 local0.info postgres[75]: [14-1] 2026-12-22 22:48:37.326 UTC [75]: [14-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  disconnection: session time: 0:00:00.517 user=postgres database=postgres host=127.0.0.1 port=56860
+Dec 22 22:48:37 db1 local0.info postgres[78]: [6-1] 2026-12-22 22:48:37.328 UTC [78]: [1-1] user=[unknown],db=[unknown],app=[unknown],client=127.0.0.1 LOG:  connection received: host=127.0.0.1 port=56952
+Dec 22 22:48:37 db1 local0.info postgres[78]: [7-1] 2026-12-22 22:48:37.329 UTC [78]: [2-1] user=postgres,db=postgres,app=[unknown],client=127.0.0.1 LOG:  connection authorized: user=postgres database=postgres application_name=psql
+Dec 22 22:48:37 db1 local0.notice postgres[78]: [8-1] 2026-12-22 22:48:37.332 UTC [78]: [3-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 WARNING:  subscription was created, but is not connected
+Dec 22 22:48:37 db1 local0.notice postgres[78]: [8-2] 2026-12-22 22:48:37.332 UTC [78]: [4-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 HINT:  To initiate replication, you must manually create the replication slot, enable the subscription, and refresh the subscription.
+Dec 22 22:48:37 db1 local0.info postgres[78]: [9-1] 2026-12-22 22:48:37.332 UTC [78]: [5-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  duration: 1.181 ms  statement: CREATE SUBSCRIPTION s CONNECTION 'host=127.0.0.1 port=54331 user=postgres dbname=no@such' PUBLICATION p WITH (connect = false)
+Dec 22 22:48:37 db1 local0.info postgres[78]: [10-1] 2026-12-22 22:48:37.333 UTC [78]: [6-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  disconnection: session time: 0:00:00.004 user=postgres database=postgres host=127.0.0.1 port=56952
+Dec 22 22:48:37 db1 local0.info postgres[80]: [6-1] 2026-12-22 22:48:37.335 UTC [80]: [1-1] user=[unknown],db=[unknown],app=[unknown],client=127.0.0.1 LOG:  connection received: host=127.0.0.1 port=56998
+Dec 22 22:48:37 db1 local0.info postgres[80]: [7-1] 2026-12-22 22:48:37.335 UTC [80]: [2-1] user=postgres,db=postgres,app=[unknown],client=127.0.0.1 LOG:  connection authorized: user=postgres database=postgres application_name=psql
+Dec 22 22:48:37 db1 local0.info postgres[80]: [8-1] 2026-12-22 22:48:37.336 UTC [80]: [3-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  duration: 0.337 ms  statement: ALTER SUBSCRIPTION s ENABLE
+Dec 22 22:48:37 db1 local0.info postgres[80]: [9-1] 2026-12-22 22:48:37.336 UTC [80]: [4-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  disconnection: session time: 0:00:00.001 user=postgres database=postgres host=127.0.0.1 port=56998
+Dec 22 22:48:37 db1 local0.info postgres[82]: [6-1] 2026-12-22 22:48:37.338 UTC [82]: [1-1] LOG:  logical replication apply worker for subscription "s" has started
+Dec 22 22:48:37 db1 local0.info postgres[83]: [6-1] 2026-12-22 22:48:37.338 UTC [83]: [1-1] user=[unknown],db=[unknown],app=[unknown],client=127.0.0.1 LOG:  connection received: host=127.0.0.1 port=57010
+Dec 22 22:48:37 db1 local0.info postgres[84]: [6-1] 2026-12-22 22:48:37.339 UTC [84]: [1-1] user=[unknown],db=[unknown],app=[unknown],client=127.0.0.1 LOG:  connection received: host=127.0.0.1 port=57022
+Dec 22 22:48:37 db1 local0.info postgres[83]: [7-1] 2026-12-22 22:48:37.339 UTC [83]: [2-1] user=postgres,db=postgres,app=[unknown],client=127.0.0.1 LOG:  connection authorized: user=postgres database=postgres application_name=psql
+Dec 22 22:48:37 db1 local0.info postgres[84]: [7-1] 2026-12-22 22:48:37.339 UTC [84]: [2-1] user=postgres,db=no@such,app=[unknown],client=127.0.0.1 LOG:  replication connection authorized: user=postgres application_name=s
+Dec 22 22:48:37 db1 local0.err postgres[84]: [8-1] 2026-12-22 22:48:37.339 UTC [84]: [3-1] user=postgres,db=no@such,app=[unknown],client=127.0.0.1 FATAL:  database "no@such" does not exist
+Dec 22 22:48:37 db1 local0.warn postgres[82]: [7-1] 2026-12-22 22:48:37.339 UTC [82]: [2-1] ERROR:  could not connect to the publisher: connection to server at "127.0.0.1", port 54331 failed: FATAL:  database "no@such" does not exist
+Dec 22 22:48:37 db1 local0.info postgres[83]: [8-1] 2026-12-22 22:48:37.340 UTC [83]: [3-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  duration: 0.708 ms  statement: DELETE FROM t WHERE id > 50
+Dec 22 22:48:37 db1 local0.info postgres[83]: [9-1] 2026-12-22 22:48:37.340 UTC [83]: [4-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  disconnection: session time: 0:00:00.001 user=postgres database=postgres host=127.0.0.1 port=57010
+Dec 22 22:48:37 db1 local0.info postgres[31]: [6-1] 2026-12-22 22:48:37.340 UTC [31]: [7-1] LOG:  background worker "logical replication worker" (PID 82) exited with exit code 1
+Dec 22 22:48:37 db1 local0.info postgres[86]: [7-1] 2026-12-22 22:48:37.479 UTC [86]: [1-1] LOG:  automatic vacuum of table "postgres.public.t": index scans: 0
+Dec 22 22:48:37 db1 local0.info postgres[86]: [7-2] 	pages: 0 removed, 1 remain, 1 scanned (100.00% of total)
+Dec 22 22:48:37 db1 local0.info postgres[86]: [7-3] 	tuples: 55 removed, 50 remain, 0 are dead but not yet removable
+Dec 22 22:48:37 db1 local0.info postgres[86]: [7-4] 	removable cutoff: 762, which was 0 XIDs old when operation ended
+Dec 22 22:48:37 db1 local0.info postgres[86]: [7-5] 	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+Dec 22 22:48:37 db1 local0.info postgres[86]: [7-6] 	index scan not needed: 1 pages from table (100.00% of total) had 50 dead item identifiers removed
+Dec 22 22:48:37 db1 local0.info postgres[86]: [7-7] 	avg read rate: 0.000 MB/s, avg write rate: 170.765 MB/s
+Dec 22 22:48:37 db1 local0.info postgres[86]: [7-8] 	buffer usage: 27 hits, 0 misses, 4 dirtied
+Dec 22 22:48:37 db1 local0.info postgres[86]: [7-9] 	WAL usage: 4 records, 1 full page images, 8761 bytes
+Dec 22 22:48:37 db1 local0.info postgres[86]: [7-10] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:37 db1 local0.info postgres[86]: [8-1] 2026-12-22 22:48:37.482 UTC [86]: [2-1] LOG:  automatic analyze of table "postgres.public.t"
+Dec 22 22:48:37 db1 local0.info postgres[86]: [8-2] 	avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+Dec 22 22:48:37 db1 local0.info postgres[86]: [8-3] 	buffer usage: 111 hits, 0 misses, 0 dirtied
+Dec 22 22:48:37 db1 local0.info postgres[86]: [8-4] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:37 db1 local0.info postgres[86]: [9-1] 2026-12-22 22:48:37.489 UTC [86]: [3-1] LOG:  automatic analyze of table "postgres.pg_catalog.pg_subscription"
+Dec 22 22:48:37 db1 local0.info postgres[86]: [9-2] 	avg read rate: 5.580 MB/s, avg write rate: 2.232 MB/s
+Dec 22 22:48:37 db1 local0.info postgres[86]: [9-3] 	buffer usage: 611 hits, 5 misses, 2 dirtied
+Dec 22 22:48:37 db1 local0.info postgres[86]: [9-4] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:37 db1 local0.info postgres[87]: [7-1] 2026-12-22 22:48:37.986 UTC [87]: [1-1] LOG:  automatic aggressive vacuum of table "template1.pg_catalog.pg_statistic": index scans: 1
+Dec 22 22:48:37 db1 local0.info postgres[87]: [7-2] 	pages: 0 removed, 29 remain, 29 scanned (100.00% of total)
+Dec 22 22:48:37 db1 local0.info postgres[87]: [7-3] 	tuples: 214 removed, 409 remain, 0 are dead but not yet removable
+Dec 22 22:48:37 db1 local0.info postgres[87]: [7-4] 	removable cutoff: 764, which was 0 XIDs old when operation ended
+Dec 22 22:48:37 db1 local0.info postgres[87]: [7-5] 	new relfrozenxid: 764, which is 42 XIDs ahead of previous value
+Dec 22 22:48:37 db1 local0.info postgres[87]: [7-6] 	frozen: 13 pages from table (44.83% of total) had 214 tuples frozen
+Dec 22 22:48:37 db1 local0.info postgres[87]: [7-7] 	index scan needed: 14 pages from table (48.28% of total) had 213 dead item identifiers removed
+Dec 22 22:48:37 db1 local0.info postgres[87]: [7-8] 	index "pg_statistic_relid_att_inh_index": pages: 5 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+Dec 22 22:48:37 db1 local0.info postgres[87]: [7-9] 	avg read rate: 118.371 MB/s, avg write rate: 47.348 MB/s
+Dec 22 22:48:37 db1 local0.info postgres[87]: [7-10] 	buffer usage: 108 hits, 5 misses, 2 dirtied
+Dec 22 22:48:37 db1 local0.info postgres[87]: [7-11] 	WAL usage: 70 records, 3 full page images, 22982 bytes
+Dec 22 22:48:37 db1 local0.info postgres[87]: [7-12] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:37 db1 local0.info postgres[87]: [8-1] 2026-12-22 22:48:37.987 UTC [87]: [2-1] LOG:  automatic aggressive vacuum of table "template1.pg_toast.pg_toast_2619": index scans: 1
+Dec 22 22:48:37 db1 local0.info postgres[87]: [8-2] 	pages: 0 removed, 4 remain, 4 scanned (100.00% of total)
+Dec 22 22:48:37 db1 local0.info postgres[87]: [8-3] 	tuples: 7 removed, 14 remain, 0 are dead but not yet removable
+Dec 22 22:48:37 db1 local0.info postgres[87]: [8-4] 	removable cutoff: 764, which was 0 XIDs old when operation ended
+Dec 22 22:48:37 db1 local0.info postgres[87]: [8-5] 	new relfrozenxid: 764, which is 42 XIDs ahead of previous value
+Dec 22 22:48:37 db1 local0.info postgres[87]: [8-6] 	frozen: 2 pages from table (50.00% of total) had 7 tuples frozen
+Dec 22 22:48:37 db1 local0.info postgres[87]: [8-7] 	index scan needed: 2 pages from table (50.00% of total) had 7 dead item identifiers removed
+Dec 22 22:48:37 db1 local0.info postgres[87]: [8-8] 	index "pg_toast_2619_index": pages: 2 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+Dec 22 22:48:37 db1 local0.info postgres[87]: [8-9] 	avg read rate: 62.500 MB/s, avg write rate: 62.500 MB/s
+Dec 22 22:48:37 db1 local0.info postgres[87]: [8-10] 	buffer usage: 48 hits, 1 misses, 1 dirtied
+Dec 22 22:48:37 db1 local0.info postgres[87]: [8-11] 	WAL usage: 12 records, 2 full page images, 14073 bytes
+Dec 22 22:48:37 db1 local0.info postgres[87]: [8-12] 	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+Dec 22 22:48:41 db1 local0.info postgres[95]: [7-1] 2026-12-22 22:48:41.344 UTC [95]: [1-1] user=[unknown],db=[unknown],app=[unknown],client=127.0.0.1 LOG:  connection received: host=127.0.0.1 port=57136
+Dec 22 22:48:41 db1 local0.info postgres[95]: [8-1] 2026-12-22 22:48:41.345 UTC [95]: [2-1] user=postgres,db=postgres,app=[unknown],client=127.0.0.1 LOG:  connection authorized: user=postgres database=postgres application_name=psql
+Dec 22 22:48:41 db1 local0.info postgres[33]: [5-1] 2026-12-22 22:48:41.346 UTC [33]: [1-1] LOG:  checkpoint starting: immediate force wait
+Dec 22 22:48:41 db1 local0.info postgres[33]: [6-1] 2026-12-22 22:48:41.392 UTC [33]: [2-1] LOG:  checkpoint complete: wrote 118 buffers (0.7%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.006 s, sync=0.036 s, total=0.046 s; sync files=50, longest=0.003 s, average=0.001 s; distance=579 kB, estimate=579 kB; lsn=0/15992F0, redo lsn=0/15992B8
+Dec 22 22:48:41 db1 local0.info postgres[95]: [9-1] 2026-12-22 22:48:41.392 UTC [95]: [3-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  duration: 46.107 ms  statement: CHECKPOINT
+Dec 22 22:48:41 db1 local0.info postgres[95]: [10-1] 2026-12-22 22:48:41.392 UTC [95]: [4-1] user=postgres,db=postgres,app=psql,client=127.0.0.1 LOG:  disconnection: session time: 0:00:00.047 user=postgres database=postgres host=127.0.0.1 port=57136
+Dec 22 22:48:41 db1 local0.info postgres[31]: [7-1] 2026-12-22 22:48:41.393 UTC [31]: [8-1] LOG:  received fast shutdown request
+Dec 22 22:48:41 db1 local0.info postgres[31]: [8-1] 2026-12-22 22:48:41.393 UTC [31]: [9-1] LOG:  aborting any active transactions
+Dec 22 22:48:41 db1 local0.info postgres[31]: [9-1] 2026-12-22 22:48:41.395 UTC [31]: [10-1] LOG:  background worker "logical replication launcher" (PID 38) exited with exit code 1
+Dec 22 22:48:41 db1 local0.info postgres[33]: [7-1] 2026-12-22 22:48:41.395 UTC [33]: [3-1] LOG:  shutting down
+Dec 22 22:48:41 db1 local0.info postgres[33]: [8-1] 2026-12-22 22:48:41.397 UTC [33]: [4-1] LOG:  checkpoint starting: shutdown immediate
+Dec 22 22:48:41 db1 local0.info postgres[33]: [9-1] 2026-12-22 22:48:41.404 UTC [33]: [5-1] LOG:  checkpoint complete: wrote 0 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.002 s, sync=0.001 s, total=0.009 s; sync files=0, longest=0.000 s, average=0.000 s; distance=0 kB, estimate=521 kB; lsn=0/1599368, redo lsn=0/1599368
+Dec 22 22:48:41 db1 local0.info postgres[31]: [10-1] 2026-12-22 22:48:41.407 UTC [31]: [11-1] LOG:  database system is shut down

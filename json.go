@@ -3,6 +3,7 @@ package pglog
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"strconv"
@@ -15,13 +16,20 @@ import (
 type JSONScanner struct {
 	// Location resolves named zone abbreviations.
 	Location *time.Location
-	// SkipInvalid treats each nonblank physical line as one jsonlog record.
+	// SkipInvalid treats each nonblank physical line as one jsonlog record,
+	// and skips and counts those that are malformed or too long.
 	SkipInvalid                      bool
 	input                            *bufio.Reader
 	lineBuf                          []byte
 	skipped, line, startLine, offset int64
-	entry                            Entry
-	err                              error
+	// array accepts the brackets and commas of an array between objects.
+	array bool
+	// readErr is an error from the reader itself, other than io.EOF.
+	readErr error
+	// lineDone reports whether the last chunk read ended its line.
+	lineDone bool
+	entry    Entry
+	err      error
 }
 
 var _ Scanner = (*JSONScanner)(nil)
@@ -47,6 +55,16 @@ func (s *JSONScanner) Reset(r io.Reader) {
 	s.skipped = 0
 	s.entry = Entry{}
 	s.err = nil
+	s.readErr = nil
+}
+
+// skipLine reads past the rest of the current line.
+func (s *JSONScanner) skipLine() error {
+	if s.lineDone {
+		return nil
+	}
+	s.line++
+	return discardLine(s.input)
 }
 
 // Scan advances to the next record and reports whether one was read.
@@ -58,10 +76,13 @@ func (s *JSONScanner) Scan() bool {
 		return s.scanLines()
 	}
 	startLine, startOffset, raw, err := s.readJSONObject()
-	if err == io.EOF {
-		return false
-	}
 	if err != nil {
+		if cap(s.lineBuf) > maxRetainedLine {
+			s.lineBuf = nil
+		}
+		if err == io.EOF {
+			return false
+		}
 		s.err = err
 		return false
 	}
@@ -88,9 +109,16 @@ func (s *JSONScanner) readJSONObject() (startLine, startOffset int64, raw []byte
 	for {
 		b, err := s.input.ReadByte()
 		if err != nil {
+			if err != io.EOF {
+				s.readErr = err
+			}
 			return 0, 0, nil, err
 		}
 		s.offset++
+		s.lineDone = false
+		if s.array && (b == '[' || b == ',' || b == ']') {
+			continue
+		}
 		switch b {
 		case ' ', '\t', '\r':
 			continue
@@ -114,11 +142,14 @@ func (s *JSONScanner) readJSONObject() (startLine, startOffset int64, raw []byte
 		if err != nil {
 			if err == io.EOF {
 				err = io.ErrUnexpectedEOF
+			} else {
+				s.readErr = err
 			}
 			return 0, 0, nil, fmt.Errorf("failed to decode JSON log entry at byte offset %d: %w", startOffset, err)
 		}
 		s.offset++
-		if b == '\n' {
+		s.lineDone = b == '\n'
+		if s.lineDone {
 			s.line++
 		}
 		if len(s.lineBuf) >= maxRecord {
@@ -160,16 +191,28 @@ func (s *JSONScanner) readBoundedLine() ([]byte, error) {
 	s.lineBuf = s.lineBuf[:0]
 	for {
 		chunk, err := s.input.ReadSlice('\n')
-		if len(s.lineBuf)+len(chunk) > maxRecord+1 {
-			return nil, fmt.Errorf("line %d: JSON log line exceeds maximum size", s.line)
+		s.lineDone = err == nil
+		// Allow up to 2 trailing bytes for CRLF ("\r\n") on a maxRecord-byte line.
+		if len(s.lineBuf)+len(chunk) > maxRecord+2 {
+			if cap(s.lineBuf) > maxRetainedLine {
+				s.lineBuf = nil
+			}
+			return nil, fmt.Errorf("line %d: JSON log %w", s.line, errLineTooLong)
 		}
 		s.lineBuf = append(s.lineBuf, chunk...)
 		switch err {
 		case bufio.ErrBufferFull:
 			continue
 		case nil:
-			if len(s.lineBuf)-1 > maxRecord {
-				return nil, fmt.Errorf("line %d: JSON log line exceeds maximum size", s.line)
+			line := s.lineBuf[:len(s.lineBuf)-1]
+			if len(line) > 0 && line[len(line)-1] == '\r' {
+				line = line[:len(line)-1]
+			}
+			if len(line) > maxRecord {
+				if cap(s.lineBuf) > maxRetainedLine {
+					s.lineBuf = nil
+				}
+				return nil, fmt.Errorf("line %d: JSON log %w", s.line, errLineTooLong)
 			}
 			return s.lineBuf, nil
 		case io.EOF:
@@ -177,7 +220,10 @@ func (s *JSONScanner) readBoundedLine() ([]byte, error) {
 				return nil, io.EOF
 			}
 			if len(s.lineBuf) > maxRecord {
-				return nil, fmt.Errorf("line %d: JSON log line exceeds maximum size", s.line)
+				if cap(s.lineBuf) > maxRetainedLine {
+					s.lineBuf = nil
+				}
+				return nil, fmt.Errorf("line %d: JSON log %w", s.line, errLineTooLong)
 			}
 			return s.lineBuf, nil
 		default:
@@ -189,6 +235,17 @@ func (s *JSONScanner) readBoundedLine() ([]byte, error) {
 func (s *JSONScanner) scanLines() bool {
 	for {
 		line, err := s.readBoundedLine()
+		if errors.Is(err, errLineTooLong) {
+			s.line++
+			s.skipped++
+			if !s.lineDone {
+				if err := discardLine(s.input); err != nil {
+					s.err = err
+					return false
+				}
+			}
+			continue
+		}
 		if err != nil {
 			if err != io.EOF {
 				s.err = err

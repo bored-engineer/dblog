@@ -96,6 +96,8 @@ func compilePrefix(format string) (*compiledPrefix, error) {
 var extraPrefixes = mustCompilePrefixes(
 	"%t [%p]: [%l-1] %quser=%u,db=%d,app=%a,client=%h ",
 	"%m [%p]: [%l-1] %quser=%u,db=%d,app=%a,client=%h ",
+	"%t [%p]: %quser=%u,db=%d,app=%a,client=%h ",
+	"%m [%p]: %quser=%u,db=%d,app=%a,client=%h ",
 	"%m [%p]: [%l-1] %qdb=%d,user=%u ",
 	"%t [%p]: [%l-1] %qdb=%d,user=%u ",
 	"%m-%c-%u-%d-%p-%l-",
@@ -118,12 +120,20 @@ type prefixMatch struct {
 	vals     map[byte]string
 	severity string
 	message  string
+	// at is where the severity starts in the line.
+	at int
 }
 
 func (cp *compiledPrefix) parseLine(line string, loc *time.Location) (*Entry, error) {
 	m, ok := matchTokens(line, cp.full)
-	if !ok && cp.bgOnly != nil {
-		m, ok = matchTokens(line, cp.bgOnly)
+	if cp.bgOnly != nil {
+		// A background process's message can quote another server's error, whose
+		// severity the full prefix would find by reading the start of the line
+		// as a name. An application may be called LOG, so an earlier severity
+		// only counts with the exact spacing PostgreSQL writes.
+		if bg, bgOK := matchTokens(line, cp.bgOnly); bgOK && (!ok || bg.at < m.at && hasExactSpacing(line[bg.at:])) {
+			m, ok = bg, true
+		}
 	}
 	if !ok {
 		return nil, nil
@@ -161,7 +171,8 @@ func (cp *compiledPrefix) parseLine(line string, loc *time.Location) (*Entry, er
 	} else if v, ok := m.vals['h']; ok && v != "" {
 		e.RemoteHost = v
 	}
-	if v, ok := m.vals['L']; ok {
+	// Background processes print "[none]" for %L.
+	if v, ok := m.vals['L']; ok && v != "[none]" {
 		e.LocalHost = v
 	}
 	if v, ok := m.vals['p']; ok && v != "" {
@@ -260,8 +271,13 @@ type matchState struct {
 	tokens []prefixToken
 	vals   map[byte]string
 	failed map[uint64]bool
-	sev    string
-	msg    string
+	// failedFrom holds, for each free-text token, the lowest position it failed
+	// to match at. Every end at or after it is known to fail too, so no end is
+	// tried twice and matching stays linear in the length of the line.
+	failedFrom []int
+	sev        string
+	msg        string
+	at         int
 }
 
 func matchTokens(line string, tokens []prefixToken) (prefixMatch, bool) {
@@ -271,10 +287,14 @@ func matchTokens(line string, tokens []prefixToken) (prefixMatch, bool) {
 		vals:   make(map[byte]string, len(tokens)),
 		failed: make(map[uint64]bool),
 	}
+	st.failedFrom = make([]int, len(tokens))
+	for i := range st.failedFrom {
+		st.failedFrom[i] = len(line) + 1
+	}
 	if !st.match(0, 0) {
 		return prefixMatch{}, false
 	}
-	return prefixMatch{vals: st.vals, severity: st.sev, message: st.msg}, true
+	return prefixMatch{vals: st.vals, severity: st.sev, message: st.msg, at: st.at}, true
 }
 
 func (st *matchState) match(ti, pos int) bool {
@@ -283,7 +303,7 @@ func (st *matchState) match(ti, pos int) bool {
 		if !ok {
 			return false
 		}
-		st.sev, st.msg = sev, msg
+		st.sev, st.msg, st.at = sev, msg, pos
 		return true
 	}
 	key := uint64(ti)<<32 | uint64(pos)
@@ -413,129 +433,94 @@ func (st *matchState) match(ti, pos int) bool {
 			return true
 		}
 	case 'r':
-		// Match host(port) first so IPv6 addresses like ::1(60939) work when the delimiter is ':'.
-		next := st.nextLit(ti)
-		if next != "" {
-			for off := pos; ; {
-				idx := strings.Index(st.line[off:], ")"+next)
-				if idx < 0 {
-					break
-				}
-				end := off + idx + 1
-				val := st.line[pos:end]
-				if tok.padded {
-					val = strings.TrimSpace(val)
-				}
-				if _, port := parseConnectionFrom(val); port > 0 {
-					st.vals[tok.spec] = val
-					if st.match(ti+1, end) {
-						return true
-					}
-					delete(st.vals, tok.spec)
-				}
-				off = end
+		// Match host(port) first so IPv6 addresses like ::1(60939) work when the
+		// delimiter is ':', including when %r is padded with spaces.
+		limit := st.failedFrom[ti]
+		for off := pos; ; {
+			idx := strings.IndexByte(st.line[off:], ')')
+			if idx < 0 {
+				break
 			}
-			for off := pos; ; {
-				idx := strings.Index(st.line[off:], next)
-				if idx < 0 {
-					break
-				}
-				end := off + idx
-				val := st.line[pos:end]
-				if tok.padded {
-					val = strings.TrimSpace(val)
-				}
+			end := off + idx + 1
+			// A port that straddles limit was not tried from there.
+			if end >= limit+len("(65535)") {
+				break
+			}
+			val := st.line[pos:end]
+			if tok.padded {
+				val = strings.TrimSpace(val)
+			}
+			if _, port := parseConnectionFrom(val); port > 0 {
 				st.vals[tok.spec] = val
-				if st.match(ti+1, end) {
-					return true
-				}
-				delete(st.vals, tok.spec)
-				off = end + 1
-			}
-		} else {
-			for off := pos; ; {
-				idx := strings.IndexByte(st.line[off:], ')')
-				if idx < 0 {
-					break
-				}
-				end := off + idx + 1
-				val := st.line[pos:end]
-				if tok.padded {
-					val = strings.TrimSpace(val)
-				}
-				if _, port := parseConnectionFrom(val); port > 0 {
-					st.vals[tok.spec] = val
-					if matchAfter(end) {
-						return true
-					}
-					delete(st.vals, tok.spec)
-				}
-				off = end
-			}
-			if matchEmpty() {
-				return true
-			}
-			for end := pos + 1; end <= len(st.line); end++ {
-				val := st.line[pos:end]
-				if tok.padded {
-					val = strings.TrimSpace(val)
-				}
-				st.vals[tok.spec] = val
-				if st.match(ti+1, end) {
+				if matchAfter(end) {
 					return true
 				}
 				delete(st.vals, tok.spec)
 			}
+			off = end
 		}
+		if st.matchText(ti, pos, tok) {
+			return true
+		}
+		st.failedFrom[ti] = min(limit, pos)
 	default:
-		next := st.nextLit(ti)
-		if next != "" {
-			var ends []int
-			for off := pos; ; {
-				idx := strings.Index(st.line[off:], next)
-				if idx < 0 {
-					break
-				}
-				end := off + idx
-				ends = append(ends, end)
-				off = end + 1
-			}
-			// Try rightmost '@' first so email usernames like alice@example.com@db split cleanly.
-			if tok.spec == 'u' && next == "@" {
-				for l, r := 0, len(ends)-1; l < r; l, r = l+1, r-1 {
-					ends[l], ends[r] = ends[r], ends[l]
-				}
-			}
-			for _, end := range ends {
-				val := st.line[pos:end]
-				if tok.padded {
-					val = strings.TrimSpace(val)
-				}
-				st.vals[tok.spec] = val
-				if st.match(ti+1, end) {
-					return true
-				}
-				delete(st.vals, tok.spec)
-			}
-		} else {
-			if st.match(ti+1, pos) {
-				st.vals[tok.spec] = ""
-				return true
-			}
-			for end := pos + 1; end <= len(st.line); end++ {
-				val := st.line[pos:end]
-				if tok.padded {
-					val = strings.TrimSpace(val)
-				}
-				st.vals[tok.spec] = val
-				if st.match(ti+1, end) {
-					return true
-				}
-				delete(st.vals, tok.spec)
-			}
+		if st.matchText(ti, pos, tok) {
+			return true
 		}
+		st.failedFrom[ti] = min(st.failedFrom[ti], pos)
 	}
 	st.failed[key] = true
+	return false
+}
+
+// matchText matches a token whose value may be any text, trying every place
+// it could end.
+func (st *matchState) matchText(ti, pos int, tok prefixToken) bool {
+	try := func(end int) bool {
+		if !st.match(ti+1, end) {
+			return false
+		}
+		val := st.line[pos:end]
+		if tok.padded {
+			val = strings.TrimSpace(val)
+		}
+		st.vals[tok.spec] = val
+		return true
+	}
+	limit := st.failedFrom[ti]
+	next := st.nextLit(ti)
+	if next == "" {
+		for end := pos; end <= len(st.line) && end < limit; end++ {
+			if try(end) {
+				return true
+			}
+		}
+		return false
+	}
+	// Try rightmost '@' first so email usernames like alice@example.com@db split cleanly.
+	if tok.spec == 'u' && next == "@" {
+		for hi := min(limit, len(st.line)); hi > pos; {
+			i := strings.LastIndexByte(st.line[pos:hi], '@')
+			if i < 0 {
+				return false
+			}
+			hi = pos + i
+			if try(hi) {
+				return true
+			}
+		}
+		return false
+	}
+	for off := pos; off <= len(st.line); {
+		i := strings.Index(st.line[off:], next)
+		if i < 0 || off+i >= limit {
+			return false
+		}
+		if try(off + i) {
+			return true
+		}
+		off += i + 1
+	}
 	return false
 }
 

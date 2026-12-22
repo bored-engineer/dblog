@@ -10,6 +10,7 @@ import (
 	"github.com/bored-engineer/pglog"
 	"github.com/bored-engineer/pglog/autoexplain"
 	"github.com/bored-engineer/pglog/connection"
+	"github.com/bored-engineer/pglog/event"
 	"github.com/bored-engineer/pglog/pgaudit"
 	"github.com/bored-engineer/pglog/statement"
 	goparquet "github.com/parquet-go/parquet-go"
@@ -55,6 +56,7 @@ type Row struct {
 	AutoExplain      *AutoExplain  `parquet:"autoexplain,optional"`
 	StatementLog     *StatementLog `parquet:"statement_log,optional"`
 	Connection       *Connection   `parquet:"connection,optional"`
+	Event            *Event        `parquet:"event,optional"`
 }
 
 // PGAudit holds parsed pgAudit fields nested under Row.PGAudit.
@@ -98,6 +100,7 @@ type StatementLog struct {
 	Parameters    []StatementParam `parquet:"parameters,list,optional"`
 	FunctionName  string           `parquet:"function_name,optional,dict"`
 	FunctionOID   uint32           `parquet:"function_oid,optional"`
+	PreparedSQL   string           `parquet:"prepared_sql,optional"`
 }
 
 // Connection holds parsed log_connections/log_disconnections fields nested under Row.Connection.
@@ -125,11 +128,59 @@ type Connection struct {
 	SetupTotalUS     *int64 `parquet:"setup_total_us"`
 	ForkTimeUS       *int64 `parquet:"fork_time_us"`
 	AuthTimeUS       *int64 `parquet:"auth_time_us"`
+	FailureReason    string `parquet:"failure_reason,optional,dict"`
+}
+
+// LockWait is one edge of a deadlock inside Event.Waits.
+type LockWait struct {
+	ProcessID  int32  `parquet:"process_id"`
+	LockMode   string `parquet:"lock_mode,dict"`
+	LockTarget string `parquet:"lock_target"`
+	BlockedBy  int32  `parquet:"blocked_by"`
+}
+
+// Event holds parsed lock, deadlock, temporary file, checkpoint and autovacuum
+// fields nested under Row.Event. See the event package for their meaning.
+type Event struct {
+	Kind           string     `parquet:"kind,dict"`
+	DurationUS     *int64     `parquet:"duration_us"`
+	ProcessID      int32      `parquet:"process_id,optional"`
+	LockMode       string     `parquet:"lock_mode,optional,dict"`
+	LockTarget     string     `parquet:"lock_target,optional"`
+	Holders        []int32    `parquet:"holders,list,optional"`
+	WaitQueue      []int32    `parquet:"wait_queue,list,optional"`
+	Waits          []LockWait `parquet:"waits,list,optional"`
+	Path           string     `parquet:"path,optional"`
+	SizeBytes      *int64     `parquet:"size_bytes"`
+	Reason         string     `parquet:"reason,optional,dict"`
+	BuffersWritten *int64     `parquet:"buffers_written"`
+	WALAdded       *int64     `parquet:"wal_added"`
+	WALRemoved     *int64     `parquet:"wal_removed"`
+	WALRecycled    *int64     `parquet:"wal_recycled"`
+	WriteTimeUS    *int64     `parquet:"write_time_us"`
+	SyncTimeUS     *int64     `parquet:"sync_time_us"`
+	DistanceKB     *int64     `parquet:"distance_kb"`
+	EstimateKB     *int64     `parquet:"estimate_kb"`
+	Table          string     `parquet:"table,optional,dict"`
+	Aggressive     bool       `parquet:"aggressive,optional"`
+	Wraparound     bool       `parquet:"wraparound,optional"`
+	IndexScans     *int64     `parquet:"index_scans"`
+	PagesRemoved   *int64     `parquet:"pages_removed"`
+	PagesRemain    *int64     `parquet:"pages_remain"`
+	TuplesRemoved  *int64     `parquet:"tuples_removed"`
+	TuplesRemain   *int64     `parquet:"tuples_remain"`
+	TuplesDead     *int64     `parquet:"tuples_dead"`
+	BufferHits     *int64     `parquet:"buffer_hits"`
+	BufferReads    *int64     `parquet:"buffer_reads"`
+	BufferDirtied  *int64     `parquet:"buffer_dirtied"`
+	WALBytes       *int64     `parquet:"wal_bytes"`
 }
 
 // Options controls conversion from pglog.Entry to Row.
 type Options struct {
 	// KeepMessage retains Row.Message when a structured sub-record is populated.
+	// It is always retained for events and failed connections, whose
+	// sub-records do not hold all of it.
 	KeepMessage bool
 }
 
@@ -259,6 +310,7 @@ func attachParsed(r *Row, e pglog.Entry, keepMessage bool) {
 			SQL:           st.SQL,
 			FunctionName:  st.FunctionName,
 			FunctionOID:   st.FunctionOID,
+			PreparedSQL:   st.PreparedSQL,
 		}
 		if len(st.Parameters) > 0 {
 			sr.Parameters = make([]StatementParam, len(st.Parameters))
@@ -292,6 +344,7 @@ func attachParsed(r *Row, e pglog.Entry, keepMessage bool) {
 			SetupTotalUS:    durationMicros(c.SetupTotal),
 			ForkTimeUS:      durationMicros(c.ForkTime),
 			AuthTimeUS:      durationMicros(c.AuthTime),
+			FailureReason:   c.FailureReason,
 		}
 		if c.Event == connection.EventAuthorized || c.Event == connection.EventReplicationAuthorized {
 			ssl := c.SSL
@@ -311,11 +364,53 @@ func attachParsed(r *Row, e pglog.Entry, keepMessage bool) {
 			cr.HBALine = c.HBALine
 		}
 		r.Connection = cr
-		parsed = true
+		parsed = c.Event != connection.EventFailed
+	} else if ev, ok := event.Parse(e); ok {
+		r.Event = newEvent(ev)
 	}
 	if parsed && !keepMessage {
 		r.Message = ""
 	}
+}
+
+func newEvent(ev event.Entry) *Event {
+	out := &Event{
+		Kind:           ev.Kind,
+		DurationUS:     durationMicros(ev.Duration),
+		ProcessID:      ev.ProcessID,
+		LockMode:       ev.LockMode,
+		LockTarget:     ev.LockTarget,
+		Holders:        ev.Holders,
+		WaitQueue:      ev.WaitQueue,
+		Path:           ev.Path,
+		SizeBytes:      ev.Size,
+		Reason:         ev.Reason,
+		BuffersWritten: ev.BuffersWritten,
+		WALAdded:       ev.WALAdded,
+		WALRemoved:     ev.WALRemoved,
+		WALRecycled:    ev.WALRecycled,
+		WriteTimeUS:    durationMicros(ev.WriteTime),
+		SyncTimeUS:     durationMicros(ev.SyncTime),
+		DistanceKB:     ev.DistanceKB,
+		EstimateKB:     ev.EstimateKB,
+		Table:          ev.Table,
+		Aggressive:     ev.Aggressive,
+		Wraparound:     ev.Wraparound,
+		IndexScans:     ev.IndexScans,
+		PagesRemoved:   ev.PagesRemoved,
+		PagesRemain:    ev.PagesRemain,
+		TuplesRemoved:  ev.TuplesRemoved,
+		TuplesRemain:   ev.TuplesRemain,
+		TuplesDead:     ev.TuplesDead,
+		BufferHits:     ev.BufferHits,
+		BufferReads:    ev.BufferReads,
+		BufferDirtied:  ev.BufferDirtied,
+		WALBytes:       ev.WALBytes,
+	}
+	for _, w := range ev.Waits {
+		out.Waits = append(out.Waits, LockWait(w))
+	}
+	return out
 }
 
 func durationMicros(d *time.Duration) *int64 {

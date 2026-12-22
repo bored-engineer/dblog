@@ -102,7 +102,13 @@ type Reader struct {
 	// start is the line the last record started on.
 	start int64
 	field bytes.Buffer
+	// eof reports whether the last record ended with the input.
+	eof bool
 }
+
+// AtEOF reports whether the last record ended with the input rather than
+// with a newline, so that it may have been cut off.
+func (r *Reader) AtEOF() bool { return r.eof }
 
 // NewReader returns a Reader reading from r.
 func NewReader(r io.Reader) *Reader {
@@ -129,6 +135,7 @@ func (r *Reader) Read() ([]string, error) {
 		r.line++
 	}
 	r.start = r.line
+	r.eof = false
 	r.r.startRecord(r.KeepRecord)
 	var record []string
 	recBytes := 0
@@ -167,6 +174,7 @@ func (r *Reader) readField(limit int) (value string, end bool, err error) {
 	r.field.Reset()
 	b, err := r.r.ReadByte()
 	if err == io.EOF {
+		r.eof = true
 		return "", true, nil
 	} else if err != nil {
 		return "", false, err
@@ -176,6 +184,7 @@ func (r *Reader) readField(limit int) (value string, end bool, err error) {
 		for {
 			b, err := r.r.ReadByte()
 			if err == io.EOF {
+				r.eof = true
 				return r.field.String(), true, nil
 			} else if err != nil {
 				return "", false, err
@@ -218,6 +227,7 @@ func (r *Reader) readField(limit int) (value string, end bool, err error) {
 		r.field.Write(body)
 		next, err := r.r.ReadByte()
 		if err == io.EOF {
+			r.eof = true
 			return r.field.String(), true, nil
 		} else if err != nil {
 			return "", false, err

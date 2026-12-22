@@ -108,37 +108,56 @@ func (m metadata) stamp(w interface{ SetKeyValueMetadata(string, string) }, src 
 // droppedKey records how many lines or records are missing from the output.
 const droppedKey = "source.dropped"
 
+// repairedKey records how many records had invalid UTF-8 replaced.
+const repairedKey = "source.repaired"
+
+// loss holds what an output's footer says is missing from it.
+type loss struct{ dropped, repaired string }
+
+// reason explains why the source must be kept, or is empty if the output
+// holds all of it.
+func (l loss) reason() string {
+	switch {
+	case l.dropped != "0":
+		return "some lines were not converted"
+	case l.repaired != "0":
+		return "invalid UTF-8 was replaced in the output"
+	}
+	return ""
+}
+
 // Only replace files identified as our own. Legacy files need explicit --force.
-// complete reports whether the existing output holds the whole source.
-func (m metadata) matches(path, digest string) (match, complete bool, err error) {
+// lost is what the existing output does not hold of the source.
+func (m metadata) matches(path, digest string) (match bool, lost loss, err error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return false, false, err
+		return false, loss{}, err
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		return false, false, err
+		return false, loss{}, err
 	}
 	pf, err := parquet.OpenFile(f, info.Size(), parquet.SkipPageIndex(true), parquet.SkipBloomFilters(true))
 	if err != nil {
-		return false, false, fmt.Errorf("%s: cannot read Parquet footer (use --force to replace): %w", path, err)
+		return false, loss{}, fmt.Errorf("%s: cannot read Parquet footer (use --force to replace): %w", path, err)
 	}
 	name, _ := pf.Lookup("writer.name")
 	stored, _ := pf.Lookup("source.sha256")
 	if _, err := hex.DecodeString(stored); name != repository || len(stored) != sha256.Size*2 || err != nil {
-		return false, false, fmt.Errorf("%s: unrecognized output or missing SHA-256 (use --force to replace)", path)
+		return false, loss{}, fmt.Errorf("%s: unrecognized output or missing SHA-256 (use --force to replace)", path)
 	}
 	for k, v := range m {
 		if got, ok := pf.Lookup(k); !ok || got != v {
-			return false, false, nil
+			return false, loss{}, nil
 		}
 	}
 	if got, _ := pf.Lookup("source.prefix"); got != m["source.prefix"] {
-		return false, false, nil
+		return false, loss{}, nil
 	}
-	dropped, _ := pf.Lookup(droppedKey)
-	return stored == digest, dropped == "0", nil
+	lost.dropped, _ = pf.Lookup(droppedKey)
+	lost.repaired, _ = pf.Lookup(repairedKey)
+	return stored == digest, lost, nil
 }
 
 func unchanged(path string, before os.FileInfo) bool {

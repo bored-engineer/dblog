@@ -26,9 +26,11 @@ const (
 // Parameter is one bound parameter parsed from PostgreSQL's
 // "DETAIL:  Parameters: $1 = 'value', $2 = NULL".
 type Parameter struct {
-	Name      string
-	Value     string
-	Null      bool
+	Name  string
+	Value string
+	Null  bool
+	// Truncated reports that log_parameter_max_length cut Value. It is also
+	// set for a whole value that ends in "...", which reads the same.
 	Truncated bool
 }
 
@@ -55,6 +57,8 @@ type Entry struct {
 	// FunctionName and FunctionOID are set for fastpath function calls.
 	FunctionName string
 	FunctionOID  uint32
+	// PreparedSQL is the PREPARE statement DETAIL reports for an EXECUTE.
+	PreparedSQL string
 }
 
 // Parse extracts a statement or duration event from a PostgreSQL log record.
@@ -108,6 +112,8 @@ func Parse(pg pglog.Entry) (Entry, bool) {
 	if ok {
 		e.ParametersRaw = raw
 		e.Parameters = parseParameters(raw)
+	} else if sql, ok := strings.CutPrefix(pg.Detail, "prepare: "); ok {
+		e.PreparedSQL = sql
 	}
 	return e, true
 }
@@ -232,12 +238,14 @@ func parseParameters(s string) []Parameter {
 				b.WriteByte(s[i])
 				i++
 			}
-			truncated := false
+			// log_parameter_max_length cuts a value and ends it with "..."
+			// inside the quotes, so a whole value that ends that way looks cut.
+			value, truncated := strings.CutSuffix(b.String(), "...")
 			if strings.HasPrefix(s[i:], "...") {
 				truncated = true
 				i += 3
 			}
-			out = append(out, Parameter{Name: name, Value: b.String(), Truncated: truncated})
+			out = append(out, Parameter{Name: name, Value: value, Truncated: truncated})
 			if strings.HasPrefix(s[i:], ", ") {
 				i += 2
 			}

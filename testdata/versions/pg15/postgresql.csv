@@ -1,0 +1,290 @@
+2026-12-22 22:48:35.486 UTC,,,32,,6b2afe43.20,1,,2026-12-22 22:48:35 UTC,,0,LOG,00000,"starting PostgreSQL 15.20 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",,,,,,,,,"","postmaster",,0
+2026-12-22 22:48:35.486 UTC,,,32,,6b2afe43.20,2,,2026-12-22 22:48:35 UTC,,0,LOG,00000,"listening on IPv4 address ""127.0.0.1"", port 54331",,,,,,,,,"","postmaster",,0
+2026-12-22 22:48:35.487 UTC,,,32,,6b2afe43.20,3,,2026-12-22 22:48:35 UTC,,0,LOG,00000,"listening on IPv6 address ""::1"", port 54331",,,,,,,,,"","postmaster",,0
+2026-12-22 22:48:35.488 UTC,,,36,,6b2afe43.24,1,,2026-12-22 22:48:35 UTC,,0,LOG,00000,"database system was shut down at 2026-12-22 22:48:34 UTC",,,,,,,,,"","startup",,0
+2026-12-22 22:48:35.491 UTC,,,32,,6b2afe43.20,4,,2026-12-22 22:48:35 UTC,,0,LOG,00000,"database system is ready to accept connections",,,,,,,,,"","postmaster",,0
+2026-12-22 22:48:35.578 UTC,,,41,"127.0.0.1:56306",6b2afe43.29,1,"",2026-12-22 22:48:35 UTC,,0,LOG,00000,"connection received: host=127.0.0.1 port=56306",,,,,,,,,"","not initialized",,0
+2026-12-22 22:48:35.579 UTC,"postgres","postgres",41,"127.0.0.1:56306",6b2afe43.29,2,"authentication",2026-12-22 22:48:35 UTC,3/1,0,LOG,00000,"connection authorized: user=postgres database=postgres application_name=psql",,,,,,,,,"","client backend",,0
+2026-12-22 22:48:35.587 UTC,"postgres","postgres",41,"127.0.0.1:56306",6b2afe43.29,3,"CREATE ROLE",2026-12-22 22:48:35 UTC,3/0,0,LOG,00000,"duration: 3.510 ms  statement: CREATE ROLE pwuser LOGIN PASSWORD 'right'",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:35.587 UTC,"postgres","postgres",41,"127.0.0.1:56306",6b2afe43.29,4,"idle",2026-12-22 22:48:35 UTC,,0,LOG,00000,"disconnection: session time: 0:00:00.008 user=postgres database=postgres host=127.0.0.1 port=56306",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:35.589 UTC,,,43,"127.0.0.1:56420",6b2afe43.2b,1,"",2026-12-22 22:48:35 UTC,,0,LOG,00000,"connection received: host=127.0.0.1 port=56420",,,,,,,,,"","not initialized",,0
+2026-12-22 22:48:35.589 UTC,"postgres","postgres",43,"127.0.0.1:56420",6b2afe43.2b,2,"authentication",2026-12-22 22:48:35 UTC,3/3,0,LOG,00000,"connection authorized: user=postgres database=postgres application_name=psql",,,,,,,,,"","client backend",,0
+2026-12-22 22:48:35.590 UTC,"postgres","postgres",43,"127.0.0.1:56420",6b2afe43.2b,3,"CREATE ROLE",2026-12-22 22:48:35 UTC,3/0,0,LOG,00000,"duration: 0.358 ms  statement: CREATE ROLE rejected LOGIN",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:35.590 UTC,"postgres","postgres",43,"127.0.0.1:56420",6b2afe43.2b,4,"idle",2026-12-22 22:48:35 UTC,,0,LOG,00000,"disconnection: session time: 0:00:00.001 user=postgres database=postgres host=127.0.0.1 port=56420",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:35.592 UTC,,,45,"127.0.0.1:56440",6b2afe43.2d,1,"",2026-12-22 22:48:35 UTC,,0,LOG,00000,"connection received: host=127.0.0.1 port=56440",,,,,,,,,"","not initialized",,0
+2026-12-22 22:48:35.592 UTC,"postgres","postgres",45,"127.0.0.1:56440",6b2afe43.2d,2,"authentication",2026-12-22 22:48:35 UTC,3/5,0,LOG,00000,"connection authorized: user=postgres database=postgres application_name=psql",,,,,,,,,"","client backend",,0
+2026-12-22 22:48:35.594 UTC,"postgres","postgres",45,"127.0.0.1:56440",6b2afe43.2d,3,"CREATE TABLE AS",2026-12-22 22:48:35 UTC,3/0,0,LOG,00000,"duration: 1.317 ms  statement: CREATE TABLE t AS SELECT i AS id, 0 AS n FROM generate_series(1, 100) i",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:35.594 UTC,"postgres","postgres",45,"127.0.0.1:56440",6b2afe43.2d,4,"idle",2026-12-22 22:48:35 UTC,,0,LOG,00000,"disconnection: session time: 0:00:00.002 user=postgres database=postgres host=127.0.0.1 port=56440",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:35.596 UTC,,,47,"127.0.0.1:56450",6b2afe43.2f,1,"",2026-12-22 22:48:35 UTC,,0,LOG,00000,"connection received: host=127.0.0.1 port=56450",,,,,,,,,"","not initialized",,0
+2026-12-22 22:48:35.601 UTC,"pwuser","postgres",47,"127.0.0.1:56450",6b2afe43.2f,2,"authentication",2026-12-22 22:48:35 UTC,3/7,0,FATAL,28P01,"password authentication failed for user ""pwuser""","Connection matched pg_hba.conf line 1: ""host all pwuser 127.0.0.1/32 md5""",,,,,,,,"","client backend",,0
+2026-12-22 22:48:35.603 UTC,,,49,"127.0.0.1:56484",6b2afe43.31,1,"",2026-12-22 22:48:35 UTC,,0,LOG,00000,"connection received: host=127.0.0.1 port=56484",,,,,,,,,"","not initialized",,0
+2026-12-22 22:48:35.603 UTC,"rejected","postgres",49,"127.0.0.1:56484",6b2afe43.31,2,"authentication",2026-12-22 22:48:35 UTC,3/8,0,FATAL,28000,"pg_hba.conf rejects connection for host ""127.0.0.1"", user ""rejected"", database ""postgres"", no encryption",,,,,,,,,"","client backend",,0
+2026-12-22 22:48:35.605 UTC,,,51,"127.0.0.1:56508",6b2afe43.33,1,"",2026-12-22 22:48:35 UTC,,0,LOG,00000,"connection received: host=127.0.0.1 port=56508",,,,,,,,,"","not initialized",,0
+2026-12-22 22:48:35.605 UTC,"nobody","postgres",51,"127.0.0.1:56508",6b2afe43.33,2,"authentication",2026-12-22 22:48:35 UTC,3/9,0,LOG,00000,"connection authorized: user=nobody database=postgres application_name=psql",,,,,,,,,"","client backend",,0
+2026-12-22 22:48:35.605 UTC,"nobody","postgres",51,"127.0.0.1:56508",6b2afe43.33,3,"startup",2026-12-22 22:48:35 UTC,3/9,0,FATAL,28000,"role ""nobody"" does not exist",,,,,,,,,"","client backend",,0
+2026-12-22 22:48:35.607 UTC,,,53,"127.0.0.1:56518",6b2afe43.35,1,"",2026-12-22 22:48:35 UTC,,0,LOG,00000,"connection received: host=127.0.0.1 port=56518",,,,,,,,,"","not initialized",,0
+2026-12-22 22:48:35.607 UTC,"postgres","no_such_db",53,"127.0.0.1:56518",6b2afe43.35,2,"authentication",2026-12-22 22:48:35 UTC,3/10,0,LOG,00000,"connection authorized: user=postgres database=no_such_db application_name=psql",,,,,,,,,"","client backend",,0
+2026-12-22 22:48:35.607 UTC,"postgres","no_such_db",53,"127.0.0.1:56518",6b2afe43.35,3,"startup",2026-12-22 22:48:35 UTC,3/10,0,FATAL,3D000,"database ""no_such_db"" does not exist",,,,,,,,,"","client backend",,0
+2026-12-22 22:48:35.609 UTC,,,55,"::1:46082",6b2afe43.37,1,"",2026-12-22 22:48:35 UTC,,0,LOG,00000,"connection received: host=::1 port=46082",,,,,,,,,"","not initialized",,0
+2026-12-22 22:48:35.609 UTC,"postgres","postgres",55,"::1:46082",6b2afe43.37,2,"authentication",2026-12-22 22:48:35 UTC,3/11,0,FATAL,28000,"no pg_hba.conf entry for host ""::1"", user ""postgres"", database ""postgres"", no encryption",,,,,,,,,"","client backend",,0
+2026-12-22 22:48:35.611 UTC,,,57,"127.0.0.1:56520",6b2afe43.39,1,"",2026-12-22 22:48:35 UTC,,0,LOG,00000,"connection received: host=127.0.0.1 port=56520",,,,,,,,,"","not initialized",,0
+2026-12-22 22:48:35.611 UTC,"postgres","postgres",57,"127.0.0.1:56520",6b2afe43.39,2,"authentication",2026-12-22 22:48:35 UTC,3/12,0,LOG,00000,"connection authorized: user=postgres database=postgres application_name=pgbench",,,,,,,,,"","client backend",,0
+2026-12-22 22:48:35.612 UTC,"postgres","postgres",57,"127.0.0.1:56520",6b2afe43.39,3,"idle",2026-12-22 22:48:35 UTC,,0,LOG,00000,"disconnection: session time: 0:00:00.001 user=postgres database=postgres host=127.0.0.1 port=56520",,,,,,,,,"pgbench","client backend",,0
+2026-12-22 22:48:35.612 UTC,,,58,"127.0.0.1:56536",6b2afe43.3a,1,"",2026-12-22 22:48:35 UTC,,0,LOG,00000,"connection received: host=127.0.0.1 port=56536",,,,,,,,,"","not initialized",,0
+2026-12-22 22:48:35.613 UTC,"postgres","postgres",58,"127.0.0.1:56536",6b2afe43.3a,2,"authentication",2026-12-22 22:48:35 UTC,3/13,0,LOG,00000,"connection authorized: user=postgres database=postgres application_name=pgbench",,,,,,,,,"","client backend",,0
+2026-12-22 22:48:35.613 UTC,"postgres","postgres",58,"127.0.0.1:56536",6b2afe43.3a,3,"PARSE",2026-12-22 22:48:35 UTC,3/14,0,LOG,00000,"duration: 0.111 ms  parse <unnamed>: SELECT $1::text, $2::text;",,,,,,,,,"pgbench","client backend",,0
+2026-12-22 22:48:35.613 UTC,"postgres","postgres",58,"127.0.0.1:56536",6b2afe43.3a,4,"BIND",2026-12-22 22:48:35 UTC,3/14,0,LOG,00000,"duration: 0.033 ms  bind <unnamed>: SELECT $1::text, $2::text;","parameters: $1 = 'abc', $2 = 'longe...'",,,,,,,,"pgbench","client backend",,0
+2026-12-22 22:48:35.613 UTC,"postgres","postgres",58,"127.0.0.1:56536",6b2afe43.3a,5,"SELECT",2026-12-22 22:48:35 UTC,3/14,0,LOG,00000,"duration: 0.006 ms  execute <unnamed>: SELECT $1::text, $2::text;","parameters: $1 = 'abc', $2 = 'longe...'",,,,,,,,"pgbench","client backend",,0
+2026-12-22 22:48:35.614 UTC,"postgres","postgres",58,"127.0.0.1:56536",6b2afe43.3a,6,"idle",2026-12-22 22:48:35 UTC,,0,LOG,00000,"disconnection: session time: 0:00:00.001 user=postgres database=postgres host=127.0.0.1 port=56536",,,,,,,,,"pgbench","client backend",,0
+2026-12-22 22:48:35.615 UTC,,,60,"127.0.0.1:56548",6b2afe43.3c,1,"",2026-12-22 22:48:35 UTC,,0,LOG,00000,"connection received: host=127.0.0.1 port=56548",,,,,,,,,"","not initialized",,0
+2026-12-22 22:48:35.616 UTC,"postgres","postgres",60,"127.0.0.1:56548",6b2afe43.3c,2,"authentication",2026-12-22 22:48:35 UTC,3/15,0,LOG,00000,"connection authorized: user=postgres database=postgres application_name=psql",,,,,,,,,"","client backend",,0
+2026-12-22 22:48:35.616 UTC,"postgres","postgres",60,"127.0.0.1:56548",6b2afe43.3c,3,"PREPARE",2026-12-22 22:48:35 UTC,3/0,0,LOG,00000,"duration: 0.269 ms  statement: PREPARE p (int) AS SELECT n FROM t WHERE id = $1;",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:35.617 UTC,"postgres","postgres",60,"127.0.0.1:56548",6b2afe43.3c,4,"EXECUTE",2026-12-22 22:48:35 UTC,3/0,0,LOG,00000,"duration: 0.267 ms  statement: EXECUTE p(1);","prepare: PREPARE p (int) AS SELECT n FROM t WHERE id = $1;",,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:35.621 UTC,"postgres","postgres",60,"127.0.0.1:56548",6b2afe43.3c,5,"SELECT",2026-12-22 22:48:35 UTC,3/18,0,LOG,00000,"temporary file: path ""base/pgsql_tmp/pgsql_tmp60.1"", size 286720",,,,,,"SELECT count(*) FROM (SELECT i FROM generate_series(1, 20000) i ORDER BY i DESC) s;",,,"psql","client backend",,0
+2026-12-22 22:48:35.621 UTC,"postgres","postgres",60,"127.0.0.1:56548",6b2afe43.3c,6,"SELECT",2026-12-22 22:48:35 UTC,3/18,0,LOG,00000,"temporary file: path ""base/pgsql_tmp/pgsql_tmp60.0"", size 280000",,,,,,"SELECT count(*) FROM (SELECT i FROM generate_series(1, 20000) i ORDER BY i DESC) s;",,,"psql","client backend",,0
+2026-12-22 22:48:35.621 UTC,"postgres","postgres",60,"127.0.0.1:56548",6b2afe43.3c,7,"SELECT",2026-12-22 22:48:35 UTC,3/0,0,LOG,00000,"duration: 4.269 ms  statement: SELECT count(*) FROM (SELECT i FROM generate_series(1, 20000) i ORDER BY i DESC) s;",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:35.621 UTC,"postgres","postgres",60,"127.0.0.1:56548",6b2afe43.3c,8,"idle",2026-12-22 22:48:35 UTC,,0,LOG,00000,"disconnection: session time: 0:00:00.005 user=postgres database=postgres host=127.0.0.1 port=56548",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:35.624 UTC,,,64,"127.0.0.1:56592",6b2afe43.40,1,"",2026-12-22 22:48:35 UTC,,0,LOG,00000,"connection received: host=127.0.0.1 port=56592",,,,,,,,,"","not initialized",,0
+2026-12-22 22:48:35.624 UTC,"postgres","postgres",64,"127.0.0.1:56592",6b2afe43.40,2,"authentication",2026-12-22 22:48:35 UTC,3/19,0,LOG,00000,"connection authorized: user=postgres database=postgres application_name=psql",,,,,,,,,"","client backend",,0
+2026-12-22 22:48:35.625 UTC,"postgres","postgres",64,"127.0.0.1:56592",6b2afe43.40,3,"SELECT",2026-12-22 22:48:35 UTC,3/0,0,LOG,00000,"duration: 0.109 ms  statement: SELECT 'word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word50 word51 word52 word53 word54 word55 word56 word57 word58 word59 word60 word61 word62 word63 word64 word65 word66 word67 word68 word69 word70 word71 word72 word73 word74 word75 word76 word77 word78 word79 word80 word81 word82 word83 word84 word85 word86 word87 word88 word89 word90 word91 word92 word93 word94 word95 word96 word97 word98 word99 word100 word101 word102 word103 word104 word105 word106 word107 word108 word109 word110 word111 word112 word113 word114 word115 word116 word117 word118 word119 word120 word121 word122 word123 word124 word125 word126 word127 word128 word129 word130 word131 word132 word133 word134 word135 word136 word137 word138 word139 word140 word141 word142 word143 word144 word145 word146 word147 word148 word149 word150 word151 word152 word153 word154 word155 word156 word157 word158 word159 word160 word161 word162 word163 word164 word165 word166 word167 word168 word169 word170 word171 word172 word173 word174 word175 word176 word177 word178 word179 word180 word181 word182 word183 word184 word185 word186 word187 word188 word189 word190 word191 word192 word193 word194 word195 word196 word197 word198 word199 word200 word201 word202 word203 word204 word205 word206 word207 word208 word209 word210 word211 word212 word213 word214 word215 word216 word217 word218 word219 word220 word221 word222 word223 word224 word225 word226 word227 word228 word229 word230 word231 word232 word233 word234 word235 word236 word237 word238 word239 word240 word241 word242 word243 word244 word245 word246 word247 word248 word249 word250 word251 word252 word253 word254 word255 word256 word257 word258 word259 word260 word261 word262 word263 word264 word265 word266 word267 word268 word269 word270 word271 word272 word273 word274 word275 word276 word277 word278 word279 word280 word281 word282 word283 word284 word285 word286 word287 word288 word289 word290 word291 word292 word293 word294 word295 word296 word297 word298 word299 word300 word301 word302 word303 word304 word305 word306 word307 word308 word309 word310 word311 word312 word313 word314 word315 word316 word317 word318 word319 word320 word321 word322 word323 word324 word325 word326 word327 word328 word329 word330 word331 word332 word333 word334 word335 word336 word337 word338 word339 word340 word341 word342 word343 word344 word345 word346 word347 word348 word349 word350 word351 word352 word353 word354 word355 word356 word357 word358 word359 word360 word361 word362 word363 word364 word365 word366 word367 word368 word369 word370 word371 word372 word373 word374 word375 word376 word377 word378 word379 word380 word381 word382 word383 word384 word385 word386 word387 word388 word389 word390 word391 word392 word393 word394 word395 word396 word397 word398 word399 word400 ' AS long,
+	1 AS tabbed",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:35.625 UTC,"postgres","postgres",64,"127.0.0.1:56592",6b2afe43.40,4,"idle",2026-12-22 22:48:35 UTC,,0,LOG,00000,"disconnection: session time: 0:00:00.001 user=postgres database=postgres host=127.0.0.1 port=56592",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:35.627 UTC,,,68,"127.0.0.1:56602",6b2afe43.44,1,"",2026-12-22 22:48:35 UTC,,0,LOG,00000,"connection received: host=127.0.0.1 port=56602",,,,,,,,,"","not initialized",,0
+2026-12-22 22:48:35.627 UTC,"postgres","postgres",68,"127.0.0.1:56602",6b2afe43.44,2,"authentication",2026-12-22 22:48:35 UTC,3/21,0,LOG,00000,"connection authorized: user=postgres database=postgres application_name=psql",,,,,,,,,"","client backend",,0
+2026-12-22 22:48:36.030 UTC,,,70,"127.0.0.1:56740",6b2afe44.46,1,"",2026-12-22 22:48:36 UTC,,0,LOG,00000,"connection received: host=127.0.0.1 port=56740",,,,,,,,,"","not initialized",,0
+2026-12-22 22:48:36.031 UTC,"postgres","postgres",70,"127.0.0.1:56740",6b2afe44.46,2,"authentication",2026-12-22 22:48:36 UTC,4/1,0,LOG,00000,"connection authorized: user=postgres database=postgres application_name=psql",,,,,,,,,"","client backend",,0
+2026-12-22 22:48:36.136 UTC,"postgres","postgres",70,"127.0.0.1:56740",6b2afe44.46,3,"UPDATE waiting",2026-12-22 22:48:36 UTC,4/2,728,LOG,00000,"process 70 still waiting for ShareLock on transaction 727 after 104.862 ms","Process holding the lock: 68. Wait queue: 70.",,,,"while updating tuple (0,1) in relation ""t""","UPDATE t SET n = 2 WHERE id = 1",,,"psql","client backend",,0
+2026-12-22 22:48:36.499 UTC,,,71,,6b2afe44.47,1,,2026-12-22 22:48:36 UTC,5/3,729,LOG,00000,"automatic analyze of table ""postgres.public.t""
+avg read rate: 39.062 MB/s, avg write rate: 23.438 MB/s
+buffer usage: 116 hits, 5 misses, 3 dirtied
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:36.500 UTC,,,71,,6b2afe44.47,2,,2026-12-22 22:48:36 UTC,5/5,0,LOG,00000,"automatic vacuum of table ""postgres.pg_catalog.pg_database"": index scans: 0
+pages: 0 removed, 1 remain, 1 scanned (100.00% of total)
+tuples: 0 removed, 3 remain, 0 are dead but not yet removable
+removable cutoff: 727, which was 3 XIDs old when operation ended
+index scan not needed: 0 pages from table (0.00% of total) had 0 dead item identifiers removed
+avg read rate: 258.264 MB/s, avg write rate: 387.397 MB/s
+buffer usage: 13 hits, 4 misses, 6 dirtied
+WAL usage: 2 records, 2 full page images, 16089 bytes
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:36.511 UTC,,,71,,6b2afe44.47,3,,2026-12-22 22:48:36 UTC,5/6,730,LOG,00000,"automatic analyze of table ""postgres.pg_catalog.pg_database""
+avg read rate: 9.766 MB/s, avg write rate: 7.161 MB/s
+buffer usage: 722 hits, 15 misses, 11 dirtied
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.01 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:36.511 UTC,,,71,,6b2afe44.47,4,,2026-12-22 22:48:36 UTC,5/8,731,LOG,00000,"automatic analyze of table ""postgres.pg_catalog.pg_auth_members""
+avg read rate: 23.438 MB/s, avg write rate: 7.812 MB/s
+buffer usage: 59 hits, 3 misses, 1 dirtied
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:36.512 UTC,,,71,,6b2afe44.47,5,,2026-12-22 22:48:36 UTC,5/10,732,LOG,00000,"automatic analyze of table ""postgres.pg_catalog.pg_shdescription""
+avg read rate: 15.625 MB/s, avg write rate: 7.812 MB/s
+buffer usage: 68 hits, 2 misses, 1 dirtied
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:36.630 UTC,"postgres","postgres",68,"127.0.0.1:56602",6b2afe43.44,3,"COMMIT",2026-12-22 22:48:35 UTC,3/0,0,LOG,00000,"duration: 1002.350 ms  statement: BEGIN; UPDATE t SET n = 1 WHERE id = 1; SELECT pg_sleep(1); COMMIT",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:36.630 UTC,"postgres","postgres",70,"127.0.0.1:56740",6b2afe44.46,4,"UPDATE waiting",2026-12-22 22:48:36 UTC,4/2,728,LOG,00000,"process 70 acquired ShareLock on transaction 727 after 598.739 ms",,,,,"while updating tuple (0,1) in relation ""t""","UPDATE t SET n = 2 WHERE id = 1",,,"psql","client backend",,0
+2026-12-22 22:48:36.630 UTC,"postgres","postgres",68,"127.0.0.1:56602",6b2afe43.44,4,"idle",2026-12-22 22:48:35 UTC,,0,LOG,00000,"disconnection: session time: 0:00:01.003 user=postgres database=postgres host=127.0.0.1 port=56602",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:36.630 UTC,"postgres","postgres",70,"127.0.0.1:56740",6b2afe44.46,5,"UPDATE",2026-12-22 22:48:36 UTC,4/0,0,LOG,00000,"duration: 599.395 ms  statement: UPDATE t SET n = 2 WHERE id = 1",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:36.631 UTC,"postgres","postgres",70,"127.0.0.1:56740",6b2afe44.46,6,"idle",2026-12-22 22:48:36 UTC,,0,LOG,00000,"disconnection: session time: 0:00:00.600 user=postgres database=postgres host=127.0.0.1 port=56740",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:36.633 UTC,,,74,"127.0.0.1:56802",6b2afe44.4a,1,"",2026-12-22 22:48:36 UTC,,0,LOG,00000,"connection received: host=127.0.0.1 port=56802",,,,,,,,,"","not initialized",,0
+2026-12-22 22:48:36.633 UTC,"postgres","postgres",74,"127.0.0.1:56802",6b2afe44.4a,2,"authentication",2026-12-22 22:48:36 UTC,3/23,0,LOG,00000,"connection authorized: user=postgres database=postgres application_name=psql",,,,,,,,,"","client backend",,0
+2026-12-22 22:48:36.637 UTC,"postgres","postgres",74,"127.0.0.1:56802",6b2afe44.4a,3,"BEGIN",2026-12-22 22:48:36 UTC,3/24,0,LOG,00000,"duration: 0.024 ms  statement: BEGIN;",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:36.637 UTC,"postgres","postgres",74,"127.0.0.1:56802",6b2afe44.4a,4,"UPDATE",2026-12-22 22:48:36 UTC,3/24,733,LOG,00000,"duration: 0.411 ms  statement: UPDATE t SET n = 3 WHERE id = 1;",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:36.834 UTC,,,76,"127.0.0.1:56872",6b2afe44.4c,1,"",2026-12-22 22:48:36 UTC,,0,LOG,00000,"connection received: host=127.0.0.1 port=56872",,,,,,,,,"","not initialized",,0
+2026-12-22 22:48:36.834 UTC,"postgres","postgres",76,"127.0.0.1:56872",6b2afe44.4c,2,"authentication",2026-12-22 22:48:36 UTC,4/3,0,LOG,00000,"connection authorized: user=postgres database=postgres application_name=psql",,,,,,,,,"","client backend",,0
+2026-12-22 22:48:36.835 UTC,"postgres","postgres",76,"127.0.0.1:56872",6b2afe44.4c,3,"BEGIN",2026-12-22 22:48:36 UTC,4/4,0,LOG,00000,"duration: 0.023 ms  statement: BEGIN;",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:36.835 UTC,"postgres","postgres",76,"127.0.0.1:56872",6b2afe44.4c,4,"UPDATE",2026-12-22 22:48:36 UTC,4/4,734,LOG,00000,"duration: 0.427 ms  statement: UPDATE t SET n = 4 WHERE id = 2;",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:36.943 UTC,"postgres","postgres",76,"127.0.0.1:56872",6b2afe44.4c,5,"UPDATE waiting",2026-12-22 22:48:36 UTC,4/4,734,LOG,00000,"process 76 still waiting for ShareLock on transaction 733 after 107.154 ms","Process holding the lock: 74. Wait queue: 76.",,,,"while updating tuple (0,102) in relation ""t""","UPDATE t SET n = 4 WHERE id = 1;",,,"psql","client backend",,0
+2026-12-22 22:48:37.015 UTC,,,77,,6b2afe44.4d,1,,2026-12-22 22:48:36 UTC,5/14,735,LOG,00000,"automatic analyze of table ""template1.pg_catalog.pg_type""
+avg read rate: 36.659 MB/s, avg write rate: 7.812 MB/s
+buffer usage: 1021 hits, 61 misses, 13 dirtied
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.01 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:37.024 UTC,,,77,,6b2afe44.4d,2,,2026-12-22 22:48:36 UTC,5/16,736,LOG,00000,"automatic analyze of table ""template1.pg_catalog.pg_attribute""
+avg read rate: 42.535 MB/s, avg write rate: 7.813 MB/s
+buffer usage: 491 hits, 49 misses, 9 dirtied
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:37.025 UTC,,,77,,6b2afe44.4d,3,,2026-12-22 22:48:36 UTC,5/18,0,LOG,00000,"automatic aggressive vacuum of table ""template1.pg_catalog.pg_class"": index scans: 0
+pages: 0 removed, 14 remain, 14 scanned (100.00% of total)
+tuples: 0 removed, 410 remain, 0 are dead but not yet removable
+removable cutoff: 737, which was 0 XIDs old when operation ended
+new relfrozenxid: 737, which is 21 XIDs ahead of previous value
+index scan not needed: 0 pages from table (0.00% of total) had 0 dead item identifiers removed
+avg read rate: 197.785 MB/s, avg write rate: 32.964 MB/s
+buffer usage: 53 hits, 6 misses, 1 dirtied
+WAL usage: 1 records, 1 full page images, 3653 bytes
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:37.030 UTC,,,77,,6b2afe44.4d,4,,2026-12-22 22:48:36 UTC,5/19,737,LOG,00000,"automatic analyze of table ""template1.pg_catalog.pg_class""
+avg read rate: 7.812 MB/s, avg write rate: 5.208 MB/s
+buffer usage: 538 hits, 6 misses, 4 dirtied
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:37.035 UTC,,,77,,6b2afe44.4d,5,,2026-12-22 22:48:36 UTC,5/21,738,LOG,00000,"automatic analyze of table ""template1.pg_catalog.pg_constraint""
+avg read rate: 9.375 MB/s, avg write rate: 3.125 MB/s
+buffer usage: 546 hits, 6 misses, 2 dirtied
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:37.036 UTC,,,77,,6b2afe44.4d,6,,2026-12-22 22:48:36 UTC,5/23,739,LOG,00000,"automatic analyze of table ""template1.pg_catalog.pg_index""
+avg read rate: 11.719 MB/s, avg write rate: 7.812 MB/s
+buffer usage: 365 hits, 3 misses, 2 dirtied
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:37.037 UTC,,,77,,6b2afe44.4d,7,,2026-12-22 22:48:36 UTC,5/25,740,LOG,00000,"automatic analyze of table ""template1.pg_catalog.pg_rewrite""
+avg read rate: 125.000 MB/s, avg write rate: 7.812 MB/s
+buffer usage: 114 hits, 16 misses, 1 dirtied
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:37.040 UTC,,,77,,6b2afe44.4d,8,,2026-12-22 22:48:36 UTC,5/27,741,LOG,00000,"automatic analyze of table ""template1.pg_catalog.pg_description""
+avg read rate: 127.604 MB/s, avg write rate: 7.812 MB/s
+buffer usage: 88 hits, 49 misses, 3 dirtied
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:37.040 UTC,,,77,,6b2afe44.4d,9,,2026-12-22 22:48:36 UTC,5/29,0,LOG,00000,"automatic aggressive vacuum of table ""template1.pg_catalog.pg_namespace"": index scans: 0
+pages: 0 removed, 1 remain, 1 scanned (100.00% of total)
+tuples: 0 removed, 4 remain, 0 are dead but not yet removable
+removable cutoff: 742, which was 0 XIDs old when operation ended
+new relfrozenxid: 742, which is 26 XIDs ahead of previous value
+index scan not needed: 0 pages from table (0.00% of total) had 0 dead item identifiers removed
+avg read rate: 527.872 MB/s, avg write rate: 105.574 MB/s
+buffer usage: 16 hits, 5 misses, 1 dirtied
+WAL usage: 1 records, 1 full page images, 7833 bytes
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:37.040 UTC,,,77,,6b2afe44.4d,10,,2026-12-22 22:48:36 UTC,5/30,742,LOG,00000,"automatic analyze of table ""template1.pg_catalog.pg_namespace""
+avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+buffer usage: 62 hits, 0 misses, 0 dirtied
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:37.040 UTC,,,77,,6b2afe44.4d,11,,2026-12-22 22:48:36 UTC,5/32,0,LOG,00000,"automatic aggressive vacuum of table ""template1.pg_catalog.pg_depend"": index scans: 0
+pages: 0 removed, 14 remain, 14 scanned (100.00% of total)
+tuples: 0 removed, 1831 remain, 0 are dead but not yet removable
+removable cutoff: 743, which was 0 XIDs old when operation ended
+new relfrozenxid: 743, which is 27 XIDs ahead of previous value
+index scan not needed: 0 pages from table (0.00% of total) had 0 dead item identifiers removed
+avg read rate: 773.515 MB/s, avg write rate: 0.000 MB/s
+buffer usage: 60 hits, 20 misses, 0 dirtied
+WAL usage: 1 records, 0 full page images, 233 bytes
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:37.042 UTC,,,77,,6b2afe44.4d,12,,2026-12-22 22:48:36 UTC,5/33,743,LOG,00000,"automatic analyze of table ""template1.pg_catalog.pg_depend""
+avg read rate: 3.906 MB/s, avg write rate: 3.906 MB/s
+buffer usage: 107 hits, 1 misses, 1 dirtied
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:37.042 UTC,,,77,,6b2afe44.4d,13,,2026-12-22 22:48:36 UTC,5/35,744,LOG,00000,"automatic analyze of table ""template1.pg_catalog.pg_ts_config""
+avg read rate: 31.250 MB/s, avg write rate: 15.625 MB/s
+buffer usage: 72 hits, 4 misses, 2 dirtied
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:37.043 UTC,,,77,,6b2afe44.4d,14,,2026-12-22 22:48:36 UTC,5/37,745,LOG,00000,"automatic analyze of table ""template1.pg_catalog.pg_ts_config_map""
+avg read rate: 31.250 MB/s, avg write rate: 0.000 MB/s
+buffer usage: 56 hits, 4 misses, 0 dirtied
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:37.043 UTC,,,77,,6b2afe44.4d,15,,2026-12-22 22:48:36 UTC,5/39,746,LOG,00000,"automatic analyze of table ""template1.pg_catalog.pg_ts_dict""
+avg read rate: 23.438 MB/s, avg write rate: 7.812 MB/s
+buffer usage: 81 hits, 3 misses, 1 dirtied
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:37.043 UTC,,,77,,6b2afe44.4d,16,,2026-12-22 22:48:36 UTC,5/41,747,LOG,00000,"automatic analyze of table ""template1.pg_catalog.pg_init_privs""
+avg read rate: 39.062 MB/s, avg write rate: 7.812 MB/s
+buffer usage: 88 hits, 5 misses, 1 dirtied
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:37.045 UTC,,,77,,6b2afe44.4d,17,,2026-12-22 22:48:36 UTC,5/43,748,LOG,00000,"automatic analyze of table ""template1.pg_catalog.pg_collation""
+avg read rate: 132.812 MB/s, avg write rate: 0.000 MB/s
+buffer usage: 136 hits, 17 misses, 0 dirtied
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:37.046 UTC,,,77,,6b2afe44.4d,18,,2026-12-22 22:48:36 UTC,5/45,749,LOG,00000,"automatic analyze of table ""template1.information_schema.sql_features""
+avg read rate: 50.781 MB/s, avg write rate: 3.906 MB/s
+buffer usage: 180 hits, 13 misses, 1 dirtied
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:37.046 UTC,,,77,,6b2afe44.4d,19,,2026-12-22 22:48:36 UTC,5/47,750,LOG,00000,"automatic analyze of table ""template1.information_schema.sql_implementation_info""
+avg read rate: 15.625 MB/s, avg write rate: 0.000 MB/s
+buffer usage: 79 hits, 2 misses, 0 dirtied
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:37.047 UTC,,,77,,6b2afe44.4d,20,,2026-12-22 22:48:36 UTC,5/49,751,LOG,00000,"automatic analyze of table ""template1.information_schema.sql_parts""
+avg read rate: 15.625 MB/s, avg write rate: 0.000 MB/s
+buffer usage: 59 hits, 2 misses, 0 dirtied
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:37.047 UTC,,,77,,6b2afe44.4d,21,,2026-12-22 22:48:36 UTC,5/51,0,LOG,00000,"automatic aggressive vacuum of table ""template1.information_schema.sql_sizing"": index scans: 0
+pages: 0 removed, 1 remain, 1 scanned (100.00% of total)
+tuples: 0 removed, 23 remain, 0 are dead but not yet removable
+removable cutoff: 752, which was 0 XIDs old when operation ended
+new relfrozenxid: 752, which is 36 XIDs ahead of previous value
+index scan not needed: 0 pages from table (0.00% of total) had 0 dead item identifiers removed
+avg read rate: 507.305 MB/s, avg write rate: 101.461 MB/s
+buffer usage: 12 hits, 5 misses, 1 dirtied
+WAL usage: 1 records, 1 full page images, 7869 bytes
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:37.047 UTC,,,77,,6b2afe44.4d,22,,2026-12-22 22:48:36 UTC,5/52,752,LOG,00000,"automatic analyze of table ""template1.information_schema.sql_sizing""
+avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+buffer usage: 54 hits, 0 misses, 0 dirtied
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:37.246 UTC,"postgres","postgres",74,"127.0.0.1:56802",6b2afe44.4a,5,"SELECT",2026-12-22 22:48:36 UTC,3/24,733,LOG,00000,"duration: 608.444 ms  statement: SELECT pg_sleep(0.6);",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:37.347 UTC,"postgres","postgres",74,"127.0.0.1:56802",6b2afe44.4a,6,"UPDATE waiting",2026-12-22 22:48:36 UTC,3/24,733,LOG,00000,"process 74 detected deadlock while waiting for ShareLock on transaction 734 after 100.817 ms","Process holding the lock: 76. Wait queue: .",,,,"while updating tuple (0,2) in relation ""t""","UPDATE t SET n = 3 WHERE id = 2;",,,"psql","client backend",,0
+2026-12-22 22:48:37.347 UTC,"postgres","postgres",74,"127.0.0.1:56802",6b2afe44.4a,7,"UPDATE",2026-12-22 22:48:36 UTC,3/24,733,ERROR,40P01,"deadlock detected","Process 74 waits for ShareLock on transaction 734; blocked by process 76.
+Process 76 waits for ShareLock on transaction 733; blocked by process 74.
+Process 74: UPDATE t SET n = 3 WHERE id = 2;
+Process 76: UPDATE t SET n = 4 WHERE id = 1;","See server log for query details.",,,"while updating tuple (0,2) in relation ""t""","UPDATE t SET n = 3 WHERE id = 2;",,,"psql","client backend",,0
+2026-12-22 22:48:37.347 UTC,"postgres","postgres",76,"127.0.0.1:56872",6b2afe44.4c,6,"UPDATE waiting",2026-12-22 22:48:36 UTC,4/4,734,LOG,00000,"process 76 acquired ShareLock on transaction 733 after 511.786 ms",,,,,"while updating tuple (0,102) in relation ""t""","UPDATE t SET n = 4 WHERE id = 1;",,,"psql","client backend",,0
+2026-12-22 22:48:37.347 UTC,"postgres","postgres",76,"127.0.0.1:56872",6b2afe44.4c,7,"UPDATE",2026-12-22 22:48:36 UTC,4/4,734,LOG,00000,"duration: 511.889 ms  statement: UPDATE t SET n = 4 WHERE id = 1;",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:37.347 UTC,"postgres","postgres",74,"127.0.0.1:56802",6b2afe44.4a,8,"COMMIT",2026-12-22 22:48:36 UTC,3/0,0,LOG,00000,"duration: 0.020 ms  statement: COMMIT;",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:37.347 UTC,"postgres","postgres",74,"127.0.0.1:56802",6b2afe44.4a,9,"idle",2026-12-22 22:48:36 UTC,,0,LOG,00000,"disconnection: session time: 0:00:00.714 user=postgres database=postgres host=127.0.0.1 port=56802",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:37.348 UTC,"postgres","postgres",76,"127.0.0.1:56872",6b2afe44.4c,8,"COMMIT",2026-12-22 22:48:36 UTC,4/0,0,LOG,00000,"duration: 0.156 ms  statement: COMMIT;",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:37.348 UTC,"postgres","postgres",76,"127.0.0.1:56872",6b2afe44.4c,9,"idle",2026-12-22 22:48:36 UTC,,0,LOG,00000,"disconnection: session time: 0:00:00.513 user=postgres database=postgres host=127.0.0.1 port=56872",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:37.350 UTC,,,79,"127.0.0.1:57036",6b2afe45.4f,1,"",2026-12-22 22:48:37 UTC,,0,LOG,00000,"connection received: host=127.0.0.1 port=57036",,,,,,,,,"","not initialized",,0
+2026-12-22 22:48:37.350 UTC,"postgres","postgres",79,"127.0.0.1:57036",6b2afe45.4f,2,"authentication",2026-12-22 22:48:37 UTC,3/25,0,LOG,00000,"connection authorized: user=postgres database=postgres application_name=psql",,,,,,,,,"","client backend",,0
+2026-12-22 22:48:37.352 UTC,"postgres","postgres",79,"127.0.0.1:57036",6b2afe45.4f,3,"CREATE SUBSCRIPTION",2026-12-22 22:48:37 UTC,3/26,753,WARNING,01000,"tables were not subscribed, you will have to run ALTER SUBSCRIPTION ... REFRESH PUBLICATION to subscribe the tables",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:37.353 UTC,"postgres","postgres",79,"127.0.0.1:57036",6b2afe45.4f,4,"CREATE SUBSCRIPTION",2026-12-22 22:48:37 UTC,3/0,0,LOG,00000,"duration: 0.775 ms  statement: CREATE SUBSCRIPTION s CONNECTION 'host=127.0.0.1 port=54331 user=postgres dbname=no@such' PUBLICATION p WITH (connect = false)",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:37.353 UTC,"postgres","postgres",79,"127.0.0.1:57036",6b2afe45.4f,5,"idle",2026-12-22 22:48:37 UTC,,0,LOG,00000,"disconnection: session time: 0:00:00.002 user=postgres database=postgres host=127.0.0.1 port=57036",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:37.355 UTC,,,81,"127.0.0.1:57052",6b2afe45.51,1,"",2026-12-22 22:48:37 UTC,,0,LOG,00000,"connection received: host=127.0.0.1 port=57052",,,,,,,,,"","not initialized",,0
+2026-12-22 22:48:37.355 UTC,"postgres","postgres",81,"127.0.0.1:57052",6b2afe45.51,2,"authentication",2026-12-22 22:48:37 UTC,3/27,0,LOG,00000,"connection authorized: user=postgres database=postgres application_name=psql",,,,,,,,,"","client backend",,0
+2026-12-22 22:48:37.356 UTC,"postgres","postgres",81,"127.0.0.1:57052",6b2afe45.51,3,"ALTER SUBSCRIPTION",2026-12-22 22:48:37 UTC,3/0,0,LOG,00000,"duration: 0.258 ms  statement: ALTER SUBSCRIPTION s ENABLE",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:37.356 UTC,"postgres","postgres",81,"127.0.0.1:57052",6b2afe45.51,4,"idle",2026-12-22 22:48:37 UTC,,0,LOG,00000,"disconnection: session time: 0:00:00.001 user=postgres database=postgres host=127.0.0.1 port=57052",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:37.357 UTC,,,82,,6b2afe45.52,1,,2026-12-22 22:48:37 UTC,3/30,0,LOG,00000,"logical replication apply worker for subscription ""s"" has started",,,,,,,,,"","logical replication worker",,0
+2026-12-22 22:48:37.357 UTC,,,84,"127.0.0.1:57068",6b2afe45.54,1,"",2026-12-22 22:48:37 UTC,,0,LOG,00000,"connection received: host=127.0.0.1 port=57068",,,,,,,,,"","not initialized",,0
+2026-12-22 22:48:37.357 UTC,,,85,"127.0.0.1:57070",6b2afe45.55,1,"",2026-12-22 22:48:37 UTC,,0,LOG,00000,"connection received: host=127.0.0.1 port=57070",,,,,,,,,"","not initialized",,0
+2026-12-22 22:48:37.358 UTC,"postgres","no@such",84,"127.0.0.1:57068",6b2afe45.54,2,"authentication",2026-12-22 22:48:37 UTC,4/5,0,LOG,00000,"replication connection authorized: user=postgres application_name=s",,,,,,,,,"","walsender",,0
+2026-12-22 22:48:37.358 UTC,"postgres","no@such",84,"127.0.0.1:57068",6b2afe45.54,3,"startup",2026-12-22 22:48:37 UTC,4/5,0,FATAL,3D000,"database ""no@such"" does not exist",,,,,,,,,"","walsender",,0
+2026-12-22 22:48:37.358 UTC,,,82,,6b2afe45.52,2,,2026-12-22 22:48:37 UTC,3/0,0,ERROR,08006,"could not connect to the publisher: connection to server at ""127.0.0.1"", port 54331 failed: FATAL:  database ""no@such"" does not exist",,,,,,,,,"","logical replication worker",,0
+2026-12-22 22:48:37.358 UTC,"postgres","postgres",85,"127.0.0.1:57070",6b2afe45.55,2,"authentication",2026-12-22 22:48:37 UTC,4/6,0,LOG,00000,"connection authorized: user=postgres database=postgres application_name=psql",,,,,,,,,"","client backend",,0
+2026-12-22 22:48:37.359 UTC,,,32,,6b2afe43.20,5,,2026-12-22 22:48:35 UTC,,0,LOG,00000,"background worker ""logical replication worker"" (PID 82) exited with exit code 1",,,,,,,,,"","postmaster",,0
+2026-12-22 22:48:37.359 UTC,"postgres","postgres",85,"127.0.0.1:57070",6b2afe45.55,3,"DELETE",2026-12-22 22:48:37 UTC,4/0,0,LOG,00000,"duration: 0.619 ms  statement: DELETE FROM t WHERE id > 50",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:37.359 UTC,"postgres","postgres",85,"127.0.0.1:57070",6b2afe45.55,4,"idle",2026-12-22 22:48:37 UTC,,0,LOG,00000,"disconnection: session time: 0:00:00.001 user=postgres database=postgres host=127.0.0.1 port=57070",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:37.502 UTC,,,87,,6b2afe45.57,1,,2026-12-22 22:48:37 UTC,3/34,0,LOG,00000,"automatic vacuum of table ""postgres.public.t"": index scans: 0
+pages: 0 removed, 1 remain, 1 scanned (100.00% of total)
+tuples: 55 removed, 50 remain, 0 are dead but not yet removable
+removable cutoff: 756, which was 0 XIDs old when operation ended
+index scan not needed: 1 pages from table (100.00% of total) had 50 dead item identifiers removed
+avg read rate: 165.344 MB/s, avg write rate: 165.344 MB/s
+buffer usage: 25 hits, 4 misses, 4 dirtied
+WAL usage: 4 records, 1 full page images, 8760 bytes
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:37.506 UTC,,,87,,6b2afe45.57,2,,2026-12-22 22:48:37 UTC,3/35,756,LOG,00000,"automatic analyze of table ""postgres.public.t""
+avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+buffer usage: 111 hits, 0 misses, 0 dirtied
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:37.514 UTC,,,87,,6b2afe45.57,3,,2026-12-22 22:48:37 UTC,3/37,757,LOG,00000,"automatic analyze of table ""postgres.pg_catalog.pg_subscription""
+avg read rate: 5.859 MB/s, avg write rate: 1.953 MB/s
+buffer usage: 586 hits, 6 misses, 2 dirtied
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:38.007 UTC,,,88,,6b2afe46.58,1,,2026-12-22 22:48:38 UTC,3/41,0,LOG,00000,"automatic aggressive vacuum of table ""template1.pg_catalog.pg_statistic"": index scans: 1
+pages: 0 removed, 29 remain, 29 scanned (100.00% of total)
+tuples: 213 removed, 404 remain, 0 are dead but not yet removable
+removable cutoff: 758, which was 0 XIDs old when operation ended
+new relfrozenxid: 758, which is 42 XIDs ahead of previous value
+index scan needed: 15 pages from table (51.72% of total) had 212 dead item identifiers removed
+index ""pg_statistic_relid_att_inh_index"": pages: 5 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+avg read rate: 92.183 MB/s, avg write rate: 46.091 MB/s
+buffer usage: 110 hits, 4 misses, 2 dirtied
+WAL usage: 72 records, 3 full page images, 24906 bytes
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:38.007 UTC,,,88,,6b2afe46.58,2,,2026-12-22 22:48:38 UTC,3/43,0,LOG,00000,"automatic aggressive vacuum of table ""template1.pg_toast.pg_toast_2619"": index scans: 1
+pages: 0 removed, 4 remain, 4 scanned (100.00% of total)
+tuples: 7 removed, 14 remain, 0 are dead but not yet removable
+removable cutoff: 758, which was 0 XIDs old when operation ended
+new relfrozenxid: 758, which is 42 XIDs ahead of previous value
+index scan needed: 2 pages from table (50.00% of total) had 7 dead item identifiers removed
+index ""pg_toast_2619_index"": pages: 2 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+avg read rate: 62.004 MB/s, avg write rate: 186.012 MB/s
+buffer usage: 48 hits, 1 misses, 3 dirtied
+WAL usage: 13 records, 2 full page images, 14159 bytes
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",,,,,,,,,"","autovacuum worker",,0
+2026-12-22 22:48:41.362 UTC,,,96,"127.0.0.1:57140",6b2afe49.60,1,"",2026-12-22 22:48:41 UTC,,0,LOG,00000,"connection received: host=127.0.0.1 port=57140",,,,,,,,,"","not initialized",,0
+2026-12-22 22:48:41.362 UTC,"postgres","postgres",96,"127.0.0.1:57140",6b2afe49.60,2,"authentication",2026-12-22 22:48:41 UTC,3/57,0,LOG,00000,"connection authorized: user=postgres database=postgres application_name=psql",,,,,,,,,"","client backend",,0
+2026-12-22 22:48:41.363 UTC,,,34,,6b2afe43.22,1,,2026-12-22 22:48:35 UTC,,0,LOG,00000,"checkpoint starting: immediate force wait",,,,,,,,,"","checkpointer",,0
+2026-12-22 22:48:41.408 UTC,,,34,,6b2afe43.22,2,,2026-12-22 22:48:35 UTC,,0,LOG,00000,"checkpoint complete: wrote 116 buffers (0.7%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.007 s, sync=0.034 s, total=0.046 s; sync files=50, longest=0.004 s, average=0.001 s; distance=536 kB, estimate=536 kB",,,,,,,,,"","checkpointer",,0
+2026-12-22 22:48:41.408 UTC,"postgres","postgres",96,"127.0.0.1:57140",6b2afe49.60,3,"CHECKPOINT",2026-12-22 22:48:41 UTC,3/0,0,LOG,00000,"duration: 45.648 ms  statement: CHECKPOINT",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:41.408 UTC,"postgres","postgres",96,"127.0.0.1:57140",6b2afe49.60,4,"idle",2026-12-22 22:48:41 UTC,,0,LOG,00000,"disconnection: session time: 0:00:00.046 user=postgres database=postgres host=127.0.0.1 port=57140",,,,,,,,,"psql","client backend",,0
+2026-12-22 22:48:41.409 UTC,,,32,,6b2afe43.20,6,,2026-12-22 22:48:35 UTC,,0,LOG,00000,"received fast shutdown request",,,,,,,,,"","postmaster",,0
+2026-12-22 22:48:41.411 UTC,,,32,,6b2afe43.20,7,,2026-12-22 22:48:35 UTC,,0,LOG,00000,"aborting any active transactions",,,,,,,,,"","postmaster",,0
+2026-12-22 22:48:41.413 UTC,,,32,,6b2afe43.20,8,,2026-12-22 22:48:35 UTC,,0,LOG,00000,"background worker ""logical replication launcher"" (PID 39) exited with exit code 1",,,,,,,,,"","postmaster",,0
+2026-12-22 22:48:41.413 UTC,,,34,,6b2afe43.22,3,,2026-12-22 22:48:35 UTC,,0,LOG,00000,"shutting down",,,,,,,,,"","checkpointer",,0
+2026-12-22 22:48:41.413 UTC,,,34,,6b2afe43.22,4,,2026-12-22 22:48:35 UTC,,0,LOG,00000,"checkpoint starting: shutdown immediate",,,,,,,,,"","checkpointer",,0
+2026-12-22 22:48:41.416 UTC,,,34,,6b2afe43.22,5,,2026-12-22 22:48:35 UTC,,0,LOG,00000,"checkpoint complete: wrote 0 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.004 s; sync files=0, longest=0.000 s, average=0.000 s; distance=0 kB, estimate=482 kB",,,,,,,,,"","checkpointer",,0
+2026-12-22 22:48:41.419 UTC,,,32,,6b2afe43.20,9,,2026-12-22 22:48:35 UTC,,0,LOG,00000,"database system is shut down",,,,,,,,,"","postmaster",,0

@@ -108,3 +108,67 @@ func FuzzJSONScanner(f *testing.F) {
 		}
 	})
 }
+
+func FuzzCustomPrefix(f *testing.F) {
+	f.Add("%m [%p] %q%u@%d ", "2026-07-18 03:10:56.123 UTC [7] a@b LOG:  hi\n")
+	f.Add("%n %-6P%5e%a%u%r %L", "1784344256.789 12    00000psqlbob1.2.3.4(5) [none]ERROR:  x\n")
+	f.Add("%t %s %c %v %x %Q %b %i %l %h:", "2026-07-18 03:10:56 UTC  6b.1 3/4 0 -9 client backend SELECT 1 h:LOG:  x\n")
+	f.Fuzz(func(t *testing.T, prefix, input string) {
+		if len(prefix) > 100 {
+			return
+		}
+		s, err := NewTextScannerWithPrefix(strings.NewReader(input), prefix)
+		if err != nil {
+			return
+		}
+		for s.Scan() {
+			e := s.Entry()
+			// Only a prefix without a timestamp may leave it out.
+			if e.Timestamp.IsZero() {
+				if strings.Contains(prefix, "%m ") && !strings.Contains(prefix, "%q") {
+					t.Fatalf("no timestamp with %q: %+v", prefix, e)
+				}
+				continue
+			}
+			checkEntry(t, e)
+		}
+	})
+}
+
+func FuzzSyslogScanner(f *testing.F) {
+	const head = "Jul 18 03:10:56 db1 postgres[8]: "
+	f.Add(head + "[1-1] 2026-07-18 03:10:56.123 UTC [8] ERROR:  a\n" + head + "[1-2] #011b\n" + head + "[2] 2026-07-18 03:10:56.123 UTC [8] LOG:  c\n")
+	f.Fuzz(func(t *testing.T, input string) {
+		for _, skip := range []bool{false, true} {
+			s := NewSyslogScanner(strings.NewReader(input))
+			s.SkipInvalid = skip
+			for s.Scan() {
+				checkEntry(t, s.Entry())
+				if s.Line() < 1 || s.Line() > int64(strings.Count(input, "\n")+1) {
+					t.Fatalf("line %d of %q", s.Line(), input)
+				}
+			}
+			if skip && s.Err() != nil {
+				t.Fatal(s.Err())
+			}
+		}
+	})
+}
+
+func FuzzCloudScanner(f *testing.F) {
+	for _, seed := range []string{cnpgRecord, cnpgAudit, gcpEntry, azureEntry, "[" + cnpgOther + ",\n" + gcpEntry + "]"} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, input string) {
+		for _, skip := range []bool{false, true} {
+			s := NewCloudScanner(strings.NewReader(input))
+			s.SkipInvalid = skip
+			for s.Scan() {
+				checkEntry(t, s.Entry())
+			}
+			if skip && s.Err() != nil {
+				t.Fatal(s.Err())
+			}
+		}
+	})
+}

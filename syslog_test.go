@@ -1,0 +1,90 @@
+package pglog
+
+import (
+	"errors"
+	"io"
+	"strings"
+	"testing"
+)
+
+func TestSyslogScanner(t *testing.T) {
+	// Two interleaved processes, another program, a long line split at a
+	// space, and rsyslog's escaped tabs.
+	const log = `Jul 18 03:10:55 db1 postgres[7]: [9-2] tail of an entry in an earlier file
+Jul 18 03:10:56 db1 postgres[8]: [1-1] 2026-07-18 03:10:56.123 UTC [8] ERROR:  boom
+2026-07-18T03:10:56.200000+00:00 db1 postgres[9]: [1-1] 2026-07-18 03:10:56.200 UTC [9] LOG:  statement: SELECT 'a long
+Jul 18 03:10:56 db1 postgres[8]: [1-2] 2026-07-18 03:10:56.123 UTC [8] STATEMENT:  SELECT 1,
+Jul 18 03:10:56 db1 sshd[1]: Accepted publickey
+2026-07-18T03:10:56.200000+00:00 db1 postgres[9]: [1-2]  line'
+Jul 18 03:10:56 db1 postgres[8]: [1-3] #0112 AS "#011"
+Jul 18 03:10:57 db1 postgres[8]: [2] 2026-07-18 03:10:57.123 UTC [8] LOG:  done #1 #999
+`
+	s := NewSyslogScanner(strings.NewReader(log))
+	var got []Entry
+	var lines []int64
+	for s.Scan() {
+		got, lines = append(got, s.Entry()), append(lines, s.Line())
+	}
+	if s.Err() != nil || len(got) != 3 || s.Skipped() != 2 {
+		t.Fatalf("got %+v skipped %d err %v", got, s.Skipped(), s.Err())
+	}
+	if got[0].Message != "boom" || got[0].Statement != "SELECT 1,\n2 AS \"\t\"" || lines[0] != 2 {
+		t.Errorf("line %d: %+v", lines[0], got[0])
+	}
+	if got[1].Message != "statement: SELECT 'a long line'" || lines[1] != 3 {
+		t.Errorf("line %d: %+v", lines[1], got[1])
+	}
+	if got[2].Message != "done #1 #999" || lines[2] != 8 {
+		t.Errorf("line %d: %+v", lines[2], got[2])
+	}
+}
+
+func TestSyslogScannerErrors(t *testing.T) {
+	const head = "Jul 18 03:10:56 db1 postgres[8]: "
+	good := head + "[1-1] 2026-07-18 03:10:56.123 UTC [8] LOG:  a\n"
+	bad := head + "[2-1] 2026-07-18 03:10:56.123 PDT [8] LOG:  b\n"
+	s := NewSyslogScanner(strings.NewReader("noise\n" + good + bad))
+	entries, err := collect(s)
+	if len(entries) != 1 || err == nil || !strings.Contains(err.Error(), "line 3:") {
+		t.Errorf("entries=%d err=%v", len(entries), err)
+	}
+	s.Reset(strings.NewReader(bad + good))
+	s.SkipInvalid = true
+	if entries, err := collect(s); len(entries) != 1 || err != nil || s.Skipped() != 1 {
+		t.Errorf("entries=%d skipped=%d err=%v", len(entries), s.Skipped(), err)
+	}
+	boom := errors.New("boom")
+	s.Reset(io.MultiReader(strings.NewReader(good), errReader{boom}))
+	if _, err := collect(s); !errors.Is(err, boom) {
+		t.Errorf("err=%v", err)
+	}
+
+	old := maxRecord
+	maxRecord = 200
+	defer func() { maxRecord = old }()
+	long := head + "[3-1] 2026-07-18 03:10:56.123 UTC [8] LOG:  " + strings.Repeat("x", 300) + "\n"
+	s.Reset(strings.NewReader(long + good))
+	if entries, err := collect(s); len(entries) != 1 || err != nil || s.Skipped() != 1 {
+		t.Errorf("long line: entries=%d skipped=%d err=%v", len(entries), s.Skipped(), err)
+	}
+	s.SkipInvalid = false
+	s.Reset(strings.NewReader(long))
+	if _, err := collect(s); err == nil {
+		t.Error("accepted a long line")
+	}
+	s.Reset(strings.NewReader(good + strings.Repeat(head+"[1-2] \t"+strings.Repeat("y", 90)+"\n", 3)))
+	if _, err := collect(s); err == nil {
+		t.Error("accepted a long entry")
+	}
+
+	if _, err := NewSyslogScannerWithPrefix(strings.NewReader(""), "%Z"); err == nil {
+		t.Error("accepted an invalid prefix")
+	}
+	p, err := NewSyslogScannerWithPrefix(strings.NewReader(head+"[1-1] 2026-07-18 03:10:56.123 UTC <bob> LOG:  a\n"), "%m <%u> ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entries, err := collect(p); err != nil || len(entries) != 1 || entries[0].User != "bob" {
+		t.Errorf("entries=%+v err=%v", entries, err)
+	}
+}

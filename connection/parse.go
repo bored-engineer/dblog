@@ -1,9 +1,11 @@
 // Package connection parses PostgreSQL log_connections and log_disconnections
-// lifecycle events (received, authenticated, authorized, ready, disconnected).
+// lifecycle events (received, authenticated, authorized, ready, disconnected),
+// and failed connection attempts.
 package connection
 
 import (
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -19,6 +21,16 @@ const (
 	EventReplicationAuthorized = "replication_authorized"
 	EventReady                 = "ready"
 	EventDisconnected          = "disconnected"
+	EventFailed                = "failed"
+)
+
+// Reasons for an EventFailed.
+const (
+	FailureAuthentication  = "authentication_failed"
+	FailureNoHBAEntry      = "no_hba_entry"
+	FailureHBARejected     = "hba_rejected"
+	FailureUnknownRole     = "unknown_role"
+	FailureUnknownDatabase = "unknown_database"
 )
 
 // Entry holds session context and structured connection lifecycle details.
@@ -32,7 +44,7 @@ type Entry struct {
 	SessionID       string
 	ApplicationName string
 	// Event is "received", "authenticated", "authorized",
-	// "replication_authorized", "ready", or "disconnected".
+	// "replication_authorized", "ready", "disconnected", or "failed".
 	Event            string
 	Identity         string
 	AuthMethod       string
@@ -51,11 +63,13 @@ type Entry struct {
 	SetupTotal       *time.Duration
 	ForkTime         *time.Duration
 	AuthTime         *time.Duration
+	// FailureReason is one of the Failure constants if Event is "failed".
+	FailureReason string
 }
 
 // Parse extracts a connection lifecycle event from a PostgreSQL log record.
 func Parse(pg pglog.Entry) (Entry, bool) {
-	if pg.ErrorSeverity != "" && pg.ErrorSeverity != "LOG" {
+	if pg.ErrorSeverity != "" && pg.ErrorSeverity != "LOG" && pg.ErrorSeverity != "FATAL" {
 		return Entry{}, false
 	}
 	e := Entry{
@@ -69,6 +83,9 @@ func Parse(pg pglog.Entry) (Entry, bool) {
 		ApplicationName: pg.ApplicationName,
 	}
 	msg := pg.Message
+	if pg.ErrorSeverity == "FATAL" {
+		return parseFailed(e, msg, pg.Detail)
+	}
 	switch {
 	case strings.HasPrefix(msg, "connection received: "):
 		return parseReceived(e, msg[len("connection received: "):])
@@ -86,6 +103,48 @@ func Parse(pg pglog.Entry) (Entry, bool) {
 		return parseDisconnection(e, msg[len("disconnection: session time: "):])
 	}
 	return Entry{}, false
+}
+
+var (
+	authFailedRE = regexp.MustCompile(`(?s)^(?:"?([A-Za-z]+)"?(?: bearer)? )?authentication failed for user "(.*)"(: host rejected|: invalid authentication method)?$`)
+	hbaRE        = regexp.MustCompile(`(?s)^(no pg_hba\.conf entry for|pg_hba\.conf rejects)(?: replication)?(?: connection (?:for|from))? host "([^"]*)", user "(.*?)"(?:, database "(.*)")?, [^"]*$`)
+	unknownRE    = regexp.MustCompile(`(?s)^(role|database) "(.*)" does not exist$`)
+	hbaLineRE    = regexp.MustCompile(`(?m)^Connection matched (?:file "(.*?)"|(pg_hba\.conf)) line (\d+): `)
+)
+
+// parseFailed parses the FATAL errors that end a connection attempt.
+func parseFailed(e Entry, msg, detail string) (Entry, bool) {
+	e.Event = EventFailed
+	if m := authFailedRE.FindStringSubmatch(msg); m != nil {
+		e.FailureReason = FailureAuthentication
+		e.AuthMethod, e.User = strings.ToLower(m[1]), m[2]
+		if m[3] == ": host rejected" {
+			e.FailureReason = FailureHBARejected
+		}
+	} else if m := hbaRE.FindStringSubmatch(msg); m != nil {
+		e.FailureReason = FailureNoHBAEntry
+		if m[1] == "pg_hba.conf rejects" {
+			e.FailureReason = FailureHBARejected
+		}
+		e.RemoteHost, e.User = m[2], m[3]
+		if m[4] != "" {
+			e.Dbname = m[4]
+		}
+	} else if m := unknownRE.FindStringSubmatch(msg); m != nil {
+		if m[1] == "role" {
+			e.FailureReason, e.User = FailureUnknownRole, m[2]
+		} else {
+			e.FailureReason, e.Dbname = FailureUnknownDatabase, m[2]
+		}
+	} else {
+		return Entry{}, false
+	}
+	if m := hbaLineRE.FindStringSubmatch(detail); m != nil {
+		if n, err := strconv.ParseInt(m[3], 10, 32); err == nil {
+			e.HBAFile, e.HBALine = m[1]+m[2], int32(n)
+		}
+	}
+	return e, true
 }
 
 func parseReceived(e Entry, rest string) (Entry, bool) {

@@ -1,6 +1,7 @@
 package statement
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -129,6 +130,61 @@ func TestParametersAndFastpath(t *testing.T) {
 	for _, m := range []string{`fastpath function call: "f"`, `fastpath function call: "f" (OID x)`, `fastpath function call: "f" (OID 1`} {
 		if e, ok := Parse(pglog.Entry{Message: m}); ok {
 			t.Errorf("accepted %q: %+v", m, e)
+		}
+	}
+}
+
+func TestTruncatedParameters(t *testing.T) {
+	e, ok := Parse(pglog.Entry{
+		Message: "execute <unnamed>: SELECT $1, $2, $3",
+		Detail:  "Parameters: $1 = 'it''s...', $2 = 'a, b', $3 = NULL",
+	})
+	want := []Parameter{{Name: "$1", Value: "it's", Truncated: true}, {Name: "$2", Value: "a, b"}, {Name: "$3", Null: true}}
+	if !ok || !reflect.DeepEqual(e.Parameters, want) {
+		t.Fatalf("%+v %v", e.Parameters, ok)
+	}
+}
+
+// The captures set log_parameter_max_length = 5 and run an EXECUTE.
+func TestServerVersions(t *testing.T) {
+	for major := 13; major <= 18; major++ {
+		f, err := os.Open(filepath.Join("..", "testdata", "versions", fmt.Sprintf("pg%d", major), "postgresql.csv"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		truncated, prepared := 0, 0
+		for s := pglog.NewCSVScanner(f); s.Scan(); {
+			e, ok := Parse(s.Entry())
+			if !ok {
+				continue
+			}
+			if len(e.Parameters) > 0 {
+				truncated++
+				if want := []Parameter{{Name: "$1", Value: "abc"}, {Name: "$2", Value: "longe", Truncated: true}}; !reflect.DeepEqual(e.Parameters, want) {
+					t.Errorf("%d: %+v", major, e.Parameters)
+				}
+			}
+			if e.PreparedSQL != "" {
+				prepared++
+				if e.SQL != "EXECUTE p(1);" || e.PreparedSQL != "PREPARE p (int) AS SELECT n FROM t WHERE id = $1;" {
+					t.Errorf("%d: %+v", major, e)
+				}
+			}
+		}
+		if truncated == 0 || prepared != 1 {
+			t.Errorf("%d: truncated=%d prepared=%d", major, truncated, prepared)
+		}
+	}
+}
+
+func TestParseInvalid(t *testing.T) {
+	for _, msg := range []string{
+		"duration: 1.0", "duration: x ms  statement: SELECT 1", "duration: 1.0.0 ms", "duration: 99999999999999999999 ms",
+		"duration: 1.0 ms  plan:\nx", "parse x", "bind x", "execute x", "execute fetch from x", "other",
+	} {
+		if e, ok := Parse(pglog.Entry{Message: msg}); ok {
+			t.Errorf("accepted %q: %+v", msg, e)
 		}
 	}
 }

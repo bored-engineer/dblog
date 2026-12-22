@@ -194,6 +194,16 @@ func TestCustomPrefixPaddedBeforeSpace(t *testing.T) {
 				}
 			},
 		},
+		{
+			name:   "padded IPv6 remote host before colon",
+			prefix: "%m %-25r:%u@%d ",
+			line:   "2026-07-18 03:10:56.123 UTC ::1(60939)               :alice@db LOG:  hello\n",
+			check: func(t *testing.T, e Entry) {
+				if e.RemoteHost != "::1" || e.RemotePort != 60939 || e.User != "alice" || e.Dbname != "db" || e.Message != "hello" {
+					t.Fatalf("%+v", e)
+				}
+			},
+		},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
