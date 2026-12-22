@@ -29,7 +29,9 @@ import (
 	mysqlparquet "github.com/bored-engineer/mysqllog/parquet"
 	kzstd "github.com/klauspost/compress/zstd"
 	"github.com/parquet-go/parquet-go"
+	"github.com/pierrec/lz4/v4"
 	"github.com/spf13/pflag"
+	"github.com/ulikunitz/xz"
 )
 
 func main() {
@@ -145,7 +147,7 @@ var rotation = regexp.MustCompile(`(?:[.-][0-9][-0-9.]*|[.-]old)$`)
 // Audit plugins insert the rotation time after the base name.
 var auditRotation = regexp.MustCompile(`^(audit[^.]*)\.[0-9]{8}t[0-9]{6}(?:-[0-9]+)?\.`)
 
-var compressionSuffixes = []string{".gz", ".bz2", ".zst"}
+var compressionSuffixes = []string{".gz", ".bz2", ".zst", ".xz", ".lz4"}
 
 func detect(path string) string {
 	name := strings.ToLower(filepath.Base(path))
@@ -162,7 +164,7 @@ func detect(path string) string {
 		return "json"
 	case ".err":
 		return "error"
-	case ".xz", ".bz2", ".zip", ".zst", ".gz", ".enc", ".parquet":
+	case ".xz", ".bz2", ".zip", ".zst", ".gz", ".lz4", ".enc", ".parquet":
 		return ""
 	}
 	if strings.HasSuffix(name, "-slow.log") {
@@ -336,9 +338,11 @@ func run(paths []string, o options, out io.Writer) error {
 			}
 			kind := detect(path)
 			if kind == "" {
-				ignored++
-				if o.dryRun {
-					fmt.Fprintln(out, "ignored", path, "(unrecognized filename)")
+				if !strings.HasPrefix(name, ".") {
+					ignored++
+					if o.dryRun {
+						fmt.Fprintln(out, "ignored", path, "(unrecognized filename)")
+					}
 				}
 				return nil
 			}
@@ -421,8 +425,11 @@ func process(path, display, relative, kind string, o options, out io.Writer) err
 	}
 	dst := base + outputSuffix(kind)
 	var repaired int
-	n, skipped, err := convert(path, display, dst, kind, filepath.ToSlash(relative), o, &repaired)
-	if o.removeSource && display != "stdin" && skipped > 0 && (err == nil || errors.Is(err, errCurrent)) {
+	var keptSymlink bool
+	n, skipped, err := convert(path, display, dst, kind, filepath.ToSlash(relative), o, &repaired, &keptSymlink)
+	if keptSymlink {
+		defer fmt.Fprintf(out, "kept %s (symbolic link)\n", display)
+	} else if o.removeSource && display != "stdin" && skipped > 0 && (err == nil || errors.Is(err, errCurrent)) {
 		defer fmt.Fprintf(out, "kept %s (%d skipped lines or records are not in the output)\n", display, skipped)
 	}
 	if repaired > 0 && err == nil {
@@ -450,7 +457,7 @@ func process(path, display, relative, kind string, o options, out io.Writer) err
 
 func openInput(r io.Reader, path string) (io.Reader, func(), error) {
 	br := bufio.NewReader(r)
-	magic, _ := br.Peek(4)
+	magic, _ := br.Peek(6)
 	nop := func() {}
 	switch {
 	case bytes.HasPrefix(magic, []byte{0x1f, 0x8b}):
@@ -467,6 +474,14 @@ func openInput(r io.Reader, path string) (io.Reader, func(), error) {
 		return zr, zr.Close, nil
 	case bytes.HasPrefix(magic, []byte("BZh")):
 		return bzip2.NewReader(br), nop, nil
+	case bytes.HasPrefix(magic, []byte{0xfd, '7', 'z', 'X', 'Z', 0}):
+		xr, err := xz.NewReader(br)
+		if err != nil {
+			return nil, nil, err
+		}
+		return xr, nop, nil
+	case bytes.HasPrefix(magic, lz4Magic):
+		return &lz4Reader{src: br}, nop, nil
 	}
 	lower := strings.ToLower(path)
 	for _, suffix := range compressionSuffixes {
@@ -475,6 +490,33 @@ func openInput(r io.Reader, path string) (io.Reader, func(), error) {
 		}
 	}
 	return br, nop, nil
+}
+
+var lz4Magic = []byte{0x04, 0x22, 0x4d, 0x18}
+
+// lz4Reader reads concatenated frames. lz4.Reader stops after the first and
+// must not be read again once it reports io.EOF.
+type lz4Reader struct {
+	src   *bufio.Reader
+	frame *lz4.Reader
+}
+
+func (r *lz4Reader) Read(p []byte) (int, error) {
+	for {
+		if r.frame == nil {
+			if _, err := r.src.Peek(1); err != nil {
+				return 0, err
+			}
+			r.frame = lz4.NewReader(r.src)
+		}
+		n, err := r.frame.Read(p)
+		if err == io.EOF {
+			r.frame, err = nil, nil
+		}
+		if n > 0 || err != nil || len(p) == 0 {
+			return n, err
+		}
+	}
 }
 
 // sniffJSON identifies whether a JSON file is a MySQL JSON error log ("json"),
@@ -497,10 +539,12 @@ func sniffJSON(path string, o options) (string, error) {
 	}
 	defer closeInput()
 	cr := &contextReader{ctx: o.ctx, r: r}
-	s := mysqllog.NewAuditScanner(cr)
+	s := mysqllog.NewAuditScanner(io.LimitReader(cr, 64<<20))
 	s.SkipInvalid = true
+	s.KeepRaw = true
 	for s.Scan() {
-		if s.Entry().Class != "" {
+		e := s.Entry()
+		if e.Class != "" || strings.Contains(e.Raw, `"audit_record"`) {
 			return "audit", nil
 		}
 	}
@@ -593,9 +637,12 @@ func sniffJSONLines(path string, o options) (string, error) {
 	return "", lines.Err()
 }
 
-var errCurrent = errors.New("output already current")
+var (
+	errCurrent = errors.New("output already current")
+	errSymlink = errors.New("symbolic link")
+)
 
-func convert(path, display, dst, kind, relative string, o options, repaired *int) (n int, skipped int64, err error) {
+func convert(path, display, dst, kind, relative string, o options, repaired *int, keptSymlink *bool) (n int, skipped int64, err error) {
 	src, err := os.Open(path)
 	if err != nil {
 		return 0, 0, err
@@ -641,7 +688,9 @@ func convert(path, display, dst, kind, relative string, o options, repaired *int
 					return 0, 0, errors.New("output changed during conversion")
 				}
 				if o.removeSource && display != "stdin" && skipped == 0 {
-					if err := removeSource(src, before); err != nil {
+					if err := removeSource(src, before); errors.Is(err, errSymlink) {
+						*keptSymlink = true
+					} else if err != nil {
 						return 0, 0, err
 					}
 				}
@@ -728,7 +777,9 @@ func convert(path, display, dst, kind, relative string, o options, repaired *int
 	}
 	syncDir(filepath.Dir(dst))
 	if o.removeSource && display != "stdin" && skipped == 0 {
-		if err := removeSource(src, before); err != nil {
+		if err := removeSource(src, before); errors.Is(err, errSymlink) {
+			*keptSymlink = true
+		} else if err != nil {
 			return n, skipped, err
 		}
 	}
@@ -738,6 +789,13 @@ func convert(path, display, dst, kind, relative string, o options, repaired *int
 // Lines appended since the conversion are not in the output, so check again.
 func removeSource(src *os.File, before os.FileInfo) error {
 	_ = src.Close()
+	info, err := os.Lstat(src.Name())
+	if err != nil {
+		return err
+	}
+	if info.Mode()&fs.ModeSymlink != 0 {
+		return errSymlink
+	}
 	if err := checkInput(src.Name(), before); err != nil {
 		return fmt.Errorf("source kept: %w", err)
 	}

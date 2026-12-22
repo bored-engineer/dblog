@@ -97,8 +97,9 @@ var (
 	errorStart = regexp.MustCompile(`^` + stamp + `\s+(\d+)\s+\[([^\]]+)\]\s+(?:\[(MY-\d+)\]\s+(?:\[([^\]]+)\]\s+)?)?(.*)$`)
 	safeStart  = regexp.MustCompile(`^` + anyStamp + `\s+mysqld_safe\s+(.*)$`)
 	// Empty groups align legacy captures with errorStart. InnoDB thread IDs can be hex (with or without 0x).
-	errorLegacy   = regexp.MustCompile(`^(` + legacyStamp + `)\s+(?:(\d+|(?:0x)?[0-9a-fA-F]{8,})\s+)?(?:\[([^\]]+)\]\s+)?()()(.*)$`)
-	generalStart  = regexp.MustCompile(`^` + anyStamp + `\s+(\d+)\s+([^\t]+)(?:\t(.*))?$`)
+	errorLegacy  = regexp.MustCompile(`^(` + legacyStamp + `)\s+(?:(\d+|(?:0x)?[0-9a-fA-F]{8,})\s+)?(?:\[([^\]]+)\]\s+)?()()(.*)$`)
+	generalStart = regexp.MustCompile(`^` + anyStamp + `\s+(\d+)\s+([^\t]+)(?:\t(.*))?$`)
+	// MySQL/MariaDB always write a tab after Command (even for Quit); requiring it avoids splitting tab-indented SQL.
 	generalRepeat = regexp.MustCompile(`^(\t\t)[ ]*(\d+) +([^\t]+)\t(.*)$`)
 	slowStart     = regexp.MustCompile(`^# Time:\s+` + anyStamp + `\s*$`)
 	// The general and slow logs repeat this banner after every server restart.

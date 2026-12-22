@@ -189,13 +189,42 @@ func TestAuditEventClasses(t *testing.T) {
 }
 
 func TestAuditXMLServerFields(t *testing.T) {
-	entries, _, s := scanAudit(`<AUDIT_RECORD><NAME>Audit</NAME><TIMESTAMP>2026-01-01T00:00:00 UTC</TIMESTAMP><SERVER_ID>1</SERVER_ID><MYSQL_VERSION>8.4.0</MYSQL_VERSION><OS_VERSION>Linux</OS_VERSION><STARTUP_OPTIONS>--x</STARTUP_OPTIONS>
+	entries, _, s := scanAudit(`<AUDIT_RECORD><RECORD_ID>105</RECORD_ID><NAME>Audit</NAME><TIMESTAMP>2026-01-01T00:00:00 UTC</TIMESTAMP><SERVER_ID>1</SERVER_ID><MYSQL_VERSION>8.4.0</MYSQL_VERSION><OS_VERSION>Linux</OS_VERSION><OS_LOGIN>ec2-user</OS_LOGIN><STARTUP_OPTIONS>--x</STARTUP_OPTIONS>
 <CONNECTION_ATTRIBUTES><ATTRIBUTE><NAME>_pid</NAME><VALUE>42</VALUE></ATTRIBUTE></CONNECTION_ATTRIBUTES></AUDIT_RECORD>`, nil)
 	if s.Err() != nil || len(entries) != 1 {
 		t.Fatal(entries, s.Err())
 	}
-	if e := entries[0]; e.Operation != "Audit" || *e.ServerID != 1 || e.ServerVersion != "8.4.0" || e.OSVersion != "Linux" || e.Object != "--x" || e.ConnectionAttributes != `{"_pid":"42"}` {
+	if e := entries[0]; e.QueryID != 105 || e.OSUser != "ec2-user" || e.Operation != "Audit" || *e.ServerID != 1 || e.ServerVersion != "8.4.0" || e.OSVersion != "Linux" || e.Object != "--x" || e.ConnectionAttributes != `{"_pid":"42"}` {
 		t.Fatalf("%+v", e)
+	}
+}
+
+func TestAuditJSONConnectionAttributesAndExtraClasses(t *testing.T) {
+	const in = `[
+{"timestamp":"2026-01-01 03:04:05","id":1,"class":"connection","event":"connect","connection_id":7,"connection_data":{"connection_type":"ssl","status":0,"connection_attributes":{"timestamp":"2026-01-01","audit_record":"x"}}},
+{"timestamp":"2026-01-01 03:04:06","id":2,"class":"parse","event":"postparse","connection_id":7,"parse_data":{"flags":"rewritten","query":"SELECT 1","rewritten_query":"SELECT 2"}},
+{"timestamp":"2026-01-01 03:04:07","id":3,"class":"authentication","event":"authid_rename","connection_id":7,"authentication_data":{"status":0,"user":"old","host":"localhost","authentication_method":"caching_sha2_password","new_user":"new","new_host":"%"}},
+{"timestamp":"2026-01-01 03:04:08","id":4,"class":"message","event":"user","connection_id":7,"message_data":{"component":"mycomp","producer":"myprod","message":"hello"}},
+{"timestamp":"2026-01-01 03:04:09","id":5,"class":"general","event":"status","connection_id":7,"general_data":{"query":"SELECT 1","status":0},"query_statistics":{"query_time":"123","bytes_sent":"10","bytes_received":"20","rows_sent":"3","rows_examined":"4"}}
+]`
+	entries, _, s := scanAudit(in, nil)
+	if s.Err() != nil || len(entries) != 5 {
+		t.Fatalf("len=%d err=%v", len(entries), s.Err())
+	}
+	if e := entries[0]; e.ConnectionAttributes != `{"timestamp":"2026-01-01","audit_record":"x"}` {
+		t.Fatalf("connect attrs: %+v", e)
+	}
+	if e := entries[1]; e.Object != "SELECT 1" || e.Query != "SELECT 2" || e.ExtraFields != "rewritten" {
+		t.Fatalf("parse_data: %+v", e)
+	}
+	if e := entries[2]; e.Username != "old" || e.Host != "localhost" || e.ExtraFields != "caching_sha2_password" || e.Object != "new@%" {
+		t.Fatalf("auth_data: %+v", e)
+	}
+	if e := entries[3]; e.Object != "hello" || e.ExtraFields != "mycomp/myprod" {
+		t.Fatalf("message_data: %+v", e)
+	}
+	if e := entries[4]; *e.QueryTimeUS != 123 || *e.BytesSent != 10 || *e.BytesReceived != 20 || *e.RowsSent != 3 || *e.RowsExamined != 4 {
+		t.Fatalf("query_statistics: %+v", e)
 	}
 }
 

@@ -22,8 +22,8 @@ func TestRoundTripRows(t *testing.T) {
 		Message:   "caf\xe9",
 		Raw:       "raw line",
 		Priority:  &prio,
-	}, "error.log", 1, Options{})
-	if !repaired || er.Message != "caf\uFFFD" || er.Raw != "" {
+	}, "bad\xfferror.log", 1, Options{})
+	if !repaired || er.Message != "caf\uFFFD" || er.File != "bad\uFFFDerror.log" || er.Raw != "" {
 		t.Fatalf("er=%+v repaired=%v", er, repaired)
 	}
 

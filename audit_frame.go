@@ -126,7 +126,7 @@ func (s *AuditScanner) readJSONObject() error {
 		case b == '"':
 			inString = true
 		case b == '{':
-			if s.atJSONRecord() {
+			if !precededByColon(s.buf[:len(s.buf)-1]) && s.atJSONRecord() {
 				s.held = b
 				return errAuditRecord
 			}
@@ -136,6 +136,18 @@ func (s *AuditScanner) readJSONObject() error {
 		}
 	}
 	return nil
+}
+
+// precededByColon reports whether the last non-whitespace byte in buf is ':'.
+// Valid nested objects inside an audit record (including client-controlled
+// connection_attributes) always appear as object values right after ':'.
+func precededByColon(buf []byte) bool {
+	for i := len(buf) - 1; i >= 0; i-- {
+		if !isSpace(buf[i]) {
+			return buf[i] == ':'
+		}
+	}
+	return false
 }
 
 // atJSONRecord reports whether the "{" just read starts a top-level record.
@@ -358,6 +370,10 @@ func parseAuditXML(raw []byte, loc *time.Location) (AuditEntry, bool) {
 	if err != nil || fields["NAME"] == "" {
 		return AuditEntry{}, false
 	}
+	osUser := fields["OS_USER"]
+	if osUser == "" {
+		osUser = fields["OS_LOGIN"]
+	}
 	e := AuditEntry{
 		Timestamp:     ts,
 		Username:      fields["USER"],
@@ -368,7 +384,7 @@ func parseAuditXML(raw []byte, loc *time.Location) (AuditEntry, bool) {
 		ExtraFields:   fields["CONNECTION_TYPE"],
 		SQLCommand:    fields["COMMAND_CLASS"],
 		IP:            fields["IP"],
-		OSUser:        fields["OS_USER"],
+		OSUser:        osUser,
 		ProxyUser:     fields["PROXY_USER"],
 		ServerVersion: fields["MYSQL_VERSION"],
 		OSVersion:     fields["OS_VERSION"],

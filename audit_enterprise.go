@@ -129,15 +129,26 @@ type enterpriseAuditEnvelope struct {
 		Producer  string `json:"producer"`
 		Message   string `json:"message"`
 	} `json:"message_data"`
+	ParseData *struct {
+		Flags          string `json:"flags"`
+		Query          string `json:"query"`
+		RewrittenQuery string `json:"rewritten_query"`
+	} `json:"parse_data"`
 	AuthenticationData *struct {
-		Status flexInt32 `json:"status"`
+		Status               flexInt32 `json:"status"`
+		User                 string    `json:"user"`
+		Host                 string    `json:"host"`
+		AuthenticationMethod string    `json:"authentication_method"`
+		NewUser              string    `json:"new_user"`
+		NewHost              string    `json:"new_host"`
+		IsRole               *bool     `json:"is_role"`
 	} `json:"authentication_data"`
 	QueryStatistics *struct {
 		QueryTime     json.Number `json:"query_time"`
-		BytesSent     *int64      `json:"bytes_sent"`
-		BytesReceived *int64      `json:"bytes_received"`
-		RowsSent      *int64      `json:"rows_sent"`
-		RowsExamined  *int64      `json:"rows_examined"`
+		BytesSent     flexInt64   `json:"bytes_sent"`
+		BytesReceived flexInt64   `json:"bytes_received"`
+		RowsSent      flexInt64   `json:"rows_sent"`
+		RowsExamined  flexInt64   `json:"rows_examined"`
 	} `json:"query_statistics"`
 	StartupData *struct {
 		ServerID     flexInt64 `json:"server_id"`
@@ -230,10 +241,9 @@ func parseAuditTimestamp(s string, loc *time.Location) (time.Time, error) {
 }
 
 func parseRecordSeq(rec string) int64 {
-	if head, _, ok := strings.Cut(rec, "_"); ok {
-		if v, err := strconv.ParseInt(head, 10, 64); err == nil {
-			return v
-		}
+	head, _, _ := strings.Cut(rec, "_")
+	if v, err := strconv.ParseInt(head, 10, 64); err == nil {
+		return v
 	}
 	return 0
 }
@@ -358,16 +368,57 @@ func parseEnterpriseAuditJSON(raw []byte, loc *time.Location) (AuditEntry, bool)
 	if d := env.GlobalVariableData; d != nil && d.Name != "" {
 		e.Object = d.Name + "=" + d.Value
 	}
-	if d := env.MessageData; d != nil && d.Message != "" {
-		e.Object = d.Message
+	if d := env.MessageData; d != nil {
+		if d.Message != "" {
+			e.Object = d.Message
+		}
+		if e.ExtraFields == "" {
+			switch {
+			case d.Component != "" && d.Producer != "":
+				e.ExtraFields = d.Component + "/" + d.Producer
+			case d.Component != "":
+				e.ExtraFields = d.Component
+			case d.Producer != "":
+				e.ExtraFields = d.Producer
+			}
+		}
+	}
+	if d := env.ParseData; d != nil {
+		if d.Query != "" {
+			e.Object = d.Query
+			if d.RewrittenQuery != "" {
+				e.Query = d.RewrittenQuery
+			}
+		} else if d.RewrittenQuery != "" {
+			e.Object = d.RewrittenQuery
+		}
+		if e.ExtraFields == "" && d.Flags != "" {
+			e.ExtraFields = d.Flags
+		}
 	}
 	if d := env.AuthenticationData; d != nil {
 		e.ReturnCode = int32(d.Status)
+		if e.Username == "" && d.User != "" {
+			e.Username = d.User
+		}
+		if e.Host == "" && d.Host != "" {
+			e.Host = d.Host
+		}
+		if e.ExtraFields == "" && d.AuthenticationMethod != "" {
+			e.ExtraFields = d.AuthenticationMethod
+		}
+		if e.Object == "" && d.NewUser != "" {
+			if d.NewHost != "" {
+				e.Object = d.NewUser + "@" + d.NewHost
+			} else {
+				e.Object = d.NewUser
+			}
+		}
 	}
 	if d := env.QueryStatistics; d != nil {
 		e.QueryTimeUS = queryTimeMicros(d.QueryTime)
-		e.BytesSent, e.BytesReceived = d.BytesSent, d.BytesReceived
-		e.RowsSent, e.RowsExamined = d.RowsSent, d.RowsExamined
+		e.BytesSent, e.BytesReceived = d.BytesSent.ptr(), d.BytesReceived.ptr()
+		e.RowsSent, e.RowsExamined = d.RowsSent.ptr(), d.RowsExamined.ptr()
 	}
 	e.ServerID = env.ServerID.ptr()
 	if d := env.StartupData; d != nil {

@@ -13,6 +13,8 @@ import (
 
 	mysqlparquet "github.com/bored-engineer/mysqllog/parquet"
 	"github.com/parquet-go/parquet-go"
+	"github.com/pierrec/lz4/v4"
+	"github.com/ulikunitz/xz"
 )
 
 const auditEvent = `{"timestamp":"2026-01-01 03:04:05","id":0,"class":"audit","event":"startup","connection_id":0}`
@@ -44,10 +46,12 @@ func TestDetectRotatedNames(t *testing.T) {
 
 func TestJSONSniffing(t *testing.T) {
 	pretty := "[\n  {\n    " + strings.ReplaceAll(strings.Trim(auditEvent, "{}"), ",", ",\n    ") + "\n  }"
-	for _, tc := range []struct{ name, data, suffix string }{
-		{"one-line audit", "[\n" + auditEvent + "\n]\n", ".mysql_audit.parquet"},
-		{"pretty audit", pretty + "\n]\n", ".mysql_audit.parquet"},
-		{"active pretty audit", pretty + ",\n", ".mysql_audit.parquet"},
+	prettyPercona := "{\n  \"audit_record\": {\n    \"name\": \"Query\",\n    \"record\": \"1_2026-01-01T00:00:00\",\n    \"timestamp\": \"2026-01-01T03:04:05 UTC\",\n    \"sqltext\": \"SELECT 1\"\n  }\n}\n"
+	for _, tc := range []struct{ name, data, suffix, wantOp string }{
+		{"one-line audit", "[\n" + auditEvent + "\n]\n", ".mysql_audit.parquet", "startup"},
+		{"pretty audit", pretty + "\n]\n", ".mysql_audit.parquet", "startup"},
+		{"active pretty audit", pretty + ",\n", ".mysql_audit.parquet", "startup"},
+		{"pretty percona audit", prettyPercona, ".mysql_audit.parquet", "Query"},
 	} {
 		for _, explicit := range []bool{false, true} {
 			dir := t.TempDir()
@@ -61,7 +65,7 @@ func TestJSONSniffing(t *testing.T) {
 				t.Fatalf("%s explicit=%v: %v", tc.name, explicit, err)
 			}
 			rows, err := parquet.ReadFile[mysqlparquet.AuditRow](path + tc.suffix)
-			if err != nil || len(rows) != 1 || rows[0].Operation != "startup" {
+			if err != nil || len(rows) != 1 || rows[0].Operation != tc.wantOp {
 				t.Fatal(tc.name, rows, err)
 			}
 		}
@@ -177,6 +181,7 @@ func TestDryRunAndIgnoredFiles(t *testing.T) {
 	path := filepath.Join(dir, "error.log")
 	writeFile(t, path, errorLine)
 	writeFile(t, filepath.Join(dir, "notes.txt"), "x")
+	writeFile(t, filepath.Join(dir, ".hidden"), "x")
 	var stdout, stderr bytes.Buffer
 	if code := realMain([]string{"--dry-run", "--remove-source", "-o", dst, dir}, &stdout, &stderr); code != 0 {
 		t.Fatal(stderr.String())
@@ -186,7 +191,10 @@ func TestDryRunAndIgnoredFiles(t *testing.T) {
 			t.Fatalf("missing %q in %q", want, stdout.String())
 		}
 	}
-	if _, err := os.Stat(dst); !errors.Is(err, fs.ErrNotExist) || len(names(t, dir)) != 2 {
+	if strings.Contains(stdout.String(), ".hidden") {
+		t.Fatalf("hidden file reported as ignored: %q", stdout.String())
+	}
+	if _, err := os.Stat(dst); !errors.Is(err, fs.ErrNotExist) || len(names(t, dir)) != 3 {
 		t.Fatal("dry run wrote files", err)
 	}
 	if err := run([]string{"-"}, options{format: "error", dryRun: true}, io.Discard); err == nil {
@@ -195,6 +203,68 @@ func TestDryRunAndIgnoredFiles(t *testing.T) {
 	stdout.Reset()
 	if code := realMain([]string{dir}, &stdout, &stderr); code != 0 || !strings.Contains(stdout.String(), "ignored 1 files") {
 		t.Fatal(code, stdout.String())
+	}
+}
+
+func TestRemoveSourceKeepsSymlink(t *testing.T) {
+	dir := t.TempDir()
+	realPath := filepath.Join(dir, "real.log")
+	writeFile(t, realPath, errorLine)
+	linkPath := filepath.Join(dir, "error.log")
+	if err := os.Symlink(realPath, linkPath); err != nil {
+		t.Skip(err)
+	}
+	for range 2 {
+		var out bytes.Buffer
+		if err := run([]string{linkPath}, options{format: "auto", removeSource: true}, &out); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.String(), "symbolic link") {
+			t.Fatalf("expected symlink notice, got %q", out.String())
+		}
+		if _, err := os.Lstat(linkPath); err != nil {
+			t.Fatal("symlink was removed:", err)
+		}
+	}
+}
+
+func TestXZAndLZ4(t *testing.T) {
+	dir := t.TempDir()
+	var x, l bytes.Buffer
+	for _, msg := range []string{"part0", "part1"} {
+		line := strings.Replace(errorLine, "a\n", msg+"\n", 1)
+		xw, err := xz.NewWriter(&x)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lw := lz4.NewWriter(&l)
+		for _, w := range []interface {
+			Write([]byte) (int, error)
+			Close() error
+		}{xw, lw} {
+			if _, err := w.Write([]byte(line)); err != nil {
+				t.Fatal(err)
+			}
+			if err := w.Close(); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for name, data := range map[string]string{"error.log.xz": x.String(), "error.log.1.lz4": l.String()} {
+		path := filepath.Join(dir, name)
+		writeFile(t, path, data)
+		if err := run([]string{path}, options{format: "auto"}, io.Discard); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		rows, err := parquet.ReadFile[mysqlparquet.ErrorRow](path + ".mysql_error.parquet")
+		if err != nil || len(rows) != 2 || !strings.Contains(rows[0].Message, "part0") || !strings.Contains(rows[1].Message, "part1") {
+			t.Fatalf("%s: %+v err=%v", name, rows, err)
+		}
+		cut := filepath.Join(dir, "cut-"+name)
+		writeFile(t, cut, data[:len(data)-5])
+		if err := run([]string{cut}, options{format: "error"}, io.Discard); err == nil {
+			t.Fatalf("%s: truncated input accepted", name)
+		}
 	}
 }
 

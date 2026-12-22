@@ -18,7 +18,7 @@ mysqllog2parquet --format slow --timezone America/New_York ./slow.log
 mysqllog2parquet --format json -o ./parquet - < error.json
 ```
 
-`mysqllog2parquet` walks directories recursively, handles rotated filenames (numbered, dated, `old`, and audit logs with an embedded rotation time), and detects gzip, Zstandard, and bzip2 by content (`.gz`, `.zst`, `.bz2`). JSON files are sniffed (in directories, or with `--format auto`) to distinguish MySQL error logs, MySQL Enterprise/Percona audit logs, and unrelated JSON files.
+`mysqllog2parquet` walks directories recursively, handles rotated filenames (numbered, dated, `old`, and audit logs with an embedded rotation time), and detects gzip, Zstandard, bzip2, xz, and LZ4 by content (`.gz`, `.zst`, `.bz2`, `.xz`, `.lz4`). JSON files are sniffed (in directories, or with `--format auto`) to distinguish MySQL error logs, MySQL Enterprise/Percona audit logs, and unrelated JSON files.
 
 ### Formats and outputs
 
@@ -55,7 +55,7 @@ WHERE return_code != 0;
 - `--timezone` — zone for timestamps without an offset (IANA name, `Local`, `UTC`, or `±HH:MM`; default `UTC`). MySQL Enterprise JSON audit timestamps are always UTC
 - `--keep-raw` — retain the raw record text in the `raw` column (omitted by default)
 - `--skip-invalid` — skip and count malformed JSON or audit records
-- `--remove-source` — remove each source file after successful conversion. Files with skipped lines or records are kept
+- `--remove-source` — remove each source file after successful conversion. Files with skipped lines or records, changed inputs, and symbolic links are kept
 - `--force` — rebuild existing outputs
 - `--dry-run` — list planned outputs and ignored files without converting
 - `--version` — print the version

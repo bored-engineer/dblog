@@ -178,7 +178,7 @@ func NewErrorRow(e mysqllog.Entry, file string, line int64, opts Options) (Error
 		e.Raw = ""
 	}
 	repaired := repairUTF8(
-		&e.ThreadID, &e.Severity, &e.Code, &e.Component, &e.UserHost, &e.Message, &e.Raw,
+		&file, &e.ThreadID, &e.Severity, &e.Code, &e.Component, &e.UserHost, &e.Message, &e.Raw,
 		&e.ErrSymbol, &e.SQLState, &e.SourceFile, &e.Function)
 	return ErrorRow{
 		Timestamp:  e.Timestamp,
@@ -207,7 +207,7 @@ func NewGeneralRow(e mysqllog.Entry, file string, line int64, opts Options) (Gen
 	if !opts.KeepRaw {
 		e.Raw = ""
 	}
-	repaired := repairUTF8(&e.Command, &e.Message, &e.Raw)
+	repaired := repairUTF8(&file, &e.Command, &e.Message, &e.Raw)
 	return GeneralRow{
 		Timestamp: e.Timestamp,
 		ThreadID:  parseThreadID(e.ThreadID),
@@ -226,7 +226,7 @@ func NewSlowRow(e mysqllog.Entry, file string, line int64, opts Options) (SlowRo
 	if !opts.KeepRaw {
 		e.Raw = ""
 	}
-	repaired := repairUTF8(&e.Command, &e.UserHost, &e.Database, &e.Message, &e.Raw)
+	repaired := repairUTF8(&file, &e.Command, &e.UserHost, &e.Database, &e.Message, &e.Raw)
 	return SlowRow{
 		Timestamp:            e.Timestamp,
 		ThreadID:             parseThreadID(e.ThreadID),
@@ -263,7 +263,7 @@ func NewSlowRow(e mysqllog.Entry, file string, line int64, opts Options) (SlowRo
 // were replaced.
 func NewAuditRow(e mysqllog.AuditEntry, file string, line int64) (AuditRow, bool) {
 	repaired := repairUTF8(
-		&e.ServerHost, &e.Username, &e.Host, &e.Operation, &e.Database, &e.Object, &e.ExtraFields,
+		&file, &e.ServerHost, &e.Username, &e.Host, &e.Operation, &e.Database, &e.Object, &e.ExtraFields,
 		&e.Class, &e.SQLCommand, &e.IP, &e.OSUser, &e.ProxyUser, &e.Query,
 		&e.ConnectionAttributes, &e.ServerVersion, &e.OSVersion, &e.Raw)
 	return AuditRow{
