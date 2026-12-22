@@ -552,19 +552,10 @@ func (o *output[T]) publish(force bool, out io.Writer) error {
 		if !unchanged(o.path, o.existing) {
 			return fmt.Errorf("output changed during conversion: %s", o.path)
 		}
-		if o.tmp == nil {
-			if err := os.Remove(o.path); err != nil {
-				return err
-			}
-			syncDir(filepath.Dir(o.path))
-			return nil
-		}
 		if err := os.Rename(o.tmp.Name(), o.path); err != nil {
 			return err
 		}
 		o.tmp = nil
-	} else if o.tmp == nil {
-		return nil
 	} else if force {
 		if err := os.Rename(o.tmp.Name(), o.path); err != nil {
 			return err

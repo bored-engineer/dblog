@@ -151,8 +151,8 @@ func TestStructuredNestedStructsAndKeepMessage(t *testing.T) {
 		t.Fatal(err)
 	}
 	pf, err := parquet.OpenFile(f, st.Size())
-	defer f.Close()
 	if err != nil {
+		f.Close()
 		t.Fatal(err)
 	}
 	rg := pf.RowGroups()[0]
@@ -167,19 +167,24 @@ func TestStructuredNestedStructsAndKeepMessage(t *testing.T) {
 	} {
 		col, ok := pf.Schema().Lookup(tc.col...)
 		if !ok {
+			f.Close()
 			t.Fatalf("missing column %v", tc.col)
 		}
 		bf := rg.ColumnChunks()[col.ColumnIndex].BloomFilter()
 		if bf == nil {
+			f.Close()
 			t.Fatalf("missing bloom filter for %v", tc.col)
 		}
 		if hit, err := bf.Check(parquet.ValueOf(tc.present)); err != nil || !hit {
+			f.Close()
 			t.Fatalf("%v present %v: hit=%v err=%v", tc.col, tc.present, hit, err)
 		}
 		if hit, err := bf.Check(parquet.ValueOf(tc.abs)); err != nil || hit {
+			f.Close()
 			t.Fatalf("%v absent %v: hit=%v err=%v", tc.col, tc.abs, hit, err)
 		}
 	}
+	f.Close()
 
 	if err := run(context.Background(), []string{path}, options{format: "auto", keepMessage: true}, io.Discard); err != nil {
 		t.Fatal(err)
