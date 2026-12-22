@@ -24,6 +24,7 @@ Use `NewScanner` with `ErrorLog`, `GeneralLog`, `SlowLog` or `JSONLog`.
 - **Audit** — Each line holds one event. `Object` preserves SQL quoting and `ExtraFields` holds fields after the return code.
 
 Set `Location` for legacy error, slow query or audit timestamps without an offset (default UTC).
+All parsed timestamps are returned in UTC.
 Legacy general logs can reuse the previous timestamp within a second. Aurora records use Unix microseconds.
 
 Lines and buffered records are limited to 64 MiB. `Line()` gives the record's first physical line, starting at 1.
@@ -31,7 +32,7 @@ Set `SkipInvalid` to skip malformed JSON or audit events and count them with `Sk
 
 ## Convert to Parquet
 
-Build with Go 1.26.3 or later.
+Build with Go 1.24.9 or later.
 
 ```sh
 go build ./cmd/mysqllog2parquet
@@ -48,7 +49,7 @@ It checks JSON files for MySQL error events.
 | error | `mysql-error.log`, `mysql-error-running.log`, `error.log`, `mysqld.log`, `mariadb.log`, `*.err` | `.mysql.parquet` |
 | json | `*.json`, `*.jsonl`, `*.ndjson` | `.mysql.parquet` |
 | general | `mysql-general.log`, `general.log` | `.mysql.parquet` |
-| slow | `mysql-slowquery.log`, `mysql-slow.log`, `slow-query.log`, `slow.log` | `.mysql.parquet` |
+| slow | `mysql-slowquery.log`, `mysql-slow.log`, `slow-query.log`, `slow.log`, `*-slow.log` | `.mysql.parquet` |
 | audit | `server_audit.log`, `audit.log` | `.mysql_audit.parquet` |
 
 Use `-format` to filter a directory or specify the format of a file.

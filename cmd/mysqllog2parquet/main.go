@@ -135,8 +135,11 @@ func detect(path string) string {
 		return "json"
 	case ".err":
 		return "error"
-	case ".xz", ".bz2", ".zip", ".zst":
+	case ".xz", ".bz2", ".zip", ".zst", ".gz", ".parquet":
 		return ""
+	}
+	if strings.HasSuffix(name, "-slow.log") {
+		return "slow"
 	}
 	for _, pair := range [][2]string{
 		{"error.log", "error"},
@@ -177,7 +180,7 @@ func run(paths []string, o options, out io.Writer) error {
 		if o.dir == "" {
 			o.dir = "."
 		}
-		return fromStdin(o.ctx, o.format, o.dir, func(path string) error { return process(path, "stdin", o.format, o, out) })
+		return fromStdin(o.ctx, o.format, o.dir, func(path string) error { return process(path, "stdin", "stdin", o.format, o, out) })
 	}
 	var errs []error
 	matched := 0
@@ -205,7 +208,7 @@ func run(paths []string, o options, out io.Writer) error {
 				continue
 			}
 			matched++
-			if err := process(root, filepath.Base(root), kind, o, out); err != nil {
+			if err := process(root, root, filepath.Base(root), kind, o, out); err != nil {
 				errs = append(errs, err)
 			}
 			continue
@@ -216,7 +219,8 @@ func run(paths []string, o options, out io.Writer) error {
 			}
 			path := filepath.Join(root, filepath.FromSlash(rel))
 			if err != nil {
-				if pe, ok := errors.AsType[*fs.PathError](err); ok {
+				var pe *fs.PathError
+				if errors.As(err, &pe) {
 					pe.Path = path
 				}
 				errs = append(errs, err)
@@ -246,7 +250,7 @@ func run(paths []string, o options, out io.Writer) error {
 			if len(paths) > 1 && o.dir != "" {
 				rel = filepath.Join(filepath.Base(root), rel)
 			}
-			if err := process(path, rel, kind, o, out); err != nil {
+			if err := process(path, path, rel, kind, o, out); err != nil {
 				errs = append(errs, err)
 			}
 			return nil
@@ -264,7 +268,7 @@ func run(paths []string, o options, out io.Writer) error {
 	return errors.Join(errs...)
 }
 
-func process(path, relative, kind string, o options, out io.Writer) error {
+func process(path, display, relative, kind string, o options, out io.Writer) error {
 	suffix := ".mysql.parquet"
 	if kind == "audit" {
 		suffix = ".mysql_audit.parquet"
@@ -275,19 +279,19 @@ func process(path, relative, kind string, o options, out io.Writer) error {
 	}
 	dst := base + suffix
 	var repaired int
-	n, skipped, err := convert(path, dst, kind, filepath.ToSlash(relative), o, &repaired)
+	n, skipped, err := convert(path, display, dst, kind, filepath.ToSlash(relative), o, &repaired)
 	if repaired > 0 && err == nil {
-		fmt.Fprintf(out, "%s: replaced invalid UTF-8 in %d records\n", relative, repaired)
+		fmt.Fprintf(out, "%s: replaced invalid UTF-8 in %d records\n", display, repaired)
 	}
 	switch {
 	case errors.Is(err, errCurrent):
 		fmt.Fprintln(out, "skipped", dst)
 		return nil
 	case errors.Is(err, errEmpty):
-		fmt.Fprintln(out, "skipped", path, "(empty)")
+		fmt.Fprintln(out, "skipped", display, "(empty)")
 		return nil
 	case err != nil:
-		return fmt.Errorf("%s: %w", path, err)
+		return fmt.Errorf("%s: %w", display, err)
 	case skipped > 0:
 		fmt.Fprintf(out, "%s (%d records, %d invalid skipped)\n", dst, n, skipped)
 	default:
@@ -339,7 +343,7 @@ func sniffJSON(path string, o options) (bool, error) {
 	defer closeInput()
 	lines := bufio.NewScanner(r)
 	lines.Buffer(make([]byte, 64<<10), 64<<20)
-	first, empty, malformed := true, true, false
+	first, empty := true, true
 	for lines.Scan() {
 		if err := o.ctx.Err(); err != nil {
 			return false, err
@@ -354,21 +358,19 @@ func sniffJSON(path string, o options) (bool, error) {
 		}
 		empty = false
 		var fields map[string]json.RawMessage
-		if !json.Valid(line) {
-			malformed = true
-		} else if json.Unmarshal(line, &fields) == nil && (fields["msg"] != nil || fields["err_code"] != nil || fields["err_symbol"] != nil) {
+		if json.Valid(line) && json.Unmarshal(line, &fields) == nil && (fields["msg"] != nil || fields["err_code"] != nil || fields["err_symbol"] != nil) {
 			return true, nil
 		}
 		if !o.skipInvalid {
 			return false, nil
 		}
 	}
-	return empty || malformed, lines.Err()
+	return empty, lines.Err()
 }
 
 var errCurrent = errors.New("output already current")
 
-func convert(path, dst, kind, relative string, o options, repaired *int) (n int, skipped int64, err error) {
+func convert(path, display, dst, kind, relative string, o options, repaired *int) (n int, skipped int64, err error) {
 	src, err := os.Open(path)
 	if err != nil {
 		return 0, 0, err
@@ -414,7 +416,7 @@ func convert(path, dst, kind, relative string, o options, repaired *int) (n int,
 			}
 		}
 	}
-	input, closeInput, err := openInput(raw, path)
+	input, closeInput, err := openInput(raw, display)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -432,7 +434,7 @@ func convert(path, dst, kind, relative string, o options, repaired *int) (n int,
 			e := s.Entry()
 			repairUTF8(repaired,
 				&e.ServerHost, &e.Username, &e.Host, &e.Operation, &e.Database, &e.Object, &e.ExtraFields)
-			return auditRecord{e, location{relative, s.Line()}}
+			return makeAuditRecord(e, relative, s.Line())
 		})
 		skipped = s.Skipped()
 	} else {
@@ -448,7 +450,7 @@ func convert(path, dst, kind, relative string, o options, repaired *int) (n int,
 			repairUTF8(repaired,
 				&e.Stream, &e.ThreadID, &e.Severity, &e.Code, &e.Component, &e.Command, &e.UserHost, &e.Message, &e.Raw,
 				&e.ErrSymbol, &e.SQLState, &e.SourceFile, &e.Function, &e.Database)
-			return record{e, location{relative, s.Line()}}
+			return makeRecord(e, relative, s.Line())
 		})
 		skipped = s.Skipped()
 		if err == nil && recognized == 0 {
@@ -484,10 +486,13 @@ func convert(path, dst, kind, relative string, o options, repaired *int) (n int,
 	if existing != nil && !unchanged(dst, existing) {
 		return n, skipped, errors.New("output changed during conversion")
 	}
-	if existing != nil {
+	if existing != nil || o.force {
 		err = os.Rename(tmp.Name(), dst)
 	} else {
 		err = os.Link(tmp.Name(), dst)
+		if err == nil {
+			_ = os.Remove(tmp.Name())
+		}
 	}
 	if err != nil {
 		return n, skipped, err
@@ -502,20 +507,6 @@ func syncDir(dir string) {
 		_ = d.Sync()
 		d.Close()
 	}
-}
-
-// parquet-go inlines anonymous fields, keeping input provenance out of the parser.
-type location struct {
-	File string `parquet:"log_file,dict"`
-	Line int64  `parquet:"log_line,delta"`
-}
-type record struct {
-	mysqllog.Entry
-	location
-}
-type auditRecord struct {
-	mysqllog.AuditEntry
-	location
 }
 
 type scanner interface {

@@ -22,49 +22,51 @@ const (
 var maxRecord = 64 << 20
 
 // Entry holds one log record. Missing numeric fields have nil pointers.
+// Timestamps are converted to UTC.
 type Entry struct {
 	// Timestamp is zero for startup banners and unrecognized leading text.
-	Timestamp time.Time `parquet:"timestamp,optional,timestamp(microsecond:utc)"`
+	Timestamp time.Time
 	// Stream is ErrorLog, GeneralLog or SlowLog. JSON events use ErrorLog.
-	Stream    string `parquet:"log_type,dict"`
-	ThreadID  string `parquet:"thread_id,optional"`
-	Severity  string `parquet:"severity,optional,dict"`
-	Code      string `parquet:"error_code,optional,dict"`
-	Component string `parquet:"component,optional,dict"`
+	Stream    string
+	ThreadID  string
+	Severity  string
+	Code      string
+	Component string
 	// Command is the general log command, or the slow log administrator command.
-	Command      string `parquet:"command,optional,dict"`
-	UserHost     string `parquet:"user_host,optional"`
-	QueryTimeUS  *int64 `parquet:"query_time_us"`
-	LockTimeUS   *int64 `parquet:"lock_time_us"`
-	RowsSent     *int64 `parquet:"rows_sent"`
-	RowsExamined *int64 `parquet:"rows_examined"`
-	Message      string `parquet:"message,optional"`
+	Command      string
+	UserHost     string
+	QueryTimeUS  *int64
+	LockTimeUS   *int64
+	RowsSent     *int64
+	RowsExamined *int64
+	Message      string
 	// Raw is the complete record text with newlines normalized to "\n".
-	Raw string `parquet:"raw"`
+	Raw string
 	// SourceFile and SourceLine refer to MySQL server code.
-	ErrSymbol  string `parquet:"err_symbol,optional,dict"`
-	SQLState   string `parquet:"sql_state,optional,dict"`
-	SourceFile string `parquet:"source_file,optional,dict"`
-	SourceLine *int32 `parquet:"source_line"`
-	Function   string `parquet:"function,optional,dict"`
-	Priority   *int32 `parquet:"prio"`
+	ErrSymbol  string
+	SQLState   string
+	SourceFile string
+	SourceLine *int32
+	Function   string
+	Priority   *int32
 	// Slow log fields. Database comes from a preceding "use" statement. The
-	// remaining fields require log_slow_extra; other extra counters stay in Raw.
-	Database             string    `parquet:"database,optional,dict"`
-	Errno                *int32    `parquet:"errno"`
-	Killed               *int32    `parquet:"killed"`
-	BytesReceived        *int64    `parquet:"bytes_received"`
-	BytesSent            *int64    `parquet:"bytes_sent"`
-	CreatedTmpTables     *int64    `parquet:"created_tmp_tables"`
-	CreatedTmpDiskTables *int64    `parquet:"created_tmp_disk_tables"`
-	StartTime            time.Time `parquet:"start_time,optional,timestamp(microsecond:utc)"`
-	EndTime              time.Time `parquet:"end_time,optional,timestamp(microsecond:utc)"`
+	// remaining fields require log_slow_extra or MariaDB slow-log verbosity;
+	// other extra counters stay in Raw.
+	Database             string
+	Errno                *int32
+	Killed               *int32
+	BytesReceived        *int64
+	BytesSent            *int64
+	CreatedTmpTables     *int64
+	CreatedTmpDiskTables *int64
+	StartTime            time.Time
+	EndTime              time.Time
 }
 
 const (
 	rfcStamp = `\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)`
 	// Legacy MySQL and MariaDB timestamps lack a UTC offset.
-	legacyStamp = `\d{4}-\d\d-\d\d +\d{1,2}:\d\d:\d\d(?:\.\d+)?|\d{6}\s+\d{1,2}:\d\d:\d\d`
+	legacyStamp = `\d{4}-\d\d-\d\d +\d{1,2}:\d\d:\d\d(?:\.\d+)?|\d{6} +\d{1,2}:\d\d:\d\d`
 	stamp       = `(` + rfcStamp + `)`
 	anyStamp    = `(` + rfcStamp + `|` + legacyStamp + `)`
 )
@@ -73,8 +75,8 @@ var (
 	// Require an error code before the component to avoid consuming bracketed message text.
 	errorStart = regexp.MustCompile(`^` + stamp + `\s+(\d+)\s+\[([^\]]+)\]\s+(?:\[(MY-\d+)\]\s+(?:\[([^\]]+)\]\s+)?)?(.*)$`)
 	safeStart  = regexp.MustCompile(`^` + anyStamp + `\s+mysqld_safe\s+(.*)$`)
-	// Empty groups align legacy captures with errorStart. InnoDB thread IDs can be hex.
-	errorLegacy   = regexp.MustCompile(`^(` + legacyStamp + `)\s+(?:(\d+|[0-9a-f]{8,})\s+)?(?:\[([^\]]+)\]\s+)?()()(.*)$`)
+	// Empty groups align legacy captures with errorStart. InnoDB thread IDs can be hex (with or without 0x).
+	errorLegacy   = regexp.MustCompile(`^(` + legacyStamp + `)\s+(?:(\d+|(?:0x)?[0-9a-fA-F]{8,})\s+)?(?:\[([^\]]+)\]\s+)?()()(.*)$`)
 	generalStart  = regexp.MustCompile(`^` + anyStamp + `\s+(\d+)\s+([^\t]+)(?:\t(.*))?$`)
 	generalRepeat = regexp.MustCompile(`^(\t\t)[ ]*(\d+) +([^\t]+)\t(.*)$`)
 	slowStart     = regexp.MustCompile(`^# Time:\s+` + anyStamp + `\s*$`)
@@ -125,10 +127,27 @@ type Scanner struct {
 
 // NewScanner defers unknown stream errors until the first Scan.
 func NewScanner(r io.Reader, stream string) *Scanner {
-	s := &Scanner{lines: newLineScanner(r), stream: stream}
-	switch stream {
+	s := &Scanner{stream: stream}
+	s.Reset(r)
+	return s
+}
+
+// Reset discards buffered data and starts reading from r.
+func (s *Scanner) Reset(r io.Reader) {
+	s.lines = newLineScanner(r)
+	s.start = nil
+	s.pending = nil
+	s.pendingLine = 0
+	s.entry = Entry{}
+	s.matched = false
+	s.err = nil
+	s.line = 0
+	s.startLine = 0
+	s.skipped = 0
+	s.recLines = 0
+	s.lastTime = time.Time{}
+	switch s.stream {
 	case JSONLog:
-		return s
 	case ErrorLog:
 		s.start = errorStart
 	case GeneralLog:
@@ -136,9 +155,8 @@ func NewScanner(r io.Reader, stream string) *Scanner {
 	case SlowLog:
 		s.start = slowStart
 	default:
-		s.err = fmt.Errorf("unsupported MySQL stream %q", stream)
+		s.err = fmt.Errorf("unsupported MySQL stream %q", s.stream)
 	}
-	return s
 }
 
 func newLineScanner(r io.Reader) *bufio.Scanner {
@@ -160,11 +178,6 @@ func (s *Scanner) Entry() Entry { return s.entry }
 // Err returns the first error that stopped scanning, or nil at end of input.
 func (s *Scanner) Err() error { return s.err }
 
-// Error returns the same value as Err.
-//
-// Deprecated: Use Err, which matches bufio.Scanner.
-func (s *Scanner) Error() error { return s.err }
-
 // Line returns the one-based first physical line of the current record.
 func (s *Scanner) Line() int64 { return s.startLine }
 
@@ -176,20 +189,32 @@ func (s *Scanner) Matched() bool { return s.matched }
 
 func parseStamp(v string, loc *time.Location) (time.Time, error) {
 	if strings.Contains(v, "T") {
-		return time.Parse(time.RFC3339Nano, v)
+		t, err := time.Parse(time.RFC3339Nano, v)
+		if err != nil {
+			return time.Time{}, err
+		}
+		return t.UTC(), nil
 	}
 	if loc == nil {
 		loc = time.UTC
 	}
 	if len(v) > 4 && v[4] == '-' {
 		// Parsing accepts a fractional second the layout omits.
-		return time.ParseInLocation("2006-01-02 15:04:05", v, loc)
+		t, err := time.ParseInLocation("2006-01-02 15:04:05", v, loc)
+		if err != nil {
+			return time.Time{}, err
+		}
+		return t.UTC(), nil
 	}
 	date, clock, _ := strings.Cut(v, " ")
 	if clock = strings.TrimSpace(clock); len(clock) == len("1:04:05") {
 		clock = "0" + clock
 	}
-	return time.ParseInLocation("060102 15:04:05", date+" "+clock, loc)
+	t, err := time.ParseInLocation("060102 15:04:05", date+" "+clock, loc)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return t.UTC(), nil
 }
 
 // Invalid timestamps leave the line in the preceding record.
@@ -254,6 +279,9 @@ func (s *Scanner) Scan() bool {
 	for s.lines.Scan() {
 		s.line++
 		line := s.lines.Text()
+		if s.line == 1 {
+			line = strings.TrimPrefix(line, "\xef\xbb\xbf")
+		}
 		next, isHead := s.head(line, h)
 		if isHead && begun {
 			s.pending, s.pendingLine = &next, s.line
@@ -330,7 +358,8 @@ func number32(v string) *int32 {
 	if err != nil {
 		return nil
 	}
-	return new(int32(n))
+	n32 := int32(n)
+	return &n32
 }
 
 func micros(v string) *int64 {
@@ -342,7 +371,8 @@ func micros(v string) *int64 {
 	if err != nil {
 		return nil
 	}
-	return new(d.Microseconds())
+	us := d.Microseconds()
+	return &us
 }
 
 func parseSlow(e *Entry, tail string) {
@@ -359,13 +389,17 @@ func parseSlow(e *Entry, tail string) {
 			e.Command = strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(line, "# administrator command:")), ";")
 		case strings.HasPrefix(line, "# "):
 			parseSlowStats(e, line)
-		case strings.HasPrefix(line, "use ") && strings.HasSuffix(line, ";") && strings.HasPrefix(rest, "SET timestamp="):
+		case strings.HasPrefix(line, "use ") && strings.HasSuffix(line, ";") && hasSlowTimestamp(rest):
 			e.Database = unquoteIdent(strings.TrimSuffix(strings.TrimPrefix(line, "use "), ";"))
+		case isSlowExtraSet(line) && hasSlowTimestamp(rest):
+			// Server-injected SET last_insert_id/insert_id/pseudo_thread_id precedes SET timestamp.
 		case strings.HasPrefix(line, "SET timestamp="):
 			// Before the first "# Time:", fall back to the statement start time.
 			if e.Timestamp.IsZero() {
 				if ts := number(strings.TrimSuffix(strings.TrimPrefix(line, "SET timestamp="), ";")); ts != nil {
-					e.Timestamp = time.Unix(*ts, 0).UTC()
+					if t := time.Unix(*ts, 0).UTC(); t.Year() >= 1 && t.Year() <= 9999 {
+						e.Timestamp = t
+					}
 				}
 			}
 			// Administrator commands follow SET timestamp in place of a query.
@@ -379,6 +413,32 @@ func parseSlow(e *Entry, tail string) {
 		}
 		tail = rest
 	}
+}
+
+func isSlowExtraSet(line string) bool {
+	if !strings.HasSuffix(line, ";") {
+		return false
+	}
+	for _, prefix := range []string{"SET last_insert_id=", "SET insert_id=", "SET pseudo_thread_id="} {
+		if v, ok := strings.CutPrefix(line, prefix); ok {
+			return number(strings.TrimSuffix(v, ";")) != nil
+		}
+	}
+	return false
+}
+
+func hasSlowTimestamp(rest string) bool {
+	for rest != "" {
+		line, next, _ := strings.Cut(rest, "\n")
+		if strings.HasPrefix(line, "SET timestamp=") {
+			return true
+		}
+		if !isSlowExtraSet(line) {
+			return false
+		}
+		rest = next
+	}
+	return false
 }
 
 func unquoteIdent(v string) string {
@@ -419,7 +479,7 @@ func parseSlowStats(e *Entry, line string) {
 			if e.Database == "" {
 				e.Database = unquoteIdent(v)
 			}
-		case "Errno":
+		case "Errno", "Last_errno":
 			e.Errno = number32(v)
 		case "Killed":
 			e.Killed = number32(v)
@@ -427,14 +487,18 @@ func parseSlowStats(e *Entry, line string) {
 			e.BytesReceived = number(v)
 		case "Bytes_sent":
 			e.BytesSent = number(v)
-		case "Created_tmp_tables":
+		case "Created_tmp_tables", "Tmp_tables":
 			e.CreatedTmpTables = number(v)
-		case "Created_tmp_disk_tables":
+		case "Created_tmp_disk_tables", "Tmp_disk_tables":
 			e.CreatedTmpDiskTables = number(v)
 		case "Start":
-			e.StartTime, _ = time.Parse(time.RFC3339Nano, v)
+			if t, err := time.Parse(time.RFC3339Nano, v); err == nil {
+				e.StartTime = t.UTC()
+			}
 		case "End":
-			e.EndTime, _ = time.Parse(time.RFC3339Nano, v)
+			if t, err := time.Parse(time.RFC3339Nano, v); err == nil {
+				e.EndTime = t.UTC()
+			}
 		}
 	}
 }

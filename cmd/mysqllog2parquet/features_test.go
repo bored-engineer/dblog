@@ -20,12 +20,14 @@ func TestJSONDiscovery(t *testing.T) {
 	dir, dst := t.TempDir(), t.TempDir()
 	writeFile(t, filepath.Join(dir, "big.json"), `{"msg":"`+strings.Repeat("x", 1100000)+`"}`)
 	writeFile(t, filepath.Join(dir, "partial.json.1"), "broken\n"+`{"msg":"ok"}`)
+	// Pretty-printed non-MySQL JSON must still be skipped under -skip-invalid.
+	writeFile(t, filepath.Join(dir, "package.json"), "{\n  \"name\": \"pkg\"\n}\n")
 	var out bytes.Buffer
 	o := options{format: "auto", dir: dst, skipInvalid: true}
 	if err := run([]string{dir}, o, &out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "1 invalid skipped") {
+	if !strings.Contains(out.String(), "1 invalid skipped") || !strings.Contains(out.String(), "package.json (not a MySQL JSON error log)") {
 		t.Fatal(out.String())
 	}
 	for _, name := range []string{"big.json", "partial.json.1"} {
@@ -97,6 +99,52 @@ func TestStdin(t *testing.T) {
 	rows, err := parquet.ReadFile[record](filepath.Join(dir, "stdin.mysql.parquet"))
 	if err != nil || len(rows) != 1 || rows[0].File != "stdin" {
 		t.Fatalf("%v %v", rows, err)
+	}
+	// Stdin errors must report "stdin", not the internal spool temp file.
+	badFile, err := os.CreateTemp(t.TempDir(), "bad")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer badFile.Close()
+	badFile.WriteString("garbage\n")
+	badFile.Seek(0, 0)
+	os.Stdin = badFile
+	if err := run([]string{"-"}, options{format: "error", dir: dir}, io.Discard); err == nil || strings.Contains(err.Error(), tmpPrefix) || !strings.HasPrefix(err.Error(), "stdin:") {
+		t.Fatalf("unexpected stdin error: %v", err)
+	}
+}
+
+func TestDetectEdgeCasesAndMultiStreamBzip2(t *testing.T) {
+	if got := detect("error.log.gz.gz"); got != "" {
+		t.Fatalf("detect(error.log.gz.gz) = %q, want empty", got)
+	}
+	if got := detect("db01-slow.log"); got != "slow" {
+		t.Fatalf("detect(db01-slow.log) = %q, want slow", got)
+	}
+	if got := detect("db01-slow.log.1.gz"); got != "slow" {
+		t.Fatalf("detect(db01-slow.log.1.gz) = %q, want slow", got)
+	}
+	b, err := base64.StdEncoding.DecodeString("QlpoOTFBWSZTWVDBMFgAAAlfgAAQQAJxEAABBBoiAIQAIAAxQ00wADU9IDT1NGkLEO3EHCVEQjUiNNfpn0/F3JFOFCQUMEwWAA==")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "error.log.bz2")
+	writeFile(t, path, string(b)+string(b))
+	if err := run([]string{path}, options{format: "auto"}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := parquet.ReadFile[record](path + ".mysql.parquet")
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("got %d rows, err=%v", len(rows), err)
+	}
+	var out bytes.Buffer
+	if err := run([]string{path}, options{format: "auto"}, &out); err != nil || !strings.HasPrefix(out.String(), "skipped ") {
+		t.Fatalf("rerun: out=%q err=%v", out.String(), err)
+	}
+	corrupt := filepath.Join(t.TempDir(), "error.log.bz2")
+	writeFile(t, corrupt, string(b)+"trailing garbage")
+	if err := run([]string{corrupt}, options{format: "auto"}, io.Discard); err == nil {
+		t.Fatal("corrupt bzip2 accepted")
 	}
 }
 

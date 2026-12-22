@@ -55,13 +55,13 @@ func TestDirectory(t *testing.T) {
 	for name := range files {
 		path := filepath.Join(dir, name)
 		if detect(name) == "audit" {
-			rows, err := parquet.ReadFile[mysqllog.AuditEntry](path + ".mysql_audit.parquet")
+			rows, err := parquet.ReadFile[auditRecord](path + ".mysql_audit.parquet")
 			if err != nil || len(rows) != 1 || rows[0].Object != "'SELECT 1,2'" || rows[0].ReturnCode != 0 {
 				t.Fatal(name, rows, err)
 			}
 			continue
 		}
-		rows, err := parquet.ReadFile[mysqllog.Entry](path + ".mysql.parquet")
+		rows, err := parquet.ReadFile[record](path + ".mysql.parquet")
 		if err != nil || len(rows) == 0 {
 			t.Fatal(name, err)
 		}
@@ -127,7 +127,7 @@ func TestJSONConversion(t *testing.T) {
 			if err := run([]string{root}, options{format: format}, io.Discard); err != nil {
 				t.Fatal(err)
 			}
-			rows, err := parquet.ReadFile[mysqllog.Entry](path + ".mysql.parquet")
+			rows, err := parquet.ReadFile[record](path + ".mysql.parquet")
 			if err != nil || len(rows) != 1 {
 				t.Fatal(rows, err)
 			}
@@ -381,7 +381,7 @@ func TestForceReplaces(t *testing.T) {
 	if err != nil || os.SameFile(before, after) {
 		t.Fatal("force did not replace output", err)
 	}
-	rows, err := parquet.ReadFile[mysqllog.Entry](path + ".mysql.parquet")
+	rows, err := parquet.ReadFile[record](path + ".mysql.parquet")
 	if err != nil || len(rows) != 2 || len(names(t, dir)) != 2 {
 		t.Fatal(rows, err, names(t, dir))
 	}
@@ -471,15 +471,15 @@ func TestTimezoneFlag(t *testing.T) {
 		t.Fatal(code, stderr.String())
 	}
 	tenUTC := time.Date(2016, 1, 1, 10, 0, 0, 0, time.UTC)
-	rows, err := parquet.ReadFile[mysqllog.Entry](errLog + ".mysql.parquet")
+	rows, err := parquet.ReadFile[record](errLog + ".mysql.parquet")
 	if err != nil || len(rows) != 2 || !rows[0].Timestamp.Equal(tenUTC) || !rows[1].Timestamp.Equal(tenUTC.Add(2*time.Hour)) {
 		t.Fatal(rows, err)
 	}
-	rows, err = parquet.ReadFile[mysqllog.Entry](slowLog + ".mysql.parquet")
+	rows, err = parquet.ReadFile[record](slowLog + ".mysql.parquet")
 	if err != nil || len(rows) != 2 || !rows[0].Timestamp.Equal(tenUTC) || !rows[1].Timestamp.Equal(tenUTC) || rows[1].Message != "SELECT 2;" {
 		t.Fatal(rows, err)
 	}
-	audits, err := parquet.ReadFile[mysqllog.AuditEntry](audit + ".mysql_audit.parquet")
+	audits, err := parquet.ReadFile[auditRecord](audit + ".mysql_audit.parquet")
 	if err != nil || len(audits) != 1 || !audits[0].Timestamp.Equal(tenUTC) {
 		t.Fatal(audits, err)
 	}

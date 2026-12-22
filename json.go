@@ -75,6 +75,8 @@ func (s *Scanner) scanJSON() bool {
 		// MySQL 8.0.30 and later also write ts, Unix milliseconds.
 		if event.Time.IsZero() && event.TS != nil {
 			event.Time = time.UnixMilli(*event.TS).UTC()
+		} else if !event.Time.IsZero() {
+			event.Time = event.Time.UTC()
 		}
 		e := Entry{
 			Stream: ErrorLog, Timestamp: event.Time, Severity: event.Label, Component: event.Subsystem,

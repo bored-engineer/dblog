@@ -2,6 +2,7 @@ package mysqllog
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"io"
 	"strconv"
@@ -13,21 +14,21 @@ import (
 const AuditLog = "mysql-audit"
 
 // AuditEntry is one audit event. Object keeps the SQL text with its original
-// quoting and escapes.
+// quoting and escapes. Timestamps are converted to UTC.
 type AuditEntry struct {
-	Timestamp    time.Time `parquet:"timestamp,timestamp(microsecond:utc)"`
-	ServerHost   string    `parquet:"server_host,dict"`
-	Username     string    `parquet:"username,dict"`
-	Host         string    `parquet:"host,dict"`
-	ConnectionID int64     `parquet:"connection_id"`
-	QueryID      int64     `parquet:"query_id"`
-	Operation    string    `parquet:"operation,dict"`
-	Database     string    `parquet:"database,dict"`
-	Object       string    `parquet:"object"`
+	Timestamp    time.Time
+	ServerHost   string
+	Username     string
+	Host         string
+	ConnectionID int64
+	QueryID      int64
+	Operation    string
+	Database     string
+	Object       string
 	// ExtraFields holds comma-separated fields after the return code, such as
 	// the connection type that RDS MySQL 8.4 appends.
-	ExtraFields string `parquet:"extra_fields,optional"`
-	ReturnCode  int32  `parquet:"return_code"`
+	ExtraFields string
+	ReturnCode  int32
 }
 
 // AuditScanner reads one audit event per physical line.
@@ -47,7 +48,18 @@ type AuditScanner struct {
 
 // NewAuditScanner reads MariaDB, RDS and Aurora audit logs.
 func NewAuditScanner(r io.Reader) *AuditScanner {
-	return &AuditScanner{lines: newLineScanner(r)}
+	s := new(AuditScanner)
+	s.Reset(r)
+	return s
+}
+
+// Reset discards buffered data and starts reading from r.
+func (s *AuditScanner) Reset(r io.Reader) {
+	s.lines = newLineScanner(r)
+	s.entry = AuditEntry{}
+	s.line = 0
+	s.skipped = 0
+	s.err = nil
 }
 
 // Entry returns the event read by the last successful Scan.
@@ -55,11 +67,6 @@ func (s *AuditScanner) Entry() AuditEntry { return s.entry }
 
 // Err returns the first error that stopped scanning, or nil at end of input.
 func (s *AuditScanner) Err() error { return s.err }
-
-// Error returns the same value as Err.
-//
-// Deprecated: Use Err, which matches bufio.Scanner.
-func (s *AuditScanner) Error() error { return s.err }
 
 // Line returns the one-based physical line of the current audit record.
 func (s *AuditScanner) Line() int64 { return s.line }
@@ -74,10 +81,14 @@ func (s *AuditScanner) Scan() bool {
 	}
 	for s.lines.Scan() {
 		s.line++
-		if len(s.lines.Bytes()) == 0 {
+		raw := s.lines.Bytes()
+		if s.line == 1 {
+			raw = bytes.TrimPrefix(raw, utf8BOM)
+		}
+		if len(bytes.TrimSpace(raw)) == 0 {
 			continue
 		}
-		e, ok := parseAudit(s.lines.Text(), s.Location)
+		e, ok := parseAudit(string(raw), s.Location)
 		if ok {
 			s.entry = e
 			return true
@@ -112,7 +123,9 @@ func parseAudit(line string, loc *time.Location) (AuditEntry, bool) {
 		} else if rds {
 			return e, false
 		}
-	case rds && f[6] != "QUERY":
+	case strings.HasPrefix(f[8], ","):
+		end = 0
+	case f[6] != "QUERY" && !strings.HasPrefix(f[6], "QUERY_"):
 		end = strings.IndexByte(f[8], ',')
 	}
 	if end < 0 {
@@ -129,7 +142,9 @@ func parseAudit(line string, loc *time.Location) (AuditEntry, bool) {
 		if loc == nil {
 			loc = time.UTC
 		}
-		e.Timestamp, err = time.ParseInLocation("20060102 15:04:05", f[0], loc)
+		var ts time.Time
+		ts, err = time.ParseInLocation("20060102 15:04:05", f[0], loc)
+		e.Timestamp = ts.UTC()
 	} else {
 		var us int64
 		us, err = strconv.ParseInt(f[0], 10, 64)

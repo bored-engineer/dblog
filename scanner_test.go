@@ -10,14 +10,14 @@ func TestErrorLog(t *testing.T) {
 	raw := "2026-01-01T03:04:05.123456Z 0 [Warning] [MY-010068] [Server] test\nmore detail"
 	s := NewScanner(strings.NewReader(raw+"\n2026-01-01T03:04:06Z 17 [Note] done\n"), ErrorLog)
 	if !s.Scan() {
-		t.Fatal(s.Error())
+		t.Fatal(s.Err())
 	}
 	e := s.Entry()
 	if e.Raw != raw || e.Component != "Server" || e.Severity != "Warning" || e.Code != "MY-010068" || e.ThreadID != "0" || e.Message != "test\nmore detail" || e.Timestamp.Nanosecond() != 123456000 {
 		t.Fatal(e)
 	}
-	if !s.Scan() || s.Entry().Message != "done" || s.Scan() || s.Error() != nil {
-		t.Fatal(s.Entry(), s.Error())
+	if !s.Scan() || s.Entry().Message != "done" || s.Scan() || s.Err() != nil {
+		t.Fatal(s.Entry(), s.Err())
 	}
 }
 
@@ -27,14 +27,14 @@ func TestGeneralLog(t *testing.T) {
 		t.Fatal("expected raw header")
 	}
 	if !s.Scan() {
-		t.Fatal(s.Error())
+		t.Fatal(s.Err())
 	}
 	e := s.Entry()
-	if e.Command != "Query" || e.ThreadID != "42" || e.Message != "SELECT\n  1" || e.Timestamp.UTC().Hour() != 1 {
+	if e.Command != "Query" || e.ThreadID != "42" || e.Message != "SELECT\n  1" || e.Timestamp.Location() != time.UTC || e.Timestamp.Hour() != 1 {
 		t.Fatal(e)
 	}
 	if !s.Scan() || s.Entry().Command != "Quit" || s.Scan() {
-		t.Fatal(s.Entry(), s.Error())
+		t.Fatal(s.Entry(), s.Err())
 	}
 }
 
@@ -49,15 +49,15 @@ SELECT
 	s := NewScanner(strings.NewReader(slow+slow), SlowLog)
 	for range 2 {
 		if !s.Scan() {
-			t.Fatal(s.Error())
+			t.Fatal(s.Err())
 		}
 		e := s.Entry()
 		if e.Timestamp.Nanosecond() != int(500*time.Millisecond) || e.ThreadID != "123" || e.UserHost != "test[test] @ localhost []" || e.Message != "SELECT\n  1;" || *e.QueryTimeUS != 2100001 || *e.LockTimeUS != 0 || *e.RowsSent != 0 || *e.RowsExamined != 42 {
 			t.Fatal(e)
 		}
 	}
-	if s.Scan() || s.Error() != nil {
-		t.Fatal(s.Error())
+	if s.Scan() || s.Err() != nil {
+		t.Fatal(s.Err())
 	}
 }
 
@@ -75,7 +75,7 @@ func scanAll(t *testing.T, stream, in string) ([]Entry, []int64, *Scanner) {
 
 func TestUnsupportedStream(t *testing.T) {
 	s := NewScanner(strings.NewReader("x"), "bogus")
-	if s.Scan() || s.Err() == nil || !strings.Contains(s.Err().Error(), "bogus") || s.Error() != s.Err() {
+	if s.Scan() || s.Err() == nil || !strings.Contains(s.Err().Error(), "bogus") {
 		t.Fatal(s.Err())
 	}
 }
@@ -226,7 +226,7 @@ func TestLegacyErrorLog(t *testing.T) {
 		if e := entries[2]; !e.Timestamp.Equal(time.Date(2016, 1, 1, 2, 3, 4, 0, want)) || e.ThreadID != "" || e.Severity != "ERROR" || e.Message != "old style" {
 			t.Fatalf("%+v", e)
 		}
-		if e := entries[3]; e.Component != "mysqld_safe" || e.Message != "Starting mysqld daemon" || e.Timestamp.Hour() != 12 {
+		if e := entries[3]; e.Component != "mysqld_safe" || e.Message != "Starting mysqld daemon" || e.Timestamp.Location() != time.UTC || e.Timestamp.In(want).Hour() != 12 {
 			t.Fatalf("%+v", e)
 		}
 		if e := entries[4]; e.Timestamp.Nanosecond() != 123456000 || e.Severity != "Warning" || !strings.HasSuffix(e.Message, "fraction\n2016-13-01 12:00:00 1 [Note] impossible date stays continuation") {
@@ -285,9 +285,76 @@ func TestDSTFold(t *testing.T) {
 	if err != nil {
 		t.Skip(err)
 	}
-	// 01:30 happens twice on 2016-11-06; the first (EDT) occurrence is used.
+	// 01:30 happens twice on 2016-11-06; the first (EDT, -04:00 -> 05:30 UTC) occurrence is used.
 	entries, _, _ := scanIn(t, ErrorLog, ny, "2016-11-06 01:30:00 1 [Note] fold\n")
-	if _, offset := entries[0].Timestamp.Zone(); offset != -4*3600 {
+	if entries[0].Timestamp.Location() != time.UTC || !entries[0].Timestamp.Equal(time.Date(2016, 11, 6, 5, 30, 0, 0, time.UTC)) {
 		t.Fatal(entries[0].Timestamp)
+	}
+}
+
+func TestMariaDBHexThreadIDAndSlowStats(t *testing.T) {
+	// MariaDB 10.1+ InnoDB logs 0x-prefixed hex thread IDs.
+	entries, _, _ := scanIn(t, ErrorLog, nil, "\ufeff2026-01-01 12:00:00 0x7f8b5c3fe700 [Note] InnoDB: started\n")
+	if len(entries) != 1 || entries[0].ThreadID != "0x7f8b5c3fe700" || entries[0].Severity != "Note" || entries[0].Message != "InnoDB: started" {
+		t.Fatalf("%+v", entries)
+	}
+
+	// MariaDB / Percona slow logs use Last_errno, Tmp_tables, and Tmp_disk_tables.
+	const slow = "# Time: 260101 12:00:00\n" +
+		"# User@Host: a[a] @ h []\n" +
+		"# Thread_id: 4  Schema: test  QC_hit: No\n" +
+		"# Query_time: 0.5  Lock_time: 0.1  Rows_sent: 1  Rows_examined: 2\n" +
+		"# Tmp_tables: 3  Tmp_disk_tables: 1  Tmp_table_sizes: 4096\n" +
+		"# Last_errno: 1213  Killed: 0\n" +
+		"SET timestamp=1767268800;\nSELECT 1;\n"
+	entries, _, _ = scanIn(t, SlowLog, nil, slow)
+	if len(entries) != 1 {
+		t.Fatalf("%+v", entries)
+	}
+	e := entries[0]
+	if e.Errno == nil || *e.Errno != 1213 || e.CreatedTmpTables == nil || *e.CreatedTmpTables != 3 || e.CreatedTmpDiskTables == nil || *e.CreatedTmpDiskTables != 1 {
+		t.Fatalf("%+v", e)
+	}
+}
+
+func TestScannerReset(t *testing.T) {
+	s := NewScanner(strings.NewReader("2026-01-01T00:00:00Z 1 [Note] first\n"), ErrorLog)
+	if !s.Scan() || s.Entry().Message != "first" || s.Scan() || s.Err() != nil {
+		t.Fatalf("%+v %v", s.Entry(), s.Err())
+	}
+	s.Reset(strings.NewReader("2026-01-01T00:00:01Z 2 [Warning] second\n"))
+	if !s.Scan() || s.Line() != 1 || s.Entry().Message != "second" || s.Entry().ThreadID != "2" || s.Scan() || s.Err() != nil {
+		t.Fatalf("%+v line=%d err=%v", s.Entry(), s.Line(), s.Err())
+	}
+}
+
+func TestSlowLogExtraSetHeaders(t *testing.T) {
+	const in = "# Time: 2026-01-01T00:00:00Z\n" +
+		"# User@Host: a[a] @ h []  Id: 5\n" +
+		"# Query_time: 1.0  Lock_time: 0.0 Rows_sent: 0  Rows_examined: 1\n" +
+		"use shop;\n" +
+		"SET last_insert_id=42;\n" +
+		"SET insert_id=99;\n" +
+		"SET timestamp=1767225600;\n" +
+		"INSERT INTO orders VALUES (1);\n" +
+		"# User@Host: b[b] @ h []  Id: 6\n" +
+		"# Query_time: 0.5  Lock_time: 0.0 Rows_sent: 0  Rows_examined: 0\n" +
+		"SET pseudo_thread_id=6;\n" +
+		"SET timestamp=1767225600;\n" +
+		"SELECT 1;\n"
+	entries, _, _ := scanIn(t, SlowLog, nil, in)
+	if len(entries) != 2 {
+		t.Fatalf("%+v", entries)
+	}
+	if e := entries[0]; e.Database != "shop" || e.Message != "INSERT INTO orders VALUES (1);" {
+		t.Fatalf("%+v", e)
+	}
+	if e := entries[1]; e.Message != "SELECT 1;" {
+		t.Fatalf("%+v", e)
+	}
+	// Out-of-range fallback SET timestamp is ignored rather than producing an unrepresentable year.
+	entries, _, _ = scanIn(t, SlowLog, nil, "# User@Host: a[a] @ h []\nSET timestamp=9999999999999999;\nSELECT 1;\n")
+	if len(entries) != 1 || !entries[0].Timestamp.IsZero() || entries[0].Message != "SELECT 1;" {
+		t.Fatalf("%+v", entries)
 	}
 }
