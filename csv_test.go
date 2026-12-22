@@ -231,6 +231,20 @@ func TestParseConnectionFrom(t *testing.T) {
 			}
 		})
 	}
+	for _, tc := range []struct {
+		s        string
+		wantHost string
+		wantPort uint16
+	}{
+		{s: "::1:54321", wantHost: "::1", wantPort: 54321},
+		{s: "[::1]:54321", wantHost: "::1", wantPort: 54321},
+		{s: "[local]", wantHost: "[local]", wantPort: 0},
+	} {
+		host, port := parseCSVConnectionFrom(tc.s)
+		if host != tc.wantHost || port != tc.wantPort {
+			t.Errorf("parseCSVConnectionFrom(%q) = (%q, %d), want (%q, %d)", tc.s, host, port, tc.wantHost, tc.wantPort)
+		}
+	}
 }
 
 func TestParseLocation(t *testing.T) {

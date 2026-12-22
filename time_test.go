@@ -26,6 +26,7 @@ func TestParseTimestamp(t *testing.T) {
 		{name: "no zone", s: "2026-07-18", wantErr: true},
 		{name: "malformed", s: "not a timestamp", wantErr: true},
 		{name: "invalid month", s: "2026-13-18 03:10:56 UTC", wantErr: true},
+		{name: "year overflow from offset", s: "9999-12-31 23:59:59 -05", wantErr: true},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {

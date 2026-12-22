@@ -201,7 +201,7 @@ func run(ctx context.Context, paths []string, o options, out io.Writer) error {
 	}
 	var ch chan fileJob
 	var wg sync.WaitGroup
-	if o.jobs > 1 {
+	if o.jobs > 1 && !o.dryRun {
 		ch = make(chan fileJob, o.jobs)
 		for range o.jobs {
 			wg.Add(1)

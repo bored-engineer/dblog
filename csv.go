@@ -280,11 +280,10 @@ func parseCSVConnectionFrom(s string) (host string, port uint16) {
 		if p, err := strconv.ParseUint(s[i+1:], 10, 16); err == nil && s[i+1] != '+' {
 			h := s[:i]
 			if strings.ContainsRune(h, ':') {
-				check := h
-				if strings.HasPrefix(check, "[") && strings.HasSuffix(check, "]") {
-					check = check[1 : len(check)-1]
+				if strings.HasPrefix(h, "[") && strings.HasSuffix(h, "]") {
+					h = h[1 : len(h)-1]
 				}
-				if _, err := netip.ParseAddr(check); err != nil {
+				if _, err := netip.ParseAddr(h); err != nil {
 					return s, 0
 				}
 			}

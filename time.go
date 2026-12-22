@@ -51,9 +51,9 @@ func parseLocalTime(local, zone string, loc *time.Location) (time.Time, error) {
 	if err != nil {
 		return time.Time{}, err
 	}
-	// The zero time means "absent" in Entry, and years before 1 cannot be
+	// The zero time means "absent" in Entry, and years outside 1..9999 cannot be
 	// written back in PostgreSQL's format.
-	if t.Year() < 1 || t.IsZero() {
+	if t.Year() < 1 || t.Year() > 9999 || t.IsZero() {
 		return time.Time{}, fmt.Errorf("timestamp is out of range")
 	}
 	return t, nil
