@@ -143,9 +143,6 @@ func (s *AuditScanner) Scan() bool {
 	for s.lines.Scan() {
 		s.line++
 		raw := s.lines.Bytes()
-		if s.line == 1 {
-			raw = bytes.TrimPrefix(raw, utf8BOM)
-		}
 		if len(bytes.TrimSpace(raw)) == 0 {
 			continue
 		}

@@ -75,7 +75,7 @@ func (s *Scanner) scanJSON() bool {
 		// MySQL 8.0.30 and later also write ts, Unix milliseconds.
 		if event.Time.IsZero() && event.TS != nil {
 			t := time.UnixMilli(*event.TS).UTC()
-			if t.Year() < 1 || t.Year() > 9999 {
+			if !validYear(t) {
 				if s.invalid(fmt.Errorf("invalid MySQL JSON error timestamp at line %d", s.line)) {
 					continue
 				}
@@ -84,6 +84,12 @@ func (s *Scanner) scanJSON() bool {
 			event.Time = t
 		} else if !event.Time.IsZero() {
 			event.Time = event.Time.UTC()
+			if !validYear(event.Time) {
+				if s.invalid(fmt.Errorf("invalid MySQL JSON error timestamp at line %d", s.line)) {
+					continue
+				}
+				return false
+			}
 		}
 		e := Entry{
 			Stream: ErrorLog, Timestamp: event.Time, Severity: event.Label, Component: event.Subsystem,

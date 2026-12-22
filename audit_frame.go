@@ -383,9 +383,13 @@ func parseAuditXML(raw []byte, loc *time.Location) (AuditEntry, bool) {
 	if osUser == "" {
 		osUser = fields["OS_LOGIN"]
 	}
+	user := fields["USER"]
+	if user == "" {
+		user = fields["PRIV_USER"]
+	}
 	e := AuditEntry{
 		Timestamp:     ts,
-		Username:      fields["USER"],
+		Username:      user,
 		Host:          fields["HOST"],
 		Operation:     fields["NAME"],
 		Database:      fields["DB"],

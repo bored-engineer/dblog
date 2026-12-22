@@ -208,13 +208,21 @@ func (s *Scanner) Line() int64 { return s.startLine }
 // JSON events dropped by SkipInvalid were skipped.
 func (s *Scanner) Skipped() int64 { return s.skipped }
 
+func validYear(t time.Time) bool {
+	return t.Year() >= 1 && t.Year() <= 9999
+}
+
 func parseStamp(v string, loc *time.Location) (time.Time, error) {
 	if strings.Contains(v, "T") {
 		t, err := time.Parse(time.RFC3339Nano, v)
 		if err != nil {
 			return time.Time{}, err
 		}
-		return t.UTC(), nil
+		t = t.UTC()
+		if !validYear(t) {
+			return time.Time{}, fmt.Errorf("timestamp out of range")
+		}
+		return t, nil
 	}
 	if loc == nil {
 		loc = time.UTC
@@ -225,7 +233,11 @@ func parseStamp(v string, loc *time.Location) (time.Time, error) {
 		if err != nil {
 			return time.Time{}, err
 		}
-		return t.UTC(), nil
+		t = t.UTC()
+		if !validYear(t) {
+			return time.Time{}, fmt.Errorf("timestamp out of range")
+		}
+		return t, nil
 	}
 	date, clock, _ := strings.Cut(v, " ")
 	if clock = strings.TrimSpace(clock); len(clock) == len("1:04:05") {
@@ -235,7 +247,11 @@ func parseStamp(v string, loc *time.Location) (time.Time, error) {
 	if err != nil {
 		return time.Time{}, err
 	}
-	return t.UTC(), nil
+	t = t.UTC()
+	if !validYear(t) {
+		return time.Time{}, fmt.Errorf("timestamp out of range")
+	}
+	return t, nil
 }
 
 // Invalid timestamps leave the line in the preceding record.
@@ -462,10 +478,8 @@ func parseSlow(e *Entry, tail string) {
 			if ts, hasTS, ok := parseSlowSet(line); ok {
 				if hasTS {
 					// Before the first "# Time:", fall back to the statement start time.
-					if e.Timestamp.IsZero() && ts != nil {
-						if t := time.Unix(*ts, 0).UTC(); t.Year() >= 1 && t.Year() <= 9999 {
-							e.Timestamp = t
-						}
+					if e.Timestamp.IsZero() && !ts.IsZero() {
+						e.Timestamp = ts
 					}
 					// Administrator commands follow SET timestamp in place of a query.
 					if !strings.HasPrefix(rest, "# administrator command:") {
@@ -486,35 +500,67 @@ func parseSlow(e *Entry, tail string) {
 	}
 }
 
-// parseSlowSet parses server-injected slow log SET lines, which MySQL writes
-// either individually or comma-separated (e.g. "SET insert_id=42,timestamp=1;").
-func parseSlowSet(line string) (ts *int64, hasTS bool, ok bool) {
+// parseSlowSet parses server-injected slow log SET lines, which MySQL and
+// MariaDB write either individually or comma-separated (e.g.
+// "SET insert_id=42,timestamp=1;" or "SET timestamp=1797912558.679089;").
+func parseSlowSet(line string) (ts time.Time, hasTS bool, ok bool) {
 	body, ok := strings.CutPrefix(line, "SET ")
 	if !ok {
-		return nil, false, false
+		return time.Time{}, false, false
 	}
 	body, ok = strings.CutSuffix(body, ";")
 	if !ok || body == "" {
-		return nil, false, false
+		return time.Time{}, false, false
 	}
 	for part := range strings.SplitSeq(body, ",") {
 		key, val, found := strings.Cut(part, "=")
 		if !found {
-			return nil, false, false
-		}
-		n := number(val)
-		if n == nil {
-			return nil, false, false
+			return time.Time{}, false, false
 		}
 		switch key {
 		case "timestamp":
-			ts, hasTS = n, true
+			t, valid := parseEpochTimestamp(val)
+			if !valid {
+				return time.Time{}, false, false
+			}
+			ts, hasTS = t, true
 		case "last_insert_id", "insert_id", "pseudo_thread_id":
+			if number(val) == nil {
+				return time.Time{}, false, false
+			}
 		default:
-			return nil, false, false
+			return time.Time{}, false, false
 		}
 	}
 	return ts, hasTS, true
+}
+
+func parseEpochTimestamp(val string) (time.Time, bool) {
+	secStr, fracStr, hasFrac := strings.Cut(val, ".")
+	sec := number(secStr)
+	if sec == nil {
+		return time.Time{}, false
+	}
+	var nsec int64
+	if hasFrac {
+		if fracStr == "" || len(fracStr) > 9 {
+			return time.Time{}, false
+		}
+		for i := range len(fracStr) {
+			if fracStr[i] < '0' || fracStr[i] > '9' {
+				return time.Time{}, false
+			}
+			nsec = nsec*10 + int64(fracStr[i]-'0')
+		}
+		for range 9 - len(fracStr) {
+			nsec *= 10
+		}
+	}
+	t := time.Unix(*sec, nsec).UTC()
+	if !validYear(t) {
+		return time.Time{}, true
+	}
+	return t, true
 }
 
 func hasSlowTimestamp(rest string) bool {
@@ -596,11 +642,15 @@ func parseSlowStats(e *Entry, line string) {
 			e.FilesortOnDisk = yesNo(v)
 		case "Start":
 			if t, err := time.Parse(time.RFC3339Nano, v); err == nil {
-				e.StartTime = t.UTC()
+				if t = t.UTC(); validYear(t) {
+					e.StartTime = t
+				}
 			}
 		case "End":
 			if t, err := time.Parse(time.RFC3339Nano, v); err == nil {
-				e.EndTime = t.UTC()
+				if t = t.UTC(); validYear(t) {
+					e.EndTime = t
+				}
 			}
 		}
 	}

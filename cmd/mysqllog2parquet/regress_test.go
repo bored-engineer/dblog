@@ -22,6 +22,12 @@ const auditEvent = `{"timestamp":"2026-01-01 03:04:05","id":0,"class":"audit","e
 func TestDetectRotatedNames(t *testing.T) {
 	for name, want := range map[string]string{
 		"mysqld.log-20261221":                  "error",
+		"mariadbd.log-20261221":                "error",
+		"mysql_error.log":                      "error",
+		"mysql_general.log":                    "general",
+		"mysql_slow.log":                       "slow",
+		"slow_query.log":                       "slow",
+		"slowquery.log":                        "slow",
 		"mysqld.log-20261221.gz":               "error",
 		"error.log-20261221-1766275200":        "error",
 		"host.err-20261221":                    "error",

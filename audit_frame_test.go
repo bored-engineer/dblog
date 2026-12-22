@@ -1,6 +1,7 @@
 package mysqllog
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -290,5 +291,36 @@ func TestMariaDBAuditLog(t *testing.T) {
 	}
 	if !answer {
 		t.Fatal("missing query")
+	}
+}
+
+func TestAuditHardeningEdgeCases(t *testing.T) {
+	// NaN / Inf / overflow query_time values must become nil, not MinInt64.
+	for _, qt := range []string{"NaN", "Inf", "-Inf", "1e309"} {
+		if got := queryTimeMicros(json.Number(qt)); got != nil {
+			t.Fatalf("queryTimeMicros(%q) = %d, want nil", qt, *got)
+		}
+	}
+	in := `{"timestamp":"2026-01-01 03:04:05","id":1,"class":"general","event":"status","query_statistics":{"query_time":1e309}}`
+	entries, _, s := scanAudit(in, nil)
+	if s.Err() != nil || len(entries) != 1 || entries[0].QueryTimeUS != nil {
+		t.Fatalf("overflow query_time: entries=%+v err=%v", entries, s.Err())
+	}
+	// Out-of-range audit timestamps must be rejected.
+	for _, ts := range []string{"0001-01-01T00:00:00+05:00", "9999-12-31T23:59:59-05:00"} {
+		if _, err := parseAuditTimestamp(ts, nil); err == nil {
+			t.Errorf("accepted out-of-range audit timestamp %q", ts)
+		}
+	}
+	// PRIV_USER fallback for XML and Percona JSON.
+	xmlIn := `<AUDIT_RECORD NAME="Connect" TIMESTAMP="2026-01-01T00:00:00Z" PRIV_USER="priv_alice"/>`
+	entries, _, s = scanAudit(xmlIn, nil)
+	if s.Err() != nil || len(entries) != 1 || entries[0].Username != "priv_alice" {
+		t.Fatalf("xml priv_user: %+v %v", entries, s.Err())
+	}
+	perconaIn := `{"audit_record":{"name":"Connect","timestamp":"2026-01-01T00:00:00 UTC","priv_user":"priv_bob"}}`
+	entries, _, s = scanAudit(perconaIn, nil)
+	if s.Err() != nil || len(entries) != 1 || entries[0].Username != "priv_bob" {
+		t.Fatalf("percona priv_user: %+v %v", entries, s.Err())
 	}
 }

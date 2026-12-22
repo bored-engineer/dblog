@@ -182,6 +182,7 @@ type perconaAuditRecord struct {
 	Status         flexInt32 `json:"status"`
 	SQLText        string    `json:"sqltext"`
 	User           string    `json:"user"`
+	PrivUser       string    `json:"priv_user"`
 	Host           string    `json:"host"`
 	OSUser         string    `json:"os_user"`
 	IP             string    `json:"ip"`
@@ -210,7 +211,7 @@ func queryTimeMicros(v json.Number) *int64 {
 		return &n
 	}
 	f, err := v.Float64()
-	if err != nil || math.Abs(f) > math.MaxInt64/1e7 {
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) || math.Abs(f) > math.MaxInt64/1e7 {
 		return nil
 	}
 	us := int64(math.Round(f * 1e6))
@@ -222,23 +223,30 @@ func parseAuditTimestamp(s string, loc *time.Location) (time.Time, error) {
 	if s == "" {
 		return time.Time{}, errors.New("empty timestamp")
 	}
+	check := func(t time.Time) (time.Time, error) {
+		t = t.UTC()
+		if !validYear(t) {
+			return time.Time{}, errors.New("audit timestamp out of range")
+		}
+		return t, nil
+	}
 	if strings.HasSuffix(s, " UTC") {
 		base := strings.TrimSuffix(s, " UTC")
 		for _, layout := range []string{"2006-01-02T15:04:05", "2006-01-02 15:04:05"} {
 			if t, err := time.ParseInLocation(layout, base, time.UTC); err == nil {
-				return t.UTC(), nil
+				return check(t)
 			}
 		}
 	}
 	if strings.Contains(s, "T") {
 		if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
-			return t.UTC(), nil
+			return check(t)
 		}
 		if loc == nil {
 			loc = time.UTC
 		}
 		if t, err := time.ParseInLocation("2006-01-02T15:04:05", s, loc); err == nil {
-			return t.UTC(), nil
+			return check(t)
 		}
 	}
 	if loc == nil {
@@ -246,7 +254,7 @@ func parseAuditTimestamp(s string, loc *time.Location) (time.Time, error) {
 	}
 	for _, layout := range []string{"2006-01-02 15:04:05", "20060102 15:04:05"} {
 		if t, err := time.ParseInLocation(layout, s, loc); err == nil {
-			return t.UTC(), nil
+			return check(t)
 		}
 	}
 	return time.Time{}, errors.New("invalid audit timestamp")
@@ -274,12 +282,16 @@ func parseEnterpriseAuditJSON(raw []byte, loc *time.Location) (AuditEntry, bool)
 		if r.SQLText == "" {
 			r.SQLText = r.StartupOptions + r.StartupOptionsTypo
 		}
+		user := r.User
+		if user == "" {
+			user = r.PrivUser
+		}
 		return AuditEntry{
 			ServerID:      r.ServerID.ptr(),
 			ServerVersion: r.MySQLVersion,
 			OSVersion:     r.OSVersion,
 			Timestamp:     ts,
-			Username:      r.User,
+			Username:      user,
 			Host:          r.Host,
 			ConnectionID:  r.ConnectionID.val,
 			QueryID:       parseRecordSeq(r.Record),
@@ -341,7 +353,8 @@ func parseEnterpriseAuditJSON(raw []byte, loc *time.Location) (AuditEntry, bool)
 		e.ReturnCode = int32(d.Status)
 		e.ExtraFields = d.ConnectionType
 		var attrs bytes.Buffer
-		if len(d.Attributes) > 0 && d.Attributes[0] == '{' && json.Compact(&attrs, d.Attributes) == nil {
+		rawAttrs := bytes.TrimSpace(d.Attributes)
+		if len(rawAttrs) > 0 && rawAttrs[0] == '{' && json.Compact(&attrs, rawAttrs) == nil {
 			e.ConnectionAttributes = attrs.String()
 		}
 		if e.Operation == "" {

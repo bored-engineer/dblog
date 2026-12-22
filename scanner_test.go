@@ -426,3 +426,21 @@ func TestSlowLogQueryPlan(t *testing.T) {
 		t.Fatalf("%+v", e)
 	}
 }
+
+func TestSlowLogFractionalSetTimestampAndYearBounds(t *testing.T) {
+	entries, _, _ := scanIn(t, SlowLog, nil, "# User@Host: a[a] @ h []\nuse `shop`;\nSET timestamp=1767225600.679089;\nSELECT 1;\n")
+	if len(entries) != 1 {
+		t.Fatalf("%+v", entries)
+	}
+	wantTS := time.Date(2026, 1, 1, 0, 0, 0, 679089000, time.UTC)
+	if e := entries[0]; e.Database != "shop" || e.Message != "SELECT 1;" || !e.Timestamp.Equal(wantTS) {
+		t.Fatalf("%+v", e)
+	}
+	// Out-of-range year timestamps are rejected as record starts.
+	if _, err := parseStamp("0001-01-01T00:00:00+05:00", nil); err == nil {
+		t.Fatal("accepted year-0 UTC timestamp")
+	}
+	if _, err := parseStamp("9999-12-31T23:59:59-05:00", nil); err == nil {
+		t.Fatal("accepted year-10000 UTC timestamp")
+	}
+}

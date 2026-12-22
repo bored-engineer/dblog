@@ -26,10 +26,10 @@ Each input file writes one Parquet file beside the source (or under `--out` / `-
 
 | Format | Recognized filenames | Output suffix |
 | --- | --- | --- |
-| `error` | `mysql-error.log`, `mysql-error-running.log`, `error.log`, `mysqld.log`, `mariadb.log`, `*.err` | `.mysql_error.parquet` |
+| `error` | `mysql-error.log`, `mysql_error.log`, `mysql-error-running.log`, `error.log`, `mysqld.log`, `mariadb.log`, `mariadbd.log`, `*.err` | `.mysql_error.parquet` |
 | `json` | `*.json`, `*.jsonl`, `*.ndjson` (`log_sink_json`) | `.mysql_error.parquet` |
-| `general` | `mysql-general.log`, `general.log` | `.mysql_general.parquet` |
-| `slow` | `mysql-slowquery.log`, `mysql-slow.log`, `slow-query.log`, `slow.log`, `*-slow.log` | `.mysql_slow.parquet` |
+| `general` | `mysql-general.log`, `mysql_general.log`, `general.log` | `.mysql_general.parquet` |
+| `slow` | `mysql-slowquery.log`, `mysql-slow.log`, `mysql_slow.log`, `slow-query.log`, `slow_query.log`, `slowquery.log`, `slow.log`, `*-slow.log` | `.mysql_slow.parquet` |
 | `audit` | `server_audit.log`, `audit.log`, `mysql-audit.log`, `audit_filter.log`, `audit_log.xml`, `audit.xml`, `*.json`/`*.jsonl`/`*.ndjson` (audit events) | `.mysql_audit.parquet` |
 
 Audit conversion supports MariaDB `server_audit` (CSV and JSON), RDS/Aurora audit CSV, MySQL Enterprise `audit_log`/`audit_log_filter` (JSON and XML), and Percona `audit_log`/`audit_log_filter` (JSON and XML). Files the server is still writing, without a closing `]` or `</AUDIT>`, are accepted. For table access events, `object` is the table and `query` is the SQL text.
