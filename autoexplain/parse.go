@@ -176,12 +176,25 @@ func isYAMLPlanKey(line string) bool {
 }
 
 func isYAMLPlan(plan string) bool {
-	for _, line := range strings.Split(plan, "\n") {
-		if isYAMLPlanKey(line) {
+	lines := strings.Split(plan, "\n")
+	for i, line := range lines {
+		if !isYAMLPlanKey(line) {
+			continue
+		}
+		if i+1 < len(lines) && isYAMLIndentedKey(lines[i+1]) {
 			return true
 		}
 	}
 	return false
+}
+
+func isYAMLIndentedKey(line string) bool {
+	if !strings.HasPrefix(line, "  ") {
+		return false
+	}
+	trimmed := strings.TrimLeft(line, " ")
+	key, _, ok := strings.Cut(trimmed, ":")
+	return ok && key != ""
 }
 
 func parseYAMLMeta(plan string) (queryText, queryParams string) {
@@ -213,7 +226,7 @@ func isPlanRootLine(line string) bool {
 	if strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") {
 		return false
 	}
-	return strings.Contains(line, "  (cost=") || strings.Contains(line, "  (actual ")
+	return strings.Contains(line, "  (cost=") || strings.Contains(line, "  (actual ") || strings.Contains(line, "  (never executed)")
 }
 
 func parseTextMeta(plan string) (queryText, queryParams string) {

@@ -59,4 +59,5 @@ type Entry struct {
 	LeaderPid        int32
 	QueryID          int64
 	Backtrace        string // Stderr only.
+	LocalHost        string // Stderr (%L) only.
 }

@@ -39,6 +39,7 @@ type Entry struct {
 	RemotePort      uint16
 	SessionID       string
 	ApplicationName string
+	QueryID         int64
 	AuditType       string
 	StatementID     int64
 	SubstatementID  int64
@@ -78,7 +79,7 @@ func Parse(pg pglog.Entry) (Entry, bool) {
 	}
 	e := Entry{
 		Timestamp: pg.Timestamp, User: pg.User, Dbname: pg.Dbname, Pid: pg.Pid,
-		RemoteHost: pg.RemoteHost, RemotePort: pg.RemotePort, SessionID: pg.SessionID, ApplicationName: pg.ApplicationName,
+		RemoteHost: pg.RemoteHost, RemotePort: pg.RemotePort, SessionID: pg.SessionID, ApplicationName: pg.ApplicationName, QueryID: pg.QueryID,
 		AuditType: fields[0], StatementID: id, SubstatementID: sub, Class: fields[3], Command: fields[4],
 		ObjectType: fields[5], ObjectName: fields[6], Statement: fields[7], Parameter: fields[8],
 	}

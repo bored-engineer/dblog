@@ -87,6 +87,14 @@ func TestParseEvents(t *testing.T) {
 		if !ok || e.Identity != `a" method=fake` || e.AuthMethod != "scram-sha-256" || e.HBALine != 5 {
 			t.Fatalf("%+v %v", e, ok)
 		}
+		// A username containing " port=" must not break local disconnection parsing.
+		e, ok = Parse(pglog.Entry{
+			ErrorSeverity: "LOG",
+			Message:       "disconnection: session time: 0:00:01.000 user=foo port=123 database=mydb host=[local]",
+		})
+		if !ok || e.User != "foo port=123" || e.Dbname != "mydb" || e.RemoteHost != "[local]" || e.RemotePort != 0 {
+			t.Fatalf("local disconnection with port= in user: %+v %v", e, ok)
+		}
 	})
 
 	t.Run("real RDS IAM capture", func(t *testing.T) {

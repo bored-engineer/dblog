@@ -165,9 +165,9 @@ func TestCSVErrors(t *testing.T) {
 func TestJSONErrors(t *testing.T) {
 	const good = `{"timestamp":"2026-07-18 03:10:57.000 UTC","pid":1}` + "\n"
 	testCases := []struct{ name, input, want string }{
-		{"missing timestamp", good + `{"pid":1}`, "byte offset 51 has no timestamp"},
-		{"bad zone", good + `{"timestamp":"2026-07-18 03:10:57.000 CEST"}`, "byte offset 51"},
-		{"syntax", good + `{"timestamp":`, "byte offset 51"},
+		{"missing timestamp", good + `{"pid":1}`, "byte offset 52 has no timestamp"},
+		{"bad zone", good + `{"timestamp":"2026-07-18 03:10:57.000 CEST"}`, "byte offset 52"},
+		{"syntax", good + `{"timestamp":`, "byte offset 52"},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {

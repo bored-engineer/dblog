@@ -150,7 +150,7 @@ not valid json
 	})
 }
 
-func TestJSONScannerReleasesConsumedBuffer(t *testing.T) {
+func TestJSONScannerReleasesLineBuffer(t *testing.T) {
 	big := `{"timestamp":"2026-07-18 03:10:56.000 UTC","pid":1,"message":"` + strings.Repeat("a", maxRetainedLine+1024) + `"}` + "\n"
 	small := `{"timestamp":"2026-07-18 03:10:57.000 UTC","pid":2,"message":"ok"}` + "\n"
 	s := NewJSONScanner(strings.NewReader(big + small))
@@ -160,10 +160,33 @@ func TestJSONScannerReleasesConsumedBuffer(t *testing.T) {
 	if !s.Scan() || s.Entry().Message != "ok" {
 		t.Fatalf("second scan failed: err=%v", s.Err())
 	}
-	if s.consumed.Cap() > maxRetainedLine {
-		t.Fatalf("consumed buffer retained %d bytes, want <= %d", s.consumed.Cap(), maxRetainedLine)
+	if cap(s.lineBuf) > maxRetainedLine {
+		t.Fatalf("lineBuf retained %d bytes, want <= %d", cap(s.lineBuf), maxRetainedLine)
 	}
 	if s.Scan() || s.Err() != nil {
 		t.Fatalf("expected clean EOF, err=%v", s.Err())
+	}
+}
+
+func TestJSONScannerAdjacentLargeRecords(t *testing.T) {
+	old := maxRecord
+	maxRecord = 256
+	defer func() { maxRecord = old }()
+
+	rec := func(pid string) string {
+		return `{"timestamp":"2026-07-18 03:10:56.000 UTC","pid":` + pid + `,"message":"` + strings.Repeat("x", 150) + `"}` + "\n"
+	}
+	// Combined input exceeds maxRecord, while each individual record fits.
+	entries, err := collect(NewJSONScanner(strings.NewReader(rec("1") + rec("2") + rec("3"))))
+	if err != nil || len(entries) != 3 {
+		t.Fatalf("got %d entries, err=%v", len(entries), err)
+	}
+	// Duplicate key overwritten with null clears the earlier value.
+	var e Entry
+	if err := e.UnmarshalJSON([]byte(`{"timestamp":"2026-07-18 03:10:56.000 UTC","user":"alice","user":null,"pid":5,"pid":null}`)); err != nil {
+		t.Fatal(err)
+	}
+	if e.User != "" || e.Pid != 0 {
+		t.Fatalf("expected null overwrite to clear fields: %+v", e)
 	}
 }

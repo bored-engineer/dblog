@@ -62,7 +62,7 @@ func TestRealLogs(t *testing.T) {
 					b := other[i]
 					// Text prefixes carry less session context.
 					if name == "text" {
-						b.Timestamp, b.ApplicationName, b.SessionID = a.Timestamp, a.ApplicationName, a.SessionID
+						b.Timestamp, b.ApplicationName, b.SessionID, b.QueryID = a.Timestamp, a.ApplicationName, a.SessionID, a.QueryID
 					}
 					if !reflect.DeepEqual(a, b) {
 						t.Errorf("%s record %d:\ncsv %+v\ngot %+v", name, i, a, b)

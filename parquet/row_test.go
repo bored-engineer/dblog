@@ -92,9 +92,9 @@ func TestNewRowStructured(t *testing.T) {
 		return r
 	}
 
-	s := newRow(t, "duration: 1.250 ms  execute s1/p1: SELECT $1, $2", "Parameters: $1 = 'hi', $2 = NULL", false).StatementLog
+	s := newRow(t, "duration: 1.250 ms  execute s1/p1: SELECT $1, $2", "Parameters: $1 = 'hi'..., $2 = NULL", false).StatementLog
 	if s == nil || s.Kind != "execute" || *s.DurationUS != 1250 || s.StatementName != "s1" || s.PortalName != "p1" || s.SQL != "SELECT $1, $2" ||
-		len(s.Parameters) != 2 || s.Parameters[0] != (StatementParam{Name: "$1", Value: "hi"}) || s.Parameters[1] != (StatementParam{Name: "$2", Null: true}) {
+		len(s.Parameters) != 2 || s.Parameters[0] != (StatementParam{Name: "$1", Value: "hi", Truncated: true}) || s.Parameters[1] != (StatementParam{Name: "$2", Null: true}) {
 		t.Errorf("%+v", s)
 	}
 	s = newRow(t, `fastpath function call: "lo_open" (OID 952)`, "", true).StatementLog

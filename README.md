@@ -30,8 +30,8 @@ pglog2parquet --prefix '%t [%p]: [%l-1] user=%u,db=%d ' ./postgresql.log
 | Format | Recognized filenames |
 | --- | --- |
 | `text` | `*.log`, `*.txt`, `postgresql.log.*` |
-| `csv` | `*.csv`, `*.csvlog` |
-| `json` | `*.json`, `*.jsonlog`, `*.jsonl`, `*.ndjson` |
+| `csv` | `*.csv`, `*.csvlog`, `postgresql.csv.*` |
+| `json` | `*.json`, `*.jsonlog`, `*.jsonl`, `*.ndjson`, `postgresql.json.*` |
 
 ### Output
 

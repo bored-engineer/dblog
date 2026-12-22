@@ -3,7 +3,6 @@ package pglog
 import (
 	"bufio"
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"io"
 	"strconv"
@@ -17,14 +16,12 @@ type JSONScanner struct {
 	// Location resolves named zone abbreviations.
 	Location *time.Location
 	// SkipInvalid treats each nonblank physical line as one jsonlog record.
-	SkipInvalid              bool
-	input                    *bufio.Reader
-	consumed                 limitedBuffer
-	lineBuf                  []byte
-	skipped, line, startLine int64
-	dec                      *json.Decoder
-	entry                    Entry
-	err                      error
+	SkipInvalid                      bool
+	input                            *bufio.Reader
+	lineBuf                          []byte
+	skipped, line, startLine, offset int64
+	entry                            Entry
+	err                              error
 }
 
 var _ Scanner = (*JSONScanner)(nil)
@@ -38,13 +35,7 @@ func NewJSONScanner(r io.Reader) *JSONScanner {
 
 // Reset discards buffered data and starts reading from r.
 func (s *JSONScanner) Reset(r io.Reader) {
-	s.input = bufio.NewReader(stripBOM(r))
-	s.dec = nil
-	if s.consumed.Cap() > maxRetainedLine {
-		s.consumed.Buffer = bytes.Buffer{}
-	} else {
-		s.consumed.Reset()
-	}
+	s.input = bufio.NewReaderSize(stripBOM(r), 64*1024)
 	if cap(s.lineBuf) > maxRetainedLine {
 		s.lineBuf = nil
 	} else {
@@ -52,32 +43,10 @@ func (s *JSONScanner) Reset(r io.Reader) {
 	}
 	s.line = 1
 	s.startLine = 0
+	s.offset = 0
 	s.skipped = 0
 	s.entry = Entry{}
 	s.err = nil
-}
-
-type limitedBuffer struct {
-	bytes.Buffer
-	limit int
-}
-
-func (b *limitedBuffer) Write(p []byte) (int, error) {
-	if b.limit > 0 && b.Len()+len(p) > b.limit {
-		return 0, fmt.Errorf("JSON log entry exceeds maximum size")
-	}
-	return b.Buffer.Write(p)
-}
-
-type jsonRecord struct {
-	entry Entry
-	loc   *time.Location
-	size  int
-}
-
-func (v *jsonRecord) UnmarshalJSON(data []byte) error {
-	v.size = len(data)
-	return v.entry.unmarshal(data, v.loc)
 }
 
 // Scan advances to the next record and reports whether one was read.
@@ -88,43 +57,97 @@ func (s *JSONScanner) Scan() bool {
 	if s.SkipInvalid {
 		return s.scanLines()
 	}
-	if s.dec == nil {
-		// InputOffset excludes decoder read-ahead. Count only bytes through the current object.
-		s.consumed.limit = maxRecord + 64<<10
-		s.dec = json.NewDecoder(io.TeeReader(s.input, &s.consumed))
-	}
-	offset := s.dec.InputOffset()
-	// The decoder frames and checks each object; Entry.UnmarshalJSON
-	// decodes it, keeping bytes that are not valid UTF-8.
-	var value jsonRecord
-	value.loc = s.Location
-	if err := s.dec.Decode(&value); err == io.EOF {
-		return false
-	} else if err != nil {
-		s.err = fmt.Errorf("failed to decode JSON log entry at byte offset %d: %w", offset, err)
+	startLine, startOffset, raw, err := s.readJSONObject()
+	if err == io.EOF {
 		return false
 	}
-	if value.size > maxRecord {
-		s.err = fmt.Errorf("JSON log entry at byte offset %d exceeds maximum size", offset)
+	if err != nil {
+		s.err = err
 		return false
 	}
-	entry := value.entry
-	consumed := s.consumed.Next(int(s.dec.InputOffset() - offset))
-	s.startLine = s.line + int64(bytes.Count(consumed[:len(consumed)-value.size], []byte{'\n'}))
-	s.line += int64(bytes.Count(consumed, []byte{'\n'}))
-	if s.consumed.Cap() > maxRetainedLine && s.consumed.Len() <= maxRetainedLine {
-		var next bytes.Buffer
-		if s.consumed.Len() > 0 {
-			next.Write(s.consumed.Bytes())
-		}
-		s.consumed.Buffer = next
+	var entry Entry
+	unmarshalErr := entry.unmarshal(raw, s.Location)
+	if cap(s.lineBuf) > maxRetainedLine {
+		s.lineBuf = nil
+	}
+	if unmarshalErr != nil {
+		s.err = fmt.Errorf("failed to decode JSON log entry at byte offset %d: %w", startOffset, unmarshalErr)
+		return false
 	}
 	if entry.Timestamp.IsZero() {
-		s.err = fmt.Errorf("JSON log entry at byte offset %d has no timestamp", offset)
+		s.err = fmt.Errorf("JSON log entry at byte offset %d has no timestamp", startOffset)
 		return false
 	}
+	s.startLine = startLine
 	s.entry = entry
 	return true
+}
+
+func (s *JSONScanner) readJSONObject() (startLine, startOffset int64, raw []byte, err error) {
+	var first byte
+	for {
+		b, err := s.input.ReadByte()
+		if err != nil {
+			return 0, 0, nil, err
+		}
+		s.offset++
+		switch b {
+		case ' ', '\t', '\r':
+			continue
+		case '\n':
+			s.line++
+			continue
+		}
+		first = b
+		break
+	}
+	startLine = s.line
+	startOffset = s.offset - 1
+	if first != '{' {
+		return 0, 0, nil, fmt.Errorf("failed to decode JSON log entry at byte offset %d: unexpected %q, want '{'", startOffset, first)
+	}
+	s.lineBuf = append(s.lineBuf[:0], first)
+	depth := 1
+	inString, escaped := false, false
+	for depth > 0 {
+		b, err := s.input.ReadByte()
+		if err != nil {
+			if err == io.EOF {
+				err = io.ErrUnexpectedEOF
+			}
+			return 0, 0, nil, fmt.Errorf("failed to decode JSON log entry at byte offset %d: %w", startOffset, err)
+		}
+		s.offset++
+		if b == '\n' {
+			s.line++
+		}
+		if len(s.lineBuf) >= maxRecord {
+			return 0, 0, nil, fmt.Errorf("JSON log entry at byte offset %d exceeds maximum size", startOffset)
+		}
+		s.lineBuf = append(s.lineBuf, b)
+		switch {
+		case escaped:
+			escaped = false
+		case inString:
+			if b == '\\' {
+				escaped = true
+			} else if b == '"' {
+				inString = false
+			} else if b < 0x20 {
+				return 0, 0, nil, fmt.Errorf("failed to decode JSON log entry at byte offset %d: control character in string", startOffset)
+			}
+		case b == '"':
+			inString = true
+		case b == '{' || b == '[':
+			depth++
+			if depth > maxJSONDepth+1 {
+				return 0, 0, nil, fmt.Errorf("failed to decode JSON log entry at byte offset %d: exceeded max nesting depth", startOffset)
+			}
+		case b == '}' || b == ']':
+			depth--
+		}
+	}
+	return startLine, startOffset, s.lineBuf, nil
 }
 
 // Line returns the one-based first physical line of the current entry.
@@ -177,7 +200,7 @@ func (s *JSONScanner) scanLines() bool {
 			continue
 		}
 		var entry Entry
-		ok := json.Valid(line) && entry.unmarshal(line, s.Location) == nil && !entry.Timestamp.IsZero()
+		ok := entry.unmarshal(line, s.Location) == nil && !entry.Timestamp.IsZero()
 		if cap(s.lineBuf) > maxRetainedLine {
 			s.lineBuf = nil
 		}
@@ -331,6 +354,18 @@ func (p *jsonParser) field(e *Entry, key string, timestamp, sessionStart *string
 		return p.skip(0)
 	}
 	if p.literal("null") {
+		switch {
+		case str != nil:
+			*str = ""
+		case i32 != nil:
+			*i32 = 0
+		case u16 != nil:
+			*u16 = 0
+		case u32 != nil:
+			*u32 = 0
+		case i64 != nil:
+			*i64 = 0
+		}
 		return nil
 	}
 	if str != nil {
@@ -546,12 +581,24 @@ func (p *jsonParser) hex4() (rune, bool) {
 	if p.i+4 > len(p.data) {
 		return 0, false
 	}
-	v, err := strconv.ParseUint(string(p.data[p.i:p.i+4]), 16, 16)
-	if err != nil {
-		return 0, false
+	var r rune
+	for j := range 4 {
+		c := p.data[p.i+j]
+		var d rune
+		switch {
+		case c >= '0' && c <= '9':
+			d = rune(c - '0')
+		case c >= 'a' && c <= 'f':
+			d = rune(c-'a') + 10
+		case c >= 'A' && c <= 'F':
+			d = rune(c-'A') + 10
+		default:
+			return 0, false
+		}
+		r = r<<4 | d
 	}
 	p.i += 4
-	return rune(v), true
+	return r, true
 }
 
 const maxJSONDepth = 10000

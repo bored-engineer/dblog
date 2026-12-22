@@ -300,7 +300,7 @@ func parseLocation(s string) (funcName, fileName string, fileLineNum int32) {
 		return "", s, 0
 	}
 	line, err := strconv.ParseInt(s[i+1:], 10, 32)
-	if err != nil {
+	if err != nil || line < 0 {
 		return "", s, 0
 	}
 	rest := s[:i]

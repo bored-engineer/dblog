@@ -26,9 +26,10 @@ const (
 // Parameter is one bound parameter parsed from PostgreSQL's
 // "DETAIL:  Parameters: $1 = 'value', $2 = NULL".
 type Parameter struct {
-	Name  string
-	Value string
-	Null  bool
+	Name      string
+	Value     string
+	Null      bool
+	Truncated bool
 }
 
 // Entry holds session context and a parsed statement or duration event.
@@ -231,7 +232,12 @@ func parseParameters(s string) []Parameter {
 				b.WriteByte(s[i])
 				i++
 			}
-			out = append(out, Parameter{Name: name, Value: b.String()})
+			truncated := false
+			if strings.HasPrefix(s[i:], "...") {
+				truncated = true
+				i += 3
+			}
+			out = append(out, Parameter{Name: name, Value: b.String(), Truncated: truncated})
 			if strings.HasPrefix(s[i:], ", ") {
 				i += 2
 			}

@@ -94,10 +94,10 @@ func compilePrefix(format string) (*compiledPrefix, error) {
 
 // pgBadger, Cloud SQL / AlloyDB, and Azure Database for PostgreSQL prefixes.
 var extraPrefixes = mustCompilePrefixes(
-	"%t [%p]: [%l-1] user=%u,db=%d,app=%a,client=%h ",
-	"%m [%p]: [%l-1] user=%u,db=%d,app=%a,client=%h ",
-	"%m [%p]: [%l-1] db=%d,user=%u ",
-	"%t [%p]: [%l-1] db=%d,user=%u ",
+	"%t [%p]: [%l-1] %quser=%u,db=%d,app=%a,client=%h ",
+	"%m [%p]: [%l-1] %quser=%u,db=%d,app=%a,client=%h ",
+	"%m [%p]: [%l-1] %qdb=%d,user=%u ",
+	"%t [%p]: [%l-1] %qdb=%d,user=%u ",
 	"%m-%c-%u-%d-%p-%l-",
 	"%t-%c-",
 )
@@ -160,6 +160,9 @@ func (cp *compiledPrefix) parseLine(line string, loc *time.Location) (*Entry, er
 		e.RemoteHost, e.RemotePort = parseConnectionFrom(v)
 	} else if v, ok := m.vals['h']; ok && v != "" {
 		e.RemoteHost = v
+	}
+	if v, ok := m.vals['L']; ok {
+		e.LocalHost = v
 	}
 	if v, ok := m.vals['p']; ok && v != "" {
 		n, err := strconv.ParseInt(v, 10, 32)
@@ -335,16 +338,16 @@ func (st *matchState) match(ti, pos int) bool {
 
 	switch tok.spec {
 	case 'm', 't', 's':
-		// %s may be empty in some synthetic or early logs.
-		if tok.spec == 's' && matchEmpty() {
-			return true
-		}
 		if local, zone, end, ok := scanPrefixTimestamp(st.line[p:], tok.spec == 'm', st.nextLit(ti)); ok {
 			st.vals[tok.spec] = local + " " + zone
 			if matchAfter(p + end) {
 				return true
 			}
 			delete(st.vals, tok.spec)
+		}
+		// %s may be empty in some synthetic or early logs.
+		if tok.spec == 's' && matchEmpty() {
+			return true
 		}
 	case 'n':
 		if end, ok := scanEpochMillis(st.line[p:]); ok {
@@ -450,9 +453,38 @@ func (st *matchState) match(ti, pos int) bool {
 				off = end + 1
 			}
 		} else {
-			if st.match(ti+1, pos) {
-				st.vals[tok.spec] = ""
+			for off := pos; ; {
+				idx := strings.IndexByte(st.line[off:], ')')
+				if idx < 0 {
+					break
+				}
+				end := off + idx + 1
+				val := st.line[pos:end]
+				if tok.padded {
+					val = strings.TrimSpace(val)
+				}
+				if _, port := parseConnectionFrom(val); port > 0 {
+					st.vals[tok.spec] = val
+					if matchAfter(end) {
+						return true
+					}
+					delete(st.vals, tok.spec)
+				}
+				off = end
+			}
+			if matchEmpty() {
 				return true
+			}
+			for end := pos + 1; end <= len(st.line); end++ {
+				val := st.line[pos:end]
+				if tok.padded {
+					val = strings.TrimSpace(val)
+				}
+				st.vals[tok.spec] = val
+				if st.match(ti+1, end) {
+					return true
+				}
+				delete(st.vals, tok.spec)
 			}
 		}
 	default:

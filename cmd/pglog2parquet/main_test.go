@@ -82,6 +82,15 @@ func TestDirectory(t *testing.T) {
 	if _, err := os.Stat(path + ".postgres.parquet.postgres.parquet"); !os.IsNotExist(err) {
 		t.Fatal("reprocessed output")
 	}
+	for name, want := range map[string]string{
+		"postgresql.log.20260718T031056":  "text",
+		"postgresql.csv.20260718T031056":  "csv",
+		"postgresql.json.20260718T031056": "json",
+	} {
+		if got := detect(name); got != want {
+			t.Errorf("detect(%q) = %q, want %q", name, got, want)
+		}
+	}
 }
 
 func TestFailedReplacement(t *testing.T) {

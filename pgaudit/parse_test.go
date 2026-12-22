@@ -49,8 +49,8 @@ func TestPostgresEnvelopes(t *testing.T) {
 
 func TestObjectAndFallback(t *testing.T) {
 	msg := "AUDIT: OBJECT,1,2,READ,SELECT,TABLE,public.accounts,<previously logged>,<previously logged>"
-	e, ok := Parse(pglog.Entry{Message: msg})
-	if !ok || e.Rows != nil || e.AuditType != "OBJECT" || e.Statement != "<previously logged>" || e.ObjectName != "public.accounts" {
+	e, ok := Parse(pglog.Entry{Message: msg, QueryID: -99})
+	if !ok || e.Rows != nil || e.AuditType != "OBJECT" || e.Statement != "<previously logged>" || e.ObjectName != "public.accounts" || e.QueryID != -99 {
 		t.Fatal(e)
 	}
 	for _, bad := range []string{"statement: " + msg, "AUDIT: extension loaded", "AUDIT: SESSION,1,1,DDL", msg + ",not-a-number", msg + "\nsecond line", strings.Replace(msg, ",1,", ",bad,", 1), msg + ",0,1"} {

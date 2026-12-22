@@ -50,6 +50,7 @@ type Row struct {
 	LeaderPID        int32         `parquet:"leader_pid,optional,dict"`
 	QueryID          int64         `parquet:"query_id,optional,dict"`
 	Backtrace        string        `parquet:"backtrace,optional"`
+	LocalHost        string        `parquet:"local_host,optional,dict"`
 	PGAudit          *PGAudit      `parquet:"pgaudit,optional"`
 	AutoExplain      *AutoExplain  `parquet:"autoexplain,optional"`
 	StatementLog     *StatementLog `parquet:"statement_log,optional"`
@@ -81,9 +82,10 @@ type AutoExplain struct {
 
 // StatementParam is one bound parameter inside StatementLog.Parameters.
 type StatementParam struct {
-	Name  string `parquet:"name,dict"`
-	Value string `parquet:"value,optional"`
-	Null  bool   `parquet:"is_null"`
+	Name      string `parquet:"name,dict"`
+	Value     string `parquet:"value,optional"`
+	Null      bool   `parquet:"is_null"`
+	Truncated bool   `parquet:"truncated"`
 }
 
 // StatementLog holds parsed log_statement/log_duration fields nested under Row.StatementLog.
@@ -213,6 +215,7 @@ func NewRow(e pglog.Entry, file string, line int64, opts Options) (Row, bool, er
 		LeaderPID:        e.LeaderPid,
 		QueryID:          e.QueryID,
 		Backtrace:        e.Backtrace,
+		LocalHost:        e.LocalHost,
 	}
 	if !e.SessionStart.IsZero() {
 		t := e.SessionStart
@@ -224,108 +227,91 @@ func NewRow(e pglog.Entry, file string, line int64, opts Options) (Row, bool, er
 
 func attachParsed(r *Row, e pglog.Entry, keepMessage bool) {
 	parsed := false
-	switch {
-	case func() bool {
-		if a, ok := pgaudit.Parse(e); ok {
-			r.PGAudit = &PGAudit{
-				AuditType:      a.AuditType,
-				StatementID:    a.StatementID,
-				SubstatementID: a.SubstatementID,
-				Class:          a.Class,
-				Command:        a.Command,
-				ObjectType:     a.ObjectType,
-				ObjectName:     a.ObjectName,
-				Statement:      a.Statement,
-				Parameter:      a.Parameter,
-				Rows:           a.Rows,
-			}
-			return true
+	if a, ok := pgaudit.Parse(e); ok {
+		r.PGAudit = &PGAudit{
+			AuditType:      a.AuditType,
+			StatementID:    a.StatementID,
+			SubstatementID: a.SubstatementID,
+			Class:          a.Class,
+			Command:        a.Command,
+			ObjectType:     a.ObjectType,
+			ObjectName:     a.ObjectName,
+			Statement:      a.Statement,
+			Parameter:      a.Parameter,
+			Rows:           a.Rows,
 		}
-		return false
-	}():
 		parsed = true
-	case func() bool {
-		if ax, ok := autoexplain.Parse(e); ok {
-			r.AutoExplain = &AutoExplain{
-				DurationUS:      ax.Duration.Microseconds(),
-				Format:          ax.Format,
-				QueryText:       ax.QueryText,
-				QueryParameters: ax.QueryParameters,
-				Plan:            ax.Plan,
-			}
-			return true
+	} else if ax, ok := autoexplain.Parse(e); ok {
+		r.AutoExplain = &AutoExplain{
+			DurationUS:      ax.Duration.Microseconds(),
+			Format:          ax.Format,
+			QueryText:       ax.QueryText,
+			QueryParameters: ax.QueryParameters,
+			Plan:            ax.Plan,
 		}
-		return false
-	}():
 		parsed = true
-	case func() bool {
-		if st, ok := statement.Parse(e); ok {
-			sr := &StatementLog{
-				Kind:          st.Kind,
-				DurationUS:    durationMicros(st.Duration),
-				StatementName: st.StatementName,
-				PortalName:    st.PortalName,
-				SQL:           st.SQL,
-				FunctionName:  st.FunctionName,
-				FunctionOID:   st.FunctionOID,
-			}
-			if len(st.Parameters) > 0 {
-				sr.Parameters = make([]StatementParam, len(st.Parameters))
-				for i, p := range st.Parameters {
-					sr.Parameters[i] = StatementParam{
-						Name:  p.Name,
-						Value: p.Value,
-						Null:  p.Null,
-					}
+	} else if st, ok := statement.Parse(e); ok {
+		sr := &StatementLog{
+			Kind:          st.Kind,
+			DurationUS:    durationMicros(st.Duration),
+			StatementName: st.StatementName,
+			PortalName:    st.PortalName,
+			SQL:           st.SQL,
+			FunctionName:  st.FunctionName,
+			FunctionOID:   st.FunctionOID,
+		}
+		if len(st.Parameters) > 0 {
+			sr.Parameters = make([]StatementParam, len(st.Parameters))
+			for i, p := range st.Parameters {
+				sr.Parameters[i] = StatementParam{
+					Name:      p.Name,
+					Value:     p.Value,
+					Null:      p.Null,
+					Truncated: p.Truncated,
 				}
 			}
-			r.StatementLog = sr
-			return true
 		}
-		return false
-	}():
+		r.StatementLog = sr
 		parsed = true
-	default:
-		if c, ok := connection.Parse(e); ok {
-			cr := &Connection{
-				Event:           c.Event,
-				User:            c.User,
-				Dbname:          c.Dbname,
-				RemoteHost:      c.RemoteHost,
-				RemotePort:      c.RemotePort,
-				ApplicationName: c.ApplicationName,
-				Identity:        c.Identity,
-				AuthMethod:      c.AuthMethod,
-				HBAFile:         c.HBAFile,
-				SSLProtocol:     c.SSLProtocol,
-				SSLCipher:       c.SSLCipher,
-				SSLBits:         c.SSLBits,
-				GSSPrincipal:    c.GSSPrincipal,
-				SessionTimeUS:   durationMicros(c.SessionTime),
-				SetupTotalUS:    durationMicros(c.SetupTotal),
-				ForkTimeUS:      durationMicros(c.ForkTime),
-				AuthTimeUS:      durationMicros(c.AuthTime),
-			}
-			if c.Event == connection.EventAuthorized || c.Event == connection.EventReplicationAuthorized {
-				ssl := c.SSL
-				gss := c.GSS
-				cr.SSL = &ssl
-				cr.GSS = &gss
-				if c.GSS {
-					auth := c.GSSAuthenticated
-					enc := c.GSSEncrypted
-					del := c.GSSDelegated
-					cr.GSSAuthenticated = &auth
-					cr.GSSEncrypted = &enc
-					cr.GSSDelegated = &del
-				}
-			}
-			if c.HBALine > 0 {
-				cr.HBALine = c.HBALine
-			}
-			r.Connection = cr
-			parsed = true
+	} else if c, ok := connection.Parse(e); ok {
+		cr := &Connection{
+			Event:           c.Event,
+			User:            c.User,
+			Dbname:          c.Dbname,
+			RemoteHost:      c.RemoteHost,
+			RemotePort:      c.RemotePort,
+			ApplicationName: c.ApplicationName,
+			Identity:        c.Identity,
+			AuthMethod:      c.AuthMethod,
+			HBAFile:         c.HBAFile,
+			SSLProtocol:     c.SSLProtocol,
+			SSLCipher:       c.SSLCipher,
+			SSLBits:         c.SSLBits,
+			GSSPrincipal:    c.GSSPrincipal,
+			SessionTimeUS:   durationMicros(c.SessionTime),
+			SetupTotalUS:    durationMicros(c.SetupTotal),
+			ForkTimeUS:      durationMicros(c.ForkTime),
+			AuthTimeUS:      durationMicros(c.AuthTime),
 		}
+		if c.Event == connection.EventAuthorized || c.Event == connection.EventReplicationAuthorized {
+			ssl := c.SSL
+			gss := c.GSS
+			cr.SSL = &ssl
+			cr.GSS = &gss
+			if c.GSS {
+				auth := c.GSSAuthenticated
+				enc := c.GSSEncrypted
+				del := c.GSSDelegated
+				cr.GSSAuthenticated = &auth
+				cr.GSSEncrypted = &enc
+				cr.GSSDelegated = &del
+			}
+		}
+		if c.HBALine > 0 {
+			cr.HBALine = c.HBALine
+		}
+		r.Connection = cr
+		parsed = true
 	}
 	if parsed && !keepMessage {
 		r.Message = ""
@@ -346,7 +332,7 @@ func repairUTF8(e *pglog.Entry) bool {
 		&e.User, &e.Dbname, &e.RemoteHost, &e.SessionID, &e.PS, &e.VXID,
 		&e.ErrorSeverity, &e.StateCode, &e.Message, &e.Detail, &e.Hint,
 		&e.InternalQuery, &e.Context, &e.Statement, &e.FuncName, &e.FileName,
-		&e.ApplicationName, &e.BackendType, &e.Backtrace,
+		&e.ApplicationName, &e.BackendType, &e.Backtrace, &e.LocalHost,
 	} {
 		if !utf8.ValidString(*f) {
 			*f = strings.ToValidUTF8(*f, "\uFFFD")

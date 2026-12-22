@@ -111,11 +111,11 @@ func TestCustomPrefixEscapesAndErrors(t *testing.T) {
 	e0 := entries[0]
 	if !e0.Timestamp.Equal(time.Unix(1784344256, 789*int64(time.Millisecond)).UTC()) ||
 		e0.Pid != 123 || e0.LeaderPid != 100 || e0.BackendType != "parallel worker" ||
-		e0.QueryID != -42 || e0.User != "alice" || e0.Dbname != "shop" || e0.PS != "SELECT" || e0.Message != "parallel scan" {
+		e0.QueryID != -42 || e0.LocalHost != "127.0.0.1" || e0.User != "alice" || e0.Dbname != "shop" || e0.PS != "SELECT" || e0.Message != "parallel scan" {
 		t.Fatalf("e0: %+v", e0)
 	}
 	e1 := entries[1]
-	if e1.Pid != 1 || e1.LeaderPid != 0 || e1.BackendType != "postmaster" || e1.User != "" || e1.Message != "checkpoint complete" {
+	if e1.Pid != 1 || e1.LeaderPid != 0 || e1.BackendType != "postmaster" || e1.LocalHost != "" || e1.User != "" || e1.Message != "checkpoint complete" {
 		t.Fatalf("e1: %+v", e1)
 	}
 
@@ -170,6 +170,26 @@ func TestCustomPrefixPaddedBeforeSpace(t *testing.T) {
 				"2026-07-18 03:10:56.456 UTC [123]                                           LOG:  two\n",
 			check: func(t *testing.T, e Entry) {
 				if e.StateCode != "00000" || e.LineNum != 7 || e.VXID != "3/12" || e.QueryID != -99 || e.SessionID != "6b297c67.1" || e.Message != "one" {
+					t.Fatalf("%+v", e)
+				}
+			},
+		},
+		{
+			name:   "padded session start before user@db",
+			prefix: "%m [%p] %25s %u@%d ",
+			line:   "2026-07-18 03:10:56.123 UTC [42]   2026-07-18 03:00:00 UTC alice@db LOG:  hello\n",
+			check: func(t *testing.T, e Entry) {
+				if e.SessionStart.IsZero() || e.SessionStart.Minute() != 0 || e.User != "alice" || e.Dbname != "db" {
+					t.Fatalf("%+v", e)
+				}
+			},
+		},
+		{
+			name:   "remote host without following literal",
+			prefix: "%m [%p] %r%e ",
+			line:   "2026-07-18 03:10:56.123 UTC [42] 127.0.0.1(54321)00000 LOG:  hello\n",
+			check: func(t *testing.T, e Entry) {
+				if e.RemoteHost != "127.0.0.1" || e.RemotePort != 54321 || e.StateCode != "00000" || e.Message != "hello" {
 					t.Fatalf("%+v", e)
 				}
 			},

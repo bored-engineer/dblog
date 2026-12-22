@@ -69,6 +69,16 @@ func TestParseFormats(t *testing.T) {
 		if e, ok := Parse(pglog.Entry{ErrorSeverity: "LOG", Message: "duration: 1.000 ms  plan:\n" + litPlan}); !ok || e.QueryText != "SELECT '\nQuery Parameters: fake'" || e.QueryParameters != "$1 = 'real'" {
 			t.Fatalf("literal params: %+v %v", e, ok)
 		}
+		// Text plan whose SQL contains a bare "Plan:" line must not be misclassified as YAML.
+		const planWordSQL = "Query Text: SELECT '\nPlan:\n'\nResult  (cost=0.00..0.01 rows=1 width=32)"
+		if e, ok := Parse(pglog.Entry{ErrorSeverity: "LOG", Message: "duration: 1.000 ms  plan:\n" + planWordSQL}); !ok || e.Format != FormatText || e.QueryText != "SELECT '\nPlan:\n'" {
+			t.Fatalf("plan word in text sql: %+v %v", e, ok)
+		}
+		// EXPLAIN (ANALYZE, COSTS OFF) root node that was never executed.
+		const neverExec = "Query Text: SELECT *\nFROM t\nWHERE false\nResult  (never executed)"
+		if e, ok := Parse(pglog.Entry{ErrorSeverity: "LOG", Message: "duration: 1.000 ms  plan:\n" + neverExec}); !ok || e.Format != FormatText || e.QueryText != "SELECT *\nFROM t\nWHERE false" {
+			t.Fatalf("never executed: %+v %v", e, ok)
+		}
 	})
 
 	t.Run("non-matching and rejected", func(t *testing.T) {

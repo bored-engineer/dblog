@@ -260,6 +260,7 @@ func TestParseLocation(t *testing.T) {
 		{name: "file only", s: "copy.c:123", wantFile: "copy.c", wantLineNum: 123},
 		{name: "no line number", s: "copy.c", wantFile: "copy.c"},
 		{name: "non-numeric suffix falls back to whole string", s: "copy.c:abc", wantFile: "copy.c:abc"},
+		{name: "negative line falls back to whole string", s: "copy.c:-5", wantFile: "copy.c:-5"},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {

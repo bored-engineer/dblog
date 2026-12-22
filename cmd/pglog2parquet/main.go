@@ -169,8 +169,13 @@ func detect(path string) string {
 	case ".zip", ".bz2", ".xz", ".lz4", ".zst", ".gz", ".parquet":
 		return ""
 	}
-	if strings.HasPrefix(name, "postgresql.log.") {
+	switch {
+	case strings.HasPrefix(name, "postgresql.log."):
 		return "text"
+	case strings.HasPrefix(name, "postgresql.csv."):
+		return "csv"
+	case strings.HasPrefix(name, "postgresql.json."):
+		return "json"
 	}
 	return ""
 }
@@ -228,7 +233,8 @@ func run(ctx context.Context, paths []string, o options, out io.Writer) error {
 	matched, ignored, firstIgnored := 0, 0, ""
 	seen := make(map[string]bool)
 	visit := func(path, relative string, explicit bool) {
-		if strings.HasSuffix(strings.ToLower(path), ".parquet") {
+		base := filepath.Base(path)
+		if strings.HasSuffix(strings.ToLower(base), ".parquet") || strings.HasPrefix(base, ".pglog2parquet.tmp-") {
 			return
 		}
 		kind := detect(path)

@@ -94,14 +94,14 @@ func parseReceived(e Entry, rest string) (Entry, bool) {
 		return Entry{}, false
 	}
 	e.Event = EventReceived
-	if host, portStr, ok := strings.Cut(rest, " port="); ok {
-		e.RemoteHost = host
+	if host, portStr, ok := lastCut(rest, " port="); ok {
 		if p, err := strconv.ParseUint(portStr, 10, 16); err == nil {
+			e.RemoteHost = host
 			e.RemotePort = uint16(p)
+			return e, true
 		}
-	} else {
-		e.RemoteHost = rest
 	}
+	e.RemoteHost = rest
 	return e, true
 }
 
@@ -248,8 +248,8 @@ func parseDisconnection(e Entry, rest string) (Entry, bool) {
 	e.Event = EventDisconnected
 	e.SessionTime = &dur
 	if before, portStr, ok := lastCut(after, " port="); ok {
-		after = before
 		if p, err := strconv.ParseUint(portStr, 10, 16); err == nil {
+			after = before
 			e.RemotePort = uint16(p)
 		}
 	}

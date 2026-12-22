@@ -109,7 +109,20 @@ func TestParametersAndFastpath(t *testing.T) {
 			t.Errorf("%q: %+v", label, e)
 		}
 	}
-	e, ok := Parse(pglog.Entry{Message: `duration: 1.500 ms  fastpath function call: "odd"" (OID 1" (OID 952)`})
+	// Truncated parameters (log_parameter_max_length) append "..." outside the quotes.
+	e, ok := Parse(pglog.Entry{
+		Message: "execute <unnamed>: SELECT $1, $2, $3",
+		Detail:  "Parameters: $1 = 'longval'..., $2 = 'ok', $3 = 'tail'...",
+	})
+	wantTrunc := []Parameter{
+		{Name: "$1", Value: "longval", Truncated: true},
+		{Name: "$2", Value: "ok"},
+		{Name: "$3", Value: "tail", Truncated: true},
+	}
+	if !ok || !reflect.DeepEqual(e.Parameters, wantTrunc) {
+		t.Fatalf("truncated params: %+v %v", e.Parameters, ok)
+	}
+	e, ok = Parse(pglog.Entry{Message: `duration: 1.500 ms  fastpath function call: "odd"" (OID 1" (OID 952)`})
 	if !ok || e.Kind != KindFastpath || e.FunctionName != `odd"" (OID 1` || e.FunctionOID != 952 || e.Duration == nil {
 		t.Errorf("%+v %v", e, ok)
 	}
