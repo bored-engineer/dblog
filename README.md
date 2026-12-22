@@ -33,13 +33,13 @@ Set `SkipInvalid` to skip malformed JSON or audit events and count them with `Sk
 
 ## Convert to Parquet
 
-Build with Go 1.24.9 or later.
+Install with Go 1.24.9 or later.
 
 ```sh
-go build ./cmd/mysqllog2parquet
-./mysqllog2parquet ./logs
-./mysqllog2parquet --format slow --timezone America/New_York ./slow.log
-./mysqllog2parquet --format json -o ./parquet - < error.json
+go install github.com/bored-engineer/mysqllog/cmd/mysqllog2parquet@latest
+mysqllog2parquet ./logs
+mysqllog2parquet --format slow --timezone America/New_York ./slow.log
+mysqllog2parquet --format json -o ./parquet - < error.json
 ```
 
 The command scans directories recursively, including rotated logs and gzip, Zstandard or bzip2 files.
@@ -47,10 +47,10 @@ It checks JSON files for MySQL error logs and MySQL Enterprise / Percona audit l
 
 | Format | Filenames | Output suffix |
 | --- | --- | --- |
-| error | `mysql-error.log`, `mysql-error-running.log`, `error.log`, `mysqld.log`, `mariadb.log`, `*.err` | `.mysql.parquet` |
-| json | `*.json`, `*.jsonl`, `*.ndjson` (MySQL error events) | `.mysql.parquet` |
-| general | `mysql-general.log`, `general.log` | `.mysql.parquet` |
-| slow | `mysql-slowquery.log`, `mysql-slow.log`, `slow-query.log`, `slow.log`, `*-slow.log` | `.mysql.parquet` |
+| error | `mysql-error.log`, `mysql-error-running.log`, `error.log`, `mysqld.log`, `mariadb.log`, `*.err` | `.mysql_error.parquet` |
+| json | `*.json`, `*.jsonl`, `*.ndjson` (MySQL error events) | `.mysql_error.parquet` |
+| general | `mysql-general.log`, `general.log` | `.mysql_general.parquet` |
+| slow | `mysql-slowquery.log`, `mysql-slow.log`, `slow-query.log`, `slow.log`, `*-slow.log` | `.mysql_slow.parquet` |
 | audit | `server_audit.log`, `audit.log`, `mysql-audit.log`, `audit_log.xml`, `audit.xml`, `*.json`/`*.jsonl`/`*.ndjson` (audit events) | `.mysql_audit.parquet` |
 
 Use `--format` to filter a directory or specify the format of a file.

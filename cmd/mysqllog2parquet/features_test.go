@@ -31,7 +31,7 @@ func TestJSONDiscovery(t *testing.T) {
 		t.Fatal(out.String())
 	}
 	for _, name := range []string{"big.json", "partial.json.1"} {
-		rows, err := parquet.ReadFile[record](filepath.Join(dst, name+".mysql.parquet"))
+		rows, err := parquet.ReadFile[errorRecord](filepath.Join(dst, name+".mysql_error.parquet"))
 		if err != nil || len(rows) != 1 {
 			t.Fatalf("%s: %v (%d rows)", name, err, len(rows))
 		}
@@ -66,7 +66,7 @@ func TestCompressionAndRepair(t *testing.T) {
 	if strings.Count(out.String(), "(1 records)") != 3 || !strings.Contains(out.String(), "invalid UTF-8") {
 		t.Fatal(out.String())
 	}
-	rows, err := parquet.ReadFile[record](filepath.Join(dir, "mysqld.log.mysql.parquet"))
+	rows, err := parquet.ReadFile[errorRecord](filepath.Join(dir, "mysqld.log.mysql_error.parquet"))
 	if err != nil || len(rows) != 1 || !strings.Contains(rows[0].Message, "�") {
 		t.Fatalf("%v %v", rows, err)
 	}
@@ -96,7 +96,7 @@ func TestStdin(t *testing.T) {
 	if err := run([]string{"-"}, options{format: "error", dir: dir}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := parquet.ReadFile[record](filepath.Join(dir, "stdin.mysql.parquet"))
+	rows, err := parquet.ReadFile[errorRecord](filepath.Join(dir, "stdin.mysql_error.parquet"))
 	if err != nil || len(rows) != 1 || rows[0].File != "stdin" {
 		t.Fatalf("%v %v", rows, err)
 	}
@@ -133,7 +133,7 @@ func TestDetectEdgeCasesAndMultiStreamBzip2(t *testing.T) {
 	if err := run([]string{path}, options{format: "auto"}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := parquet.ReadFile[record](path + ".mysql.parquet")
+	rows, err := parquet.ReadFile[errorRecord](path + ".mysql_error.parquet")
 	if err != nil || len(rows) != 2 {
 		t.Fatalf("got %d rows, err=%v", len(rows), err)
 	}
@@ -193,7 +193,7 @@ func TestOutputRoots(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"one", "two"} {
-		if _, err := os.Stat(filepath.Join(dst, name, "error.log.mysql.parquet")); err != nil {
+		if _, err := os.Stat(filepath.Join(dst, name, "error.log.mysql_error.parquet")); err != nil {
 			t.Fatal(err)
 		}
 	}

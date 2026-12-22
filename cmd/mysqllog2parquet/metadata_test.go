@@ -39,7 +39,7 @@ func verifyFooter(t *testing.T, path string, source []byte) {
 
 func TestRerunDigest(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "mysql-error.log")
-	dst := path + ".mysql.parquet"
+	dst := path + ".mysql_error.parquet"
 	runFile := func(force bool) error {
 		return run([]string{path}, options{format: "auto", force: force}, &bytes.Buffer{})
 	}
@@ -110,7 +110,7 @@ func TestRerunDigest(t *testing.T) {
 	}
 	writeSource(buf.Bytes())
 	convertFile()
-	verifyFooter(t, path+".mysql.parquet", buf.Bytes())
+	verifyFooter(t, path+".mysql_error.parquet", buf.Bytes())
 }
 
 func TestRerunSettings(t *testing.T) {

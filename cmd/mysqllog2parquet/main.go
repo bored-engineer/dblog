@@ -280,16 +280,25 @@ func run(paths []string, o options, out io.Writer) error {
 	return errors.Join(errs...)
 }
 
-func process(path, display, relative, kind string, o options, out io.Writer) error {
-	suffix := ".mysql.parquet"
-	if kind == "audit" {
-		suffix = ".mysql_audit.parquet"
+func outputSuffix(kind string) string {
+	switch kind {
+	case "audit":
+		return ".mysql_audit.parquet"
+	case "general":
+		return ".mysql_general.parquet"
+	case "slow":
+		return ".mysql_slow.parquet"
+	default:
+		return ".mysql_error.parquet"
 	}
+}
+
+func process(path, display, relative, kind string, o options, out io.Writer) error {
 	base, err := outputBase(path, relative, o.dir)
 	if err != nil {
 		return err
 	}
-	dst := base + suffix
+	dst := base + outputSuffix(kind)
 	var repaired int
 	n, skipped, err := convert(path, display, dst, kind, filepath.ToSlash(relative), o, &repaired)
 	if repaired > 0 && err == nil {
@@ -480,17 +489,15 @@ func convert(path, display, dst, kind, relative string, o options, repaired *int
 		s := mysqllog.NewScanner(input, "mysql-"+kind)
 		s.SkipInvalid = o.skipInvalid
 		s.Location = o.location
-		recognized := 0
-		n, err = write(tmp, raw, meta, s, func() record {
-			if s.Matched() {
-				recognized++
-			}
-			e := s.Entry()
-			repairUTF8(repaired,
-				&e.Stream, &e.ThreadID, &e.Severity, &e.Code, &e.Component, &e.Command, &e.UserHost, &e.Message, &e.Raw,
-				&e.ErrSymbol, &e.SQLState, &e.SourceFile, &e.Function, &e.Database)
-			return makeRecord(e, relative, s.Line())
-		})
+		var recognized int
+		switch kind {
+		case "general":
+			n, recognized, err = writeEntries(tmp, raw, meta, s, relative, repaired, makeGeneralRecord)
+		case "slow":
+			n, recognized, err = writeEntries(tmp, raw, meta, s, relative, repaired, makeSlowRecord)
+		default:
+			n, recognized, err = writeEntries(tmp, raw, meta, s, relative, repaired, makeErrorRecord)
+		}
 		skipped = s.Skipped()
 		if err == nil && recognized == 0 {
 			// Text scanners accept any input, so check that it had the right shape.
@@ -551,6 +558,20 @@ func syncDir(dir string) {
 type scanner interface {
 	Scan() bool
 	Err() error
+}
+
+func writeEntries[T any](dst io.Writer, raw *sourceReader, meta metadata, s *mysqllog.Scanner, relative string, repaired *int, makeRow func(mysqllog.Entry, string, int64) T) (n, recognized int, err error) {
+	n, err = write(dst, raw, meta, s, func() T {
+		if s.Matched() {
+			recognized++
+		}
+		e := s.Entry()
+		repairUTF8(repaired,
+			&e.Stream, &e.ThreadID, &e.Severity, &e.Code, &e.Component, &e.Command, &e.UserHost, &e.Message, &e.Raw,
+			&e.ErrSymbol, &e.SQLState, &e.SourceFile, &e.Function, &e.Database)
+		return makeRow(e, relative, s.Line())
+	})
+	return n, recognized, err
 }
 
 func write[T any](dst io.Writer, raw *sourceReader, meta metadata, s scanner, current func() T) (int, error) {
