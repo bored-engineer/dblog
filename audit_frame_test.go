@@ -323,4 +323,20 @@ func TestAuditHardeningEdgeCases(t *testing.T) {
 	if s.Err() != nil || len(entries) != 1 || entries[0].Username != "priv_bob" {
 		t.Fatalf("percona priv_user: %+v %v", entries, s.Err())
 	}
+	// Unclosed XML comment or declaration must error (or be counted under SkipInvalid).
+	for _, badXML := range []string{"<AUDIT>\n<!-- unclosed", "<?xml version=\"1.0\""} {
+		if _, _, s := scanAudit(badXML, nil); s.Err() == nil {
+			t.Errorf("accepted truncated XML %q", badXML)
+		}
+		if _, _, s := scanAudit(badXML, skipInvalid); s.Err() != nil || s.Skipped() != 1 {
+			t.Errorf("skipInvalid truncated XML %q: skipped=%d err=%v", badXML, s.Skipped(), s.Err())
+		}
+	}
+	// startup_data.startup_options and query_data.command fallbacks.
+	extraJSON := `{"timestamp":"2026-01-01 00:00:00","class":"audit","event":"startup","startup_data":{"startup_options":"--port=3306"}}` + "\n" +
+		`{"timestamp":"2026-01-01 00:00:01","class":"general","event":"status","query_data":{"command":"Query","query":"SELECT 1","status":0}}` + "\n"
+	entries, _, s = scanAudit(extraJSON, nil)
+	if s.Err() != nil || len(entries) != 2 || entries[0].Object != "--port=3306" || entries[1].ExtraFields != "Query" || entries[1].Object != "SELECT 1" {
+		t.Fatalf("extraJSON: %+v %v", entries, s.Err())
+	}
 }

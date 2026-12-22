@@ -274,6 +274,9 @@ func (s *AuditScanner) discardThrough(end string) error {
 	matched := make([]byte, 0, len(end)+1)
 	for string(matched) != end {
 		b, err := s.readByte()
+		if err == io.EOF {
+			return errAuditRecord
+		}
 		if err != nil {
 			return err
 		}

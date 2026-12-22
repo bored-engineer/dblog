@@ -108,6 +108,7 @@ type enterpriseAuditEnvelope struct {
 		SQLCommand string `json:"sql_command"`
 	} `json:"table_access_data"`
 	QueryData *struct {
+		Command    string    `json:"command"`
 		Query      string    `json:"query"`
 		SQLCommand string    `json:"sql_command"`
 		Status     flexInt32 `json:"status"`
@@ -151,10 +152,11 @@ type enterpriseAuditEnvelope struct {
 		RowsExamined  flexInt64   `json:"rows_examined"`
 	} `json:"query_statistics"`
 	StartupData *struct {
-		ServerID     flexInt64 `json:"server_id"`
-		OSVersion    string    `json:"os_version"`
-		MySQLVersion string    `json:"mysql_version"`
-		Args         []string  `json:"args"`
+		ServerID       flexInt64 `json:"server_id"`
+		OSVersion      string    `json:"os_version"`
+		MySQLVersion   string    `json:"mysql_version"`
+		Args           []string  `json:"args"`
+		StartupOptions string    `json:"startup_options"`
 	} `json:"startup_data"`
 	ShutdownData *struct {
 		ServerID flexInt64 `json:"server_id"`
@@ -392,6 +394,9 @@ func parseEnterpriseAuditJSON(raw []byte, loc *time.Location) (AuditEntry, bool)
 		if d.SQLCommand != "" {
 			e.SQLCommand = d.SQLCommand
 		}
+		if e.ExtraFields == "" && d.Command != "" {
+			e.ExtraFields = d.Command
+		}
 		e.ReturnCode = int32(d.Status)
 	}
 	if d := env.CommandData; d != nil {
@@ -469,7 +474,11 @@ func parseEnterpriseAuditJSON(raw []byte, loc *time.Location) (AuditEntry, bool)
 			e.ServerID = d.ServerID.ptr()
 		}
 		e.ServerVersion, e.OSVersion = d.MySQLVersion, d.OSVersion
-		e.Object = strings.Join(d.Args, " ")
+		if len(d.Args) > 0 {
+			e.Object = strings.Join(d.Args, " ")
+		} else if d.StartupOptions != "" {
+			e.Object = d.StartupOptions
+		}
 	}
 	if d := env.ShutdownData; d != nil && d.ServerID.set {
 		e.ServerID = d.ServerID.ptr()

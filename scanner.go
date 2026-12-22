@@ -354,7 +354,7 @@ func (s *Scanner) Scan() bool {
 					inBanner = false
 					continue
 				}
-				if inBanner && strings.HasPrefix(line, "Tcp port:") {
+				if inBanner && (strings.HasPrefix(line, "Tcp port:") || strings.HasPrefix(line, "TCP Port:")) {
 					continue
 				}
 			}
@@ -525,7 +525,7 @@ func parseSlowSet(line string) (ts time.Time, hasTS bool, ok bool) {
 			}
 			ts, hasTS = t, true
 		case "last_insert_id", "insert_id", "pseudo_thread_id":
-			if number(val) == nil {
+			if _, err := strconv.ParseUint(val, 10, 64); err != nil {
 				return time.Time{}, false, false
 			}
 		default:
@@ -537,8 +537,8 @@ func parseSlowSet(line string) (ts time.Time, hasTS bool, ok bool) {
 
 func parseEpochTimestamp(val string) (time.Time, bool) {
 	secStr, fracStr, hasFrac := strings.Cut(val, ".")
-	sec := number(secStr)
-	if sec == nil {
+	sec, err := strconv.ParseInt(secStr, 10, 64)
+	if err != nil || sec < 0 || secStr == "" || secStr[0] == '+' {
 		return time.Time{}, false
 	}
 	var nsec int64
@@ -556,7 +556,7 @@ func parseEpochTimestamp(val string) (time.Time, bool) {
 			nsec *= 10
 		}
 	}
-	t := time.Unix(*sec, nsec).UTC()
+	t := time.Unix(sec, nsec).UTC()
 	if !validYear(t) {
 		return time.Time{}, true
 	}

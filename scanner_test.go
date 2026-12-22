@@ -443,4 +443,21 @@ func TestSlowLogFractionalSetTimestampAndYearBounds(t *testing.T) {
 	if _, err := parseStamp("9999-12-31T23:59:59-05:00", nil); err == nil {
 		t.Fatal("accepted year-10000 UTC timestamp")
 	}
+	// uint64 last_insert_id and Windows TCP Port startup banner.
+	winSlow := "mysqld.exe, Version: 8.4.13 (MySQL Community Server - GPL). started with:\r\n" +
+		"TCP Port: 3306, Named Pipe: MySQL\r\n" +
+		"Time                 Id Command    Argument\r\n" +
+		"# Time: 2026-01-01T00:00:00Z\r\n" +
+		"# User@Host: root[root] @ localhost []  Id: 1\r\n" +
+		"SET last_insert_id=18446744073709551615,timestamp=1767225600;\r\n" +
+		"SELECT 1;\r\n"
+	entries, _, s := scanAll(t, SlowLog, winSlow)
+	if s.Err() != nil || s.Skipped() != 0 || len(entries) != 1 || entries[0].Message != "SELECT 1;" {
+		t.Fatalf("winSlow: entries=%+v skipped=%d err=%v", entries, s.Skipped(), s.Err())
+	}
+	// Negative SET timestamp is not a server-injected header.
+	entries, _, _ = scanIn(t, SlowLog, nil, "# Time: 2026-01-01T00:00:00Z\n# User@Host: a[a] @ h []\nSET timestamp=-1.5;\n")
+	if len(entries) != 1 || entries[0].Message != "SET timestamp=-1.5;" {
+		t.Fatalf("negative SET timestamp: %+v", entries)
+	}
 }
