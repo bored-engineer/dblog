@@ -14,7 +14,7 @@ func TestAudit(t *testing.T) {
 	if !s.Scan() || s.Entry() != (AuditEntry{Timestamp: ts, ServerHost: "server", Username: "alice", Host: "localhost", ConnectionID: 123, Operation: "CONNECT"}) {
 		t.Fatal(s.Entry(), s.Err())
 	}
-	if !s.Scan() || s.Entry() != (AuditEntry{ts.Add(123456 * time.Microsecond), "db", "bob", "remote", 321, 456, "QUERY", "test", sql, "", 1064}) {
+	if !s.Scan() || s.Entry() != (AuditEntry{Timestamp: ts.Add(123456 * time.Microsecond), ServerHost: "db", Username: "bob", Host: "remote", ConnectionID: 321, QueryID: 456, Operation: "QUERY", Database: "test", Object: sql, ReturnCode: 1064}) {
 		t.Fatal(s.Entry(), s.Err())
 	}
 	if s.Scan() || s.Err() != nil {
@@ -96,5 +96,99 @@ func TestAuditLocation(t *testing.T) {
 	s.Reset(strings.NewReader("20260102 12:00:00,h,u,host,9,0,DISCONNECT,,,0\n"))
 	if !s.Scan() || s.Line() != 1 || s.Entry().ConnectionID != 9 || s.Entry().Operation != "DISCONNECT" || s.Scan() || s.Err() != nil {
 		t.Fatal(s.Entry(), s.Line(), s.Err())
+	}
+}
+
+func TestEnterpriseAuditJSON(t *testing.T) {
+	const log = `[
+{"timestamp":"2026-01-01 03:04:05","id":0,"class":"connection","event":"connect","connection_id":42,"account":{"user":"app","host":"10.0.0.1"},"login":{"user":"app","os":"linux","ip":"10.0.0.1","proxy":""},"connection_data":{"connection_type":"ssl","status":0,"db":"shop"}},
+{"timestamp":"2026-01-01 03:04:06","id":1,"class":"general","event":"status","connection_id":42,"account":{"user":"app","host":"10.0.0.1"},"login":{"user":"app","os":"","ip":"10.0.0.1","proxy":"prox"},"general_data":{"command":"Query","sql_command":"select","query":"SELECT * FROM orders","status":0}},
+{"timestamp":"2026-01-01 03:04:07","id":2,"class":"table_access","event":"read","connection_id":42,"account":{"user":"app","host":"10.0.0.1"},"table_access_data":{"db":"shop","table":"orders","sql_command":"select"}}
+]`
+	s := NewAuditScanner(strings.NewReader(log))
+	var got []AuditEntry
+	var lines []int64
+	for s.Scan() {
+		got = append(got, s.Entry())
+		lines = append(lines, s.Line())
+	}
+	if s.Err() != nil || len(got) != 3 {
+		t.Fatalf("len=%d err=%v", len(got), s.Err())
+	}
+	if lines[0] != 2 || lines[1] != 3 || lines[2] != 4 {
+		t.Fatalf("lines=%v", lines)
+	}
+	if e := got[0]; e.Class != "connection" || e.Operation != "connect" || e.ConnectionID != 42 || e.Username != "app" || e.Host != "10.0.0.1" || e.IP != "10.0.0.1" || e.OSUser != "linux" || e.Database != "shop" || e.ExtraFields != "ssl" || e.Timestamp.Location() != time.UTC {
+		t.Fatalf("%+v", e)
+	}
+	if e := got[1]; e.Class != "general" || e.SQLCommand != "select" || e.Object != "SELECT * FROM orders" || e.ProxyUser != "prox" || e.QueryID != 1 {
+		t.Fatalf("%+v", e)
+	}
+	if e := got[2]; e.Class != "table_access" || e.Operation != "read" || e.Database != "shop" || e.Object != "orders" {
+		t.Fatalf("%+v", e)
+	}
+	// Truncated active JSON array without closing ']' (with or without trailing comma) yields completed records.
+	for _, trunc := range []string{
+		"[\n" + `{"timestamp":"2026-01-01 03:04:05","id":0,"class":"audit","event":"startup","connection_id":0}` + "\n",
+		"[\n" + `{"timestamp":"2026-01-01 03:04:05","id":0,"class":"audit","event":"startup","connection_id":0},` + "\n",
+	} {
+		s.Reset(strings.NewReader(trunc))
+		if !s.Scan() || s.Entry().Operation != "startup" || s.Scan() || s.Err() != nil {
+			t.Fatalf("truncated array %q: %+v %v", trunc, s.Entry(), s.Err())
+		}
+	}
+	// Truncation mid-object must still return an error.
+	s.Reset(strings.NewReader("[\n" + `{"timestamp":"2026-01-01 03:04:05","id":0,"class":"audit","event":"startup","connection_id":0},` + "\n{\"timestamp\":"))
+	if !s.Scan() || s.Scan() || s.Err() == nil {
+		t.Fatalf("mid-object truncation accepted: %v", s.Err())
+	}
+}
+
+func TestPerconaAuditJSON(t *testing.T) {
+	const log = `{"audit_record":{"name":"Query","record":"13149_2026-01-01T00:00:00","timestamp":"2026-01-01T03:04:05 UTC","command_class":"select","connection_id":"7","status":0,"sqltext":"SELECT 1","user":"root[root] @ localhost []","host":"localhost","os_user":"ubuntu","ip":"127.0.0.1","db":"shop"}}` + "\n" +
+		"broken\n" +
+		`{"audit_record":{"name":"Quit","record":"13150_2026-01-01T00:00:00","timestamp":"2026-01-01T03:04:06 UTC","connection_id":"7","status":0,"user":"root"}}` + "\n"
+	s := NewAuditScanner(strings.NewReader(log))
+	s.SkipInvalid = true
+	var got []AuditEntry
+	for s.Scan() {
+		got = append(got, s.Entry())
+	}
+	if s.Err() != nil || len(got) != 2 || s.Skipped() != 1 {
+		t.Fatalf("got=%d skipped=%d err=%v", len(got), s.Skipped(), s.Err())
+	}
+	if e := got[0]; e.Operation != "Query" || e.QueryID != 13149 || e.ConnectionID != 7 || e.SQLCommand != "select" || e.Object != "SELECT 1" || e.OSUser != "ubuntu" || e.IP != "127.0.0.1" || e.Database != "shop" {
+		t.Fatalf("%+v", e)
+	}
+}
+
+func TestEnterpriseAndPerconaAuditXML(t *testing.T) {
+	// OLD (attribute) and NEW (child-element) XML formats.
+	const oldXML = `<?xml version="1.0" encoding="utf-8"?>
+<AUDIT>
+<AUDIT_RECORD NAME="Query" RECORD="5_2026-01-01T00:00:00" TIMESTAMP="2026-01-01T03:04:05Z" COMMAND_CLASS="create_table" CONNECTION_ID="11" STATUS="0" SQLTEXT="CREATE TABLE t (id INT)" USER="admin" HOST="localhost" IP="10.0.0.2" DB="app"/>
+</AUDIT>
+`
+	s := NewAuditScanner(strings.NewReader(oldXML))
+	if !s.Scan() || s.Line() != 3 || s.Entry().Operation != "Query" || s.Entry().QueryID != 5 || s.Entry().ConnectionID != 11 || s.Entry().SQLCommand != "create_table" || s.Entry().Object != "CREATE TABLE t (id INT)" || s.Entry().IP != "10.0.0.2" || s.Entry().Database != "app" || s.Scan() || s.Err() != nil {
+		t.Fatalf("old XML: %+v line=%d err=%v", s.Entry(), s.Line(), s.Err())
+	}
+
+	const newXML = `<AUDIT>
+<AUDIT_RECORD>
+  <NAME>Connect</NAME>
+  <RECORD_ID>9_2026-01-01T00:00:00</RECORD_ID>
+  <TIMESTAMP>2026-01-01T03:04:05 UTC</TIMESTAMP>
+  <CONNECTION_ID>12</CONNECTION_ID>
+  <STATUS>1045</STATUS>
+  <USER>bob</USER>
+  <HOST>10.0.0.5</HOST>
+  <OS_USER>ec2-user</OS_USER>
+  <DB>prod</DB>
+</AUDIT_RECORD>
+</AUDIT>`
+	s.Reset(strings.NewReader(newXML))
+	if !s.Scan() || s.Line() != 2 || s.Entry().Operation != "Connect" || s.Entry().QueryID != 9 || s.Entry().ReturnCode != 1045 || s.Entry().Username != "bob" || s.Entry().OSUser != "ec2-user" || s.Entry().Database != "prod" || s.Scan() || s.Err() != nil {
+		t.Fatalf("new XML: %+v line=%d err=%v", s.Entry(), s.Line(), s.Err())
 	}
 }

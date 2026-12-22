@@ -23,7 +23,7 @@ func validateInputs(paths []string, dir string) error {
 		}
 		name := strings.ToLower(filepath.Base(path))
 		if !filepath.IsLocal(name) || name == "." || seen[name] {
-			return fmt.Errorf("-out requires distinct input names: %q", path)
+			return fmt.Errorf("--out requires distinct input names: %q", path)
 		}
 		seen[name] = true
 	}
@@ -44,7 +44,7 @@ func outputBase(path, relative, dir string) (string, error) {
 // Spool stdin so digest checks and publication use the same path as regular files.
 func fromStdin(ctx context.Context, format, dir string, convert func(string) error) error {
 	if format == "auto" {
-		return fmt.Errorf("stdin requires -format")
+		return fmt.Errorf("stdin requires --format")
 	}
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err

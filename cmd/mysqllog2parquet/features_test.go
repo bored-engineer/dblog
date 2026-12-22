@@ -20,14 +20,14 @@ func TestJSONDiscovery(t *testing.T) {
 	dir, dst := t.TempDir(), t.TempDir()
 	writeFile(t, filepath.Join(dir, "big.json"), `{"msg":"`+strings.Repeat("x", 1100000)+`"}`)
 	writeFile(t, filepath.Join(dir, "partial.json.1"), "broken\n"+`{"msg":"ok"}`)
-	// Pretty-printed non-MySQL JSON must still be skipped under -skip-invalid.
+	// Pretty-printed non-MySQL JSON must still be skipped under --skip-invalid.
 	writeFile(t, filepath.Join(dir, "package.json"), "{\n  \"name\": \"pkg\"\n}\n")
 	var out bytes.Buffer
 	o := options{format: "auto", dir: dst, skipInvalid: true}
 	if err := run([]string{dir}, o, &out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "1 invalid skipped") || !strings.Contains(out.String(), "package.json (not a MySQL JSON error log)") {
+	if !strings.Contains(out.String(), "1 invalid skipped") || !strings.Contains(out.String(), "package.json (not a MySQL JSON log)") {
 		t.Fatal(out.String())
 	}
 	for _, name := range []string{"big.json", "partial.json.1"} {
@@ -145,6 +145,31 @@ func TestDetectEdgeCasesAndMultiStreamBzip2(t *testing.T) {
 	writeFile(t, corrupt, string(b)+"trailing garbage")
 	if err := run([]string{corrupt}, options{format: "auto"}, io.Discard); err == nil {
 		t.Fatal("corrupt bzip2 accepted")
+	}
+}
+
+func TestEnterpriseAndPerconaAuditDiscovery(t *testing.T) {
+	dir, dst := t.TempDir(), t.TempDir()
+	writeFile(t, filepath.Join(dir, "audit_log.json"), "[\n"+
+		`{"timestamp":"2026-01-01 03:04:05","id":1,"class":"general","event":"status","connection_id":9,"account":{"user":"app","host":"10.0.0.1"},"general_data":{"command":"Query","sql_command":"select","query":"SELECT 1","status":0}}`+"\n]\n")
+	writeFile(t, filepath.Join(dir, "percona.jsonl"),
+		`{"audit_record":{"name":"Query","record":"4_2026-01-01T00:00:00","timestamp":"2026-01-01T03:04:05 UTC","command_class":"select","connection_id":"3","status":0,"sqltext":"SELECT 2","user":"root","db":"shop"}}`+"\n")
+	writeFile(t, filepath.Join(dir, "audit_log.xml"),
+		`<AUDIT><AUDIT_RECORD NAME="Query" RECORD="8_2026-01-01T00:00:00" TIMESTAMP="2026-01-01T03:04:05Z" COMMAND_CLASS="insert" CONNECTION_ID="5" STATUS="0" SQLTEXT="INSERT INTO t VALUES (1)" USER="app" DB="shop"/></AUDIT>`)
+	if err := run([]string{dir}, options{format: "auto", dir: dst}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		file, obj, cmd string
+	}{
+		{"audit_log.json", "SELECT 1", "select"},
+		{"percona.jsonl", "SELECT 2", "select"},
+		{"audit_log.xml", "INSERT INTO t VALUES (1)", "insert"},
+	} {
+		rows, err := parquet.ReadFile[auditRecord](filepath.Join(dst, tc.file+".mysql_audit.parquet"))
+		if err != nil || len(rows) != 1 || rows[0].Object != tc.obj || rows[0].SQLCommand != tc.cmd {
+			t.Fatalf("%s: rows=%+v err=%v", tc.file, rows, err)
+		}
 	}
 }
 

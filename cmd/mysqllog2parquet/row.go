@@ -88,6 +88,11 @@ type auditRecord struct {
 	Object       string    `parquet:"object"`
 	ExtraFields  string    `parquet:"extra_fields,optional"`
 	ReturnCode   int32     `parquet:"return_code"`
+	Class        string    `parquet:"class,optional,dict"`
+	SQLCommand   string    `parquet:"sql_command,optional,dict"`
+	IP           string    `parquet:"ip,optional,dict"`
+	OSUser       string    `parquet:"os_user,optional,dict"`
+	ProxyUser    string    `parquet:"proxy_user,optional,dict"`
 	File         string    `parquet:"log_file,dict"`
 	Line         int64     `parquet:"log_line,delta"`
 }
@@ -105,6 +110,11 @@ func makeAuditRecord(e mysqllog.AuditEntry, file string, line int64) auditRecord
 		Object:       e.Object,
 		ExtraFields:  e.ExtraFields,
 		ReturnCode:   e.ReturnCode,
+		Class:        e.Class,
+		SQLCommand:   e.SQLCommand,
+		IP:           e.IP,
+		OSUser:       e.OSUser,
+		ProxyUser:    e.ProxyUser,
 		File:         file,
 		Line:         line,
 	}

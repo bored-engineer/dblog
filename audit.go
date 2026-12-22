@@ -3,6 +3,8 @@ package mysqllog
 import (
 	"bufio"
 	"bytes"
+	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"strconv"
@@ -10,11 +12,12 @@ import (
 	"time"
 )
 
-// AuditLog identifies MariaDB and Aurora audit events.
+// AuditLog identifies MySQL, MariaDB, Percona, and Aurora audit events.
 const AuditLog = "mysql-audit"
 
 // AuditEntry is one audit event. Object keeps the SQL text with its original
-// quoting and escapes. Timestamps are converted to UTC.
+// quoting and escapes for CSV logs, or the decoded SQL/object text for JSON
+// and XML audit logs. Timestamps are converted to UTC.
 type AuditEntry struct {
 	Timestamp    time.Time
 	ServerHost   string
@@ -25,28 +28,44 @@ type AuditEntry struct {
 	Operation    string
 	Database     string
 	Object       string
-	// ExtraFields holds comma-separated fields after the return code, such as
-	// the connection type that RDS MySQL 8.4 appends.
+	// ExtraFields holds comma-separated fields after the return code (such as
+	// the connection type that RDS MySQL 8.4 appends) or connection_type/command
+	// from MySQL Enterprise and Percona audit logs.
 	ExtraFields string
 	ReturnCode  int32
+	// MySQL Enterprise and Percona audit_log fields.
+	Class      string
+	SQLCommand string
+	IP         string
+	OSUser     string
+	ProxyUser  string
 }
 
-// AuditScanner reads one audit event per physical line.
+// AuditScanner reads MariaDB server_audit CSV, RDS/Aurora audit CSV,
+// MySQL Enterprise audit_log (JSON and XML), and Percona audit_log (JSON and XML).
 type AuditScanner struct {
-	// SkipInvalid counts and skips malformed lines instead of stopping.
+	// SkipInvalid counts and skips malformed records instead of stopping.
 	SkipInvalid bool
-	// Location defaults to UTC. Set it to the server zone for MariaDB
-	// server_audit. Aurora timestamps are absolute Unix microseconds.
+	// Location defaults to UTC. Set it to the server zone for timestamps
+	// without an offset. Aurora timestamps are absolute Unix microseconds.
 	Location *time.Location
 
-	lines   *bufio.Scanner
-	entry   AuditEntry
-	line    int64
-	skipped int64
-	err     error
+	br         *bufio.Reader
+	format     auditFormat
+	lineOffset int64
+	lines      *bufio.Scanner
+	jsonDec    *json.Decoder
+	jsonBuf    limitedTee
+	jsonLine   int64
+	jsonOff    int64
+	xmlDec     *xml.Decoder
+	entry      AuditEntry
+	line       int64
+	skipped    int64
+	err        error
 }
 
-// NewAuditScanner reads MariaDB, RDS and Aurora audit logs.
+// NewAuditScanner reads MariaDB, RDS, Aurora, MySQL Enterprise, and Percona audit logs.
 func NewAuditScanner(r io.Reader) *AuditScanner {
 	s := new(AuditScanner)
 	s.Reset(r)
@@ -55,7 +74,15 @@ func NewAuditScanner(r io.Reader) *AuditScanner {
 
 // Reset discards buffered data and starts reading from r.
 func (s *AuditScanner) Reset(r io.Reader) {
-	s.lines = newLineScanner(r)
+	s.br = bufio.NewReaderSize(r, 64<<10)
+	s.format = auditFormatAuto
+	s.lineOffset = 0
+	s.lines = nil
+	s.jsonDec = nil
+	s.jsonBuf.Reset()
+	s.jsonLine = 0
+	s.jsonOff = 0
+	s.xmlDec = nil
 	s.entry = AuditEntry{}
 	s.line = 0
 	s.skipped = 0
@@ -78,6 +105,30 @@ func (s *AuditScanner) Skipped() int64 { return s.skipped }
 func (s *AuditScanner) Scan() bool {
 	if s.err != nil {
 		return false
+	}
+	if s.format == auditFormatAuto {
+		format, skipped, err := detectAuditFormat(s.br)
+		if err == io.EOF {
+			return false
+		}
+		if err != nil {
+			s.err = err
+			return false
+		}
+		s.format = format
+		s.lineOffset = skipped
+		s.line = skipped
+	}
+	switch s.format {
+	case auditFormatJSONArray:
+		return s.scanJSONArray()
+	case auditFormatJSONLines:
+		return s.scanJSONLines()
+	case auditFormatXML:
+		return s.scanXML()
+	}
+	if s.lines == nil {
+		s.lines = newLineScanner(s.br)
 	}
 	for s.lines.Scan() {
 		s.line++

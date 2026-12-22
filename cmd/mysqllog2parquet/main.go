@@ -10,7 +10,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"io/fs"
@@ -22,12 +21,13 @@ import (
 	"strings"
 	"syscall"
 	"time"
-	_ "time/tzdata" // -timezone works without a system zone database
+	_ "time/tzdata" // --timezone works without a system zone database
 
 	"github.com/bored-engineer/mysqllog"
 	kzstd "github.com/klauspost/compress/zstd"
 	"github.com/parquet-go/parquet-go"
 	"github.com/parquet-go/parquet-go/compress/zstd"
+	"github.com/spf13/pflag"
 )
 
 func main() {
@@ -35,10 +35,10 @@ func main() {
 }
 
 func realMain(args []string, stdout, stderr io.Writer) int {
-	flags := flag.NewFlagSet("mysqllog2parquet", flag.ContinueOnError)
+	flags := pflag.NewFlagSet("mysqllog2parquet", pflag.ContinueOnError)
 	flags.SetOutput(stderr)
 	var o options
-	flags.StringVar(&o.dir, "out", "", "output directory")
+	flags.StringVarP(&o.dir, "out", "o", "", "output directory")
 	flags.StringVar(&o.format, "format", "auto", "input format (auto, error, json, general, slow, audit)")
 	flags.BoolVar(&o.force, "force", false, "replace existing output after successful conversion")
 	flags.BoolVar(&o.skipInvalid, "skip-invalid", false, "skip and count malformed JSON and audit records instead of failing the file")
@@ -48,15 +48,17 @@ func realMain(args []string, stdout, stderr io.Writer) int {
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
+		if errors.Is(err, pflag.ErrHelp) {
 			return 0
 		}
+		fmt.Fprintln(stderr, err)
+		flags.Usage()
 		return 2
 	}
 	switch o.format {
 	case "auto", "error", "json", "general", "slow", "audit":
 	default:
-		fmt.Fprintf(stderr, "unknown -format %q\n", o.format)
+		fmt.Fprintf(stderr, "unknown --format %q\n", o.format)
 		flags.Usage()
 		return 2
 	}
@@ -101,7 +103,7 @@ func parseZone(v string) (*time.Location, error) {
 		hours, _ := strconv.Atoi(m[2])
 		minutes, _ := strconv.Atoi(m[3])
 		if hours > 23 || minutes > 59 {
-			return nil, fmt.Errorf("invalid -timezone offset %q", v)
+			return nil, fmt.Errorf("invalid --timezone offset %q", v)
 		}
 		offset := (hours*60 + minutes) * 60
 		if m[1] == "-" {
@@ -111,7 +113,7 @@ func parseZone(v string) (*time.Location, error) {
 	}
 	loc, err := time.LoadLocation(v)
 	if err != nil || v == "" {
-		return nil, fmt.Errorf("invalid -timezone %q: use an IANA name such as America/New_York, Local, UTC or ±HH:MM", v)
+		return nil, fmt.Errorf("invalid --timezone %q: use an IANA name such as America/New_York, Local, UTC or ±HH:MM", v)
 	}
 	return loc, nil
 }
@@ -155,6 +157,9 @@ func detect(path string) string {
 		{"mysql-slowquery.log", "slow"},
 		{"server_audit.log", "audit"},
 		{"audit.log", "audit"},
+		{"audit_log.xml", "audit"},
+		{"audit.xml", "audit"},
+		{"mysql-audit.log", "audit"},
 	} {
 		if name == pair[0] || strings.HasPrefix(name, pair[0]+".") {
 			return pair[1]
@@ -204,7 +209,7 @@ func run(paths []string, o options, out io.Writer) error {
 				kind = detect(root)
 			}
 			if kind == "" {
-				errs = append(errs, fmt.Errorf("%s: unrecognized filename, specify -format", root))
+				errs = append(errs, fmt.Errorf("%s: unrecognized filename, specify --format", root))
 				continue
 			}
 			matched++
@@ -231,20 +236,27 @@ func run(paths []string, o options, out io.Writer) error {
 				return nil
 			}
 			kind := detect(path)
-			if kind == "" || (o.format != "auto" && kind != o.format) {
+			if kind == "" {
 				return nil
 			}
-			if kind == "json" && o.format == "auto" {
-				// Extension matching alone would claim unrelated JSON files.
-				ok, err := sniffJSON(path, o)
+			if kind == "json" && (o.format == "auto" || o.format == "audit") {
+				// Distinguish MySQL JSON error logs, MySQL/Percona JSON audit logs,
+				// and unrelated JSON files.
+				sniffed, err := sniffJSON(path, o)
 				if err != nil {
 					errs = append(errs, fmt.Errorf("%s: %w", path, err))
 					return nil
 				}
-				if !ok {
-					fmt.Fprintln(out, "skipped", path, "(not a MySQL JSON error log)")
+				if sniffed == "" {
+					if o.format == "auto" {
+						fmt.Fprintln(out, "skipped", path, "(not a MySQL JSON log)")
+					}
 					return nil
 				}
+				kind = sniffed
+			}
+			if o.format != "auto" && kind != o.format {
+				return nil
 			}
 			matched++
 			if len(paths) > 1 && o.dir != "" {
@@ -329,43 +341,69 @@ func openInput(r io.Reader, path string) (io.Reader, func(), error) {
 	return br, nop, nil
 }
 
-// With -skip-invalid, a damaged first line need not hide later events.
-func sniffJSON(path string, o options) (bool, error) {
+// sniffJSON identifies whether a JSON file is a MySQL JSON error log ("json"),
+// a MySQL Enterprise / Percona JSON audit log ("audit"), or unrelated ("").
+// Empty files return "json" so convert handles them as nonfatal empty logs.
+func sniffJSON(path string, o options) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	defer f.Close()
 	r, closeInput, err := openInput(f, path)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	defer closeInput()
 	lines := bufio.NewScanner(r)
 	lines.Buffer(make([]byte, 64<<10), 64<<20)
-	first, empty := true, true
+	first, empty, sawArray := true, true, false
 	for lines.Scan() {
 		if err := o.ctx.Err(); err != nil {
-			return false, err
+			return "", err
 		}
 		line := lines.Bytes()
 		if first {
 			line = bytes.TrimPrefix(line, []byte("\xef\xbb\xbf"))
 			first = false
 		}
-		if len(bytes.TrimSpace(line)) == 0 {
+		line = bytes.TrimSpace(line)
+		if len(line) == 0 {
 			continue
 		}
 		empty = false
+		if bytes.Equal(line, []byte("[")) {
+			sawArray = true
+			continue
+		}
+		if bytes.Equal(line, []byte("]")) {
+			continue
+		}
+		candidate := line
+		if sawArray || bytes.HasPrefix(candidate, []byte("[")) {
+			sawArray = true
+			candidate = bytes.TrimPrefix(candidate, []byte("["))
+			candidate = bytes.TrimSuffix(candidate, []byte("]"))
+			candidate = bytes.TrimSuffix(bytes.TrimSpace(candidate), []byte(","))
+			candidate = bytes.TrimSpace(candidate)
+		}
 		var fields map[string]json.RawMessage
-		if json.Valid(line) && json.Unmarshal(line, &fields) == nil && (fields["msg"] != nil || fields["err_code"] != nil || fields["err_symbol"] != nil) {
-			return true, nil
+		if json.Valid(candidate) && json.Unmarshal(candidate, &fields) == nil {
+			if fields["audit_record"] != nil || (fields["class"] != nil && fields["event"] != nil && fields["timestamp"] != nil) {
+				return "audit", nil
+			}
+			if !sawArray && (fields["msg"] != nil || fields["err_code"] != nil || fields["err_symbol"] != nil) {
+				return "json", nil
+			}
 		}
 		if !o.skipInvalid {
-			return false, nil
+			return "", nil
 		}
 	}
-	return empty, lines.Err()
+	if empty {
+		return "json", lines.Err()
+	}
+	return "", lines.Err()
 }
 
 var errCurrent = errors.New("output already current")
@@ -433,7 +471,8 @@ func convert(path, display, dst, kind, relative string, o options, repaired *int
 		n, err = write(tmp, raw, meta, s, func() auditRecord {
 			e := s.Entry()
 			repairUTF8(repaired,
-				&e.ServerHost, &e.Username, &e.Host, &e.Operation, &e.Database, &e.Object, &e.ExtraFields)
+				&e.ServerHost, &e.Username, &e.Host, &e.Operation, &e.Database, &e.Object, &e.ExtraFields,
+				&e.Class, &e.SQLCommand, &e.IP, &e.OSUser, &e.ProxyUser)
 			return makeAuditRecord(e, relative, s.Line())
 		})
 		skipped = s.Skipped()
@@ -455,7 +494,7 @@ func convert(path, display, dst, kind, relative string, o options, repaired *int
 		skipped = s.Skipped()
 		if err == nil && recognized == 0 {
 			// Text scanners accept any input, so check that it had the right shape.
-			err = fmt.Errorf("no %s log records recognized; check -format and compression", kind)
+			err = fmt.Errorf("no %s log records recognized; check --format and compression", kind)
 		}
 	}
 	if err == nil {

@@ -88,7 +88,7 @@ func TestRerunDigest(t *testing.T) {
 	if err := os.WriteFile(dst, []byte("unknown"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := runFile(false); err == nil || !strings.Contains(err.Error(), "-force") {
+	if err := runFile(false); err == nil || !strings.Contains(err.Error(), "--force") {
 		t.Fatal(err)
 	}
 	if b, err := os.ReadFile(dst); err != nil || string(b) != "unknown" {

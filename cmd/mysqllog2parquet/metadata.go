@@ -92,7 +92,7 @@ func (m metadata) stamp(w interface{ SetKeyValueMetadata(string, string) }, src 
 	return nil
 }
 
-// Only replace files identified as our own. Legacy files need explicit -force.
+// Only replace files identified as our own. Legacy files need explicit --force.
 func (m metadata) matches(path, digest string) (bool, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -105,12 +105,12 @@ func (m metadata) matches(path, digest string) (bool, error) {
 	}
 	pf, err := parquet.OpenFile(f, info.Size(), parquet.SkipPageIndex(true), parquet.SkipBloomFilters(true))
 	if err != nil {
-		return false, fmt.Errorf("%s: cannot read Parquet footer (use -force to replace): %w", path, err)
+		return false, fmt.Errorf("%s: cannot read Parquet footer (use --force to replace): %w", path, err)
 	}
 	name, _ := pf.Lookup("writer.name")
 	stored, _ := pf.Lookup("source.sha256")
 	if _, err := hex.DecodeString(stored); name != repository || len(stored) != sha256.Size*2 || err != nil {
-		return false, fmt.Errorf("%s: unrecognized output or missing SHA-256 (use -force to replace)", path)
+		return false, fmt.Errorf("%s: unrecognized output or missing SHA-256 (use --force to replace)", path)
 	}
 	for k, v := range m {
 		if got, ok := pf.Lookup(k); !ok || got != v {

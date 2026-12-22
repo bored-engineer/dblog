@@ -22,6 +22,24 @@ func FuzzParseAudit(f *testing.F) {
 	})
 }
 
+func FuzzAuditScanner(f *testing.F) {
+	f.Add("20260101 00:00:00,server,alice,localhost,123,0,CONNECT,,,0\n")
+	f.Add("[\n{\"timestamp\":\"2026-01-01 03:04:05\",\"id\":0,\"class\":\"connection\",\"event\":\"connect\",\"connection_id\":1}\n]\n")
+	f.Add("{\"audit_record\":{\"name\":\"Query\",\"record\":\"1_2026\",\"timestamp\":\"2026-01-01T00:00:00 UTC\",\"connection_id\":\"1\",\"status\":0,\"sqltext\":\"SELECT 1\"}}\n")
+	f.Add("<AUDIT><AUDIT_RECORD NAME=\"Query\" TIMESTAMP=\"2026-01-01T00:00:00Z\" SQLTEXT=\"SELECT 1\"/></AUDIT>\n")
+	f.Fuzz(func(t *testing.T, in string) {
+		for _, skip := range []bool{false, true} {
+			s := NewAuditScanner(strings.NewReader(in))
+			s.SkipInvalid = skip
+			for s.Scan() {
+				if s.Line() < 1 || s.Entry().Operation == "" {
+					t.Fatalf("bad entry line=%d %+v", s.Line(), s.Entry())
+				}
+			}
+		}
+	})
+}
+
 func FuzzScanner(f *testing.F) {
 	f.Add("2026-01-01T03:04:05.123456Z 0 [Warning] [MY-010068] [Server] test\nmore\n")
 	f.Add("Header\n2026-01-01T03:04:05Z\t42 Query\tSELECT\n 1\n")

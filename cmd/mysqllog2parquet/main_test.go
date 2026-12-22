@@ -254,7 +254,7 @@ func TestEmptyAndUnrelatedFiles(t *testing.T) {
 	if strings.Count(got, ".parquet") != 1 || !strings.Contains(got, "mysql-error.log.mysql.parquet") {
 		t.Fatal(got)
 	}
-	for _, want := range []string{"package.json (not a MySQL JSON error log)", "array.json (not a MySQL JSON error log)", "empty.json (empty)", "mysql-error.log.2026-01-01.1 (empty)", "mysql-slowquery.log.1 (empty)"} {
+	for _, want := range []string{"package.json (not a MySQL JSON log)", "array.json (not a MySQL JSON log)", "empty.json (empty)", "mysql-error.log.2026-01-01.1 (empty)", "mysql-slowquery.log.1 (empty)"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("missing %q in:\n%s", want, out.String())
 		}
@@ -445,9 +445,10 @@ func TestRealMain(t *testing.T) {
 		want string
 	}{
 		{nil, 2, "Usage"},
-		{[]string{"-format", "nope", path}, 2, `unknown -format "nope"`},
-		{[]string{"-bogus"}, 2, "flag provided but not defined"},
+		{[]string{"--format", "nope", path}, 2, `unknown --format "nope"`},
+		{[]string{"--bogus"}, 2, "unknown flag"},
 		{[]string{"-h"}, 0, "Usage"},
+		{[]string{"--help"}, 0, "Usage"},
 		{[]string{filepath.Join(dir, "missing")}, 1, "no such file"},
 		{[]string{filepath.Join(dir)}, 0, ""},
 	} {
@@ -466,20 +467,21 @@ func TestTimezoneFlag(t *testing.T) {
 	writeFile(t, errLog, "2016-01-01 12:00:00 1234 [Note] legacy\n2016-01-01T12:00:00Z 1 [Note] rfc\n")
 	writeFile(t, slowLog, "# Time: 160101 12:00:00\n# User@Host: a[a] @ h []\nSET timestamp=1;\nSELECT 1;\n# User@Host: b[b] @ h []\nSELECT 2;\n")
 	writeFile(t, audit, "20160101 12:00:00,h,u,host,1,2,CONNECT,,,0\n")
+	outDir := t.TempDir()
 	var stdout, stderr bytes.Buffer
-	if code := realMain([]string{"-timezone", "+02:00", dir}, &stdout, &stderr); code != 0 {
+	if code := realMain([]string{dir, "--timezone", "+02:00", "-o", outDir}, &stdout, &stderr); code != 0 {
 		t.Fatal(code, stderr.String())
 	}
 	tenUTC := time.Date(2016, 1, 1, 10, 0, 0, 0, time.UTC)
-	rows, err := parquet.ReadFile[record](errLog + ".mysql.parquet")
+	rows, err := parquet.ReadFile[record](filepath.Join(outDir, "mysql-error.log.mysql.parquet"))
 	if err != nil || len(rows) != 2 || !rows[0].Timestamp.Equal(tenUTC) || !rows[1].Timestamp.Equal(tenUTC.Add(2*time.Hour)) {
 		t.Fatal(rows, err)
 	}
-	rows, err = parquet.ReadFile[record](slowLog + ".mysql.parquet")
+	rows, err = parquet.ReadFile[record](filepath.Join(outDir, "mysql-slowquery.log.mysql.parquet"))
 	if err != nil || len(rows) != 2 || !rows[0].Timestamp.Equal(tenUTC) || !rows[1].Timestamp.Equal(tenUTC) || rows[1].Message != "SELECT 2;" {
 		t.Fatal(rows, err)
 	}
-	audits, err := parquet.ReadFile[auditRecord](audit + ".mysql_audit.parquet")
+	audits, err := parquet.ReadFile[auditRecord](filepath.Join(outDir, "server_audit.log.mysql_audit.parquet"))
 	if err != nil || len(audits) != 1 || !audits[0].Timestamp.Equal(tenUTC) {
 		t.Fatal(audits, err)
 	}
@@ -505,7 +507,7 @@ func TestParseZone(t *testing.T) {
 			t.Fatal(tc.in, err)
 		}
 		if err != nil {
-			if !strings.Contains(err.Error(), "-timezone") {
+			if !strings.Contains(err.Error(), "--timezone") {
 				t.Fatal(err)
 			}
 			continue
@@ -515,7 +517,21 @@ func TestParseZone(t *testing.T) {
 		}
 	}
 	var stdout, stderr bytes.Buffer
-	if code := realMain([]string{"-timezone", "Mars/Olympus", t.TempDir()}, &stdout, &stderr); code != 2 || !strings.Contains(stderr.String(), "invalid -timezone") {
+	if code := realMain([]string{"--timezone", "Mars/Olympus", t.TempDir()}, &stdout, &stderr); code != 2 || !strings.Contains(stderr.String(), "invalid --timezone") {
 		t.Fatal(code, stderr.String())
+	}
+	// Verify negative fixed offsets work with pflag (both separate arg and = form).
+	dir := t.TempDir()
+	errLog := filepath.Join(dir, "mysql-error.log")
+	writeFile(t, errLog, "2016-01-01 12:00:00 1234 [Note] legacy\n")
+	stdout.Reset()
+	stderr.Reset()
+	if code := realMain([]string{"--timezone", "-08:00", errLog}, &stdout, &stderr); code != 0 {
+		t.Fatal(code, stderr.String())
+	}
+	rows, err := parquet.ReadFile[record](errLog + ".mysql.parquet")
+	want := time.Date(2016, 1, 1, 20, 0, 0, 0, time.UTC)
+	if err != nil || len(rows) != 1 || !rows[0].Timestamp.Equal(want) {
+		t.Fatal(rows, err)
 	}
 }
