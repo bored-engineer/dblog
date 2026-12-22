@@ -5,6 +5,7 @@ go 1.24.9
 require (
 	github.com/klauspost/compress v1.17.9
 	github.com/parquet-go/parquet-go v0.32.0
+	github.com/spf13/pflag v1.1.0
 )
 
 require (

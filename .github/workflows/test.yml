@@ -30,5 +30,8 @@ jobs:
             go test -run '^$' -fuzz "^Fuzz${target}$" -fuzztime 30s .
           done
           go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 30s ./pgaudit
+          go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 30s ./autoexplain
+          go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 30s ./statement
+          go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 30s ./connection
           go test -run '^$' -fuzz '^FuzzReader$' -fuzztime 30s ./internal/pgcsv
           go test -run '^$' -fuzz '^FuzzNormalizeNewlines$' -fuzztime 30s ./internal/pgcsv

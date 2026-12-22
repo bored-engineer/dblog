@@ -88,7 +88,7 @@ func TestFormatFlags(t *testing.T) {
 
 	unknown := filepath.Join(dir, "capture")
 	put(t, unknown, textLine)
-	if _, err := runOutput(t, []string{unknown}, "auto", false); err == nil || !strings.Contains(err.Error(), "specify -format") {
+	if _, err := runOutput(t, []string{unknown}, "auto", false); err == nil || !strings.Contains(err.Error(), "specify --format") {
 		t.Fatalf("got %v", err)
 	}
 	if _, err := runOutput(t, []string{unknown}, "text", false); err != nil {

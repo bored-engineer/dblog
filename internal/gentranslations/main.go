@@ -3,14 +3,13 @@
 // It reads the postgres-NN.mo message catalogs a PostgreSQL installation
 // ships, so it needs no gettext tools:
 //
-//	go run ./internal/gentranslations -locale "$(pg_config --localedir)" -o translations.go
+//	go run ./internal/gentranslations --locale "$(pg_config --localedir)" -o translations.go
 package main
 
 import (
 	"bytes"
 	"encoding/binary"
 	"errors"
-	"flag"
 	"fmt"
 	"go/format"
 	"log"
@@ -19,6 +18,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/spf13/pflag"
 )
 
 // The strings elog.c passes through gettext when writing a stderr log.
@@ -39,12 +40,12 @@ var (
 )
 
 func main() {
-	localeDir := flag.String("locale", "", "PostgreSQL locale directory (pg_config --localedir)")
-	catalog := flag.String("catalog", "postgres-18.mo", "catalog file name in each LC_MESSAGES directory")
-	out := flag.String("o", "translations.go", "output file")
-	flag.Parse()
+	localeDir := pflag.String("locale", "", "PostgreSQL locale directory (pg_config --localedir)")
+	catalog := pflag.String("catalog", "postgres-18.mo", "catalog file name in each LC_MESSAGES directory")
+	out := pflag.StringP("out", "o", "translations.go", "output file")
+	pflag.Parse()
 	if *localeDir == "" {
-		flag.Usage()
+		pflag.Usage()
 		os.Exit(2)
 	}
 	paths, err := filepath.Glob(filepath.Join(*localeDir, "*", "LC_MESSAGES", *catalog))

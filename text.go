@@ -11,13 +11,20 @@ import (
 	"github.com/bored-engineer/pglog/internal/pgcsv"
 )
 
-// TextScanner reads stderr logs with one of these log_line_prefix settings:
+// TextScanner reads stderr logs with one of these built-in log_line_prefix
+// settings (or a custom prefix passed to [NewTextScannerWithPrefix]):
 //
 //	"%m [%p] "
 //	"%m [%p] %q%u@%d "
 //	%m:%r:%u@%d:[%p]:
 //	%t:%r:%u@%d:[%p]:
 //	%m:%r:%u@%d:[%p]:%l:%e:%s:%v:%x:%c:%q%a:
+//	"%t [%p]: [%l-1] user=%u,db=%d,app=%a,client=%h "
+//	"%m [%p]: [%l-1] user=%u,db=%d,app=%a,client=%h "
+//	"%m [%p]: [%l-1] db=%d,user=%u "
+//	"%t [%p]: [%l-1] db=%d,user=%u "
+//	%m-%c-%u-%d-%p-%l-
+//	%t-%c-
 //
 // Scan buffers an entry until the next one starts or input ends. It folds
 // tab-indented continuations and auxiliary lines from the same process
@@ -28,6 +35,7 @@ import (
 type TextScanner struct {
 	// Location resolves named zone abbreviations.
 	Location               *time.Location
+	prefix                 *compiledPrefix
 	pendingLine, startLine int64
 	reader                 *bufio.Reader
 	lineBuf                []byte
@@ -97,7 +105,12 @@ func (s *TextScanner) Scan() bool {
 		}
 		s.line++
 
-		entry, err := parseTextLine(line, s.Location)
+		var entry *Entry
+		if s.prefix != nil {
+			entry, err = s.prefix.parseLine(line, s.Location)
+		} else {
+			entry, err = parseTextLine(line, s.Location)
+		}
 		if err != nil {
 			s.err = fmt.Errorf("line %d: %w", s.line, err)
 			break
@@ -429,38 +442,24 @@ func parseTextLine(line string, loc *time.Location) (*Entry, error) {
 	}
 	var entry *Entry
 	if line[end] == ' ' {
-		rest, ok := strings.CutPrefix(line[end:], " [")
-		if !ok {
-			return nil, nil
-		}
-		id, tail, ok := strings.Cut(rest, "] ")
-		if !ok {
-			return nil, nil
-		}
-		pid, err := strconv.Atoi(id)
-		if err != nil || pid < 0 {
-			return nil, nil
-		}
-		head := prefixHead{pid: pid, tail: tail}
-		entry = parseSimpleTail(head)
-		if entry == nil {
-			// %m [%p] %q%u@%d
-			identity, rest, ok := strings.Cut(tail, " ")
-			if !ok {
-				return nil, nil
+		if rest, ok := strings.CutPrefix(line[end:], " ["); ok {
+			if id, tail, ok := strings.Cut(rest, "] "); ok {
+				if pid, err := strconv.Atoi(id); err == nil && pid >= 0 {
+					head := prefixHead{pid: pid, tail: tail}
+					entry = parseSimpleTail(head)
+					if entry == nil {
+						// %m [%p] %q%u@%d
+						if identity, rest, ok := strings.Cut(tail, " "); ok {
+							if i := strings.LastIndexByte(identity, '@'); i >= 0 {
+								head.user, head.database, head.tail = identity[:i], identity[i+1:], rest
+								entry = parseSimpleTail(head)
+							}
+						}
+					}
+				}
 			}
-			i := strings.LastIndexByte(identity, '@')
-			if i < 0 {
-				return nil, nil
-			}
-			head.user, head.database, head.tail = identity[:i], identity[i+1:], rest
-			entry = parseSimpleTail(head)
 		}
-	} else {
-		head, ok := scanPrefixHead(line[end+1:])
-		if !ok {
-			return nil, nil
-		}
+	} else if head, ok := scanPrefixHead(line[end+1:]); ok {
 		entry = parseSimpleTail(head)
 		if entry == nil {
 			var sessionStart *[2]string
@@ -475,6 +474,15 @@ func parseTextLine(line string, loc *time.Location) (*Entry, error) {
 		}
 	}
 	if entry == nil {
+		for _, cp := range extraPrefixes {
+			e, err := cp.parseLine(line, loc)
+			if err != nil {
+				return nil, err
+			}
+			if e != nil {
+				return e, nil
+			}
+		}
 		return nil, nil
 	}
 	normalizeTextEntry(entry)

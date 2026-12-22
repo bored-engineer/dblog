@@ -1,0 +1,108 @@
+package statement
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/bored-engineer/pglog"
+)
+
+func TestParse(t *testing.T) {
+	t.Run("simple statement", func(t *testing.T) {
+		e, ok := Parse(pglog.Entry{ErrorSeverity: "LOG", Message: "statement: SELECT 1"})
+		if !ok || e.Kind != "statement" || e.Duration != nil || e.SQL != "SELECT 1" {
+			t.Fatalf("%+v", e)
+		}
+	})
+
+	t.Run("duration statement", func(t *testing.T) {
+		e, ok := Parse(pglog.Entry{ErrorSeverity: "LOG", Message: "duration: 12.345 ms  statement: SELECT * FROM t"})
+		if !ok || e.Kind != "statement" || e.Duration == nil || *e.Duration != 12345*time.Microsecond || e.SQL != "SELECT * FROM t" {
+			t.Fatalf("%+v", e)
+		}
+	})
+
+	t.Run("standalone duration", func(t *testing.T) {
+		e, ok := Parse(pglog.Entry{ErrorSeverity: "LOG", Message: "duration: 0.456 ms"})
+		if !ok || e.Kind != "duration" || e.Duration == nil || *e.Duration != 456*time.Microsecond || e.SQL != "" {
+			t.Fatalf("%+v", e)
+		}
+	})
+
+	t.Run("extended protocol with parameters", func(t *testing.T) {
+		e, ok := Parse(pglog.Entry{
+			ErrorSeverity: "LOG",
+			Message:       "duration: 3.500 ms  bind s1/p1: SELECT * FROM t WHERE a = $1 AND b = $2 AND c = $3",
+			Detail:        "parameters: $1 = 'it''s, a test', $2 = NULL, $3 = 'ok'",
+		})
+		wantParams := []Parameter{
+			{Name: "$1", Value: "it's, a test"},
+			{Name: "$2", Null: true},
+			{Name: "$3", Value: "ok"},
+		}
+		if !ok || e.Kind != "bind" || e.StatementName != "s1" || e.PortalName != "p1" ||
+			e.Duration == nil || *e.Duration != 3500*time.Microsecond ||
+			!reflect.DeepEqual(e.Parameters, wantParams) {
+			t.Fatalf("%+v", e)
+		}
+	})
+
+	t.Run("parse execute and fetch", func(t *testing.T) {
+		e, ok := Parse(pglog.Entry{ErrorSeverity: "LOG", Message: "parse <unnamed>: SELECT $1"})
+		if !ok || e.Kind != "parse" || e.StatementName != "<unnamed>" || e.SQL != "SELECT $1" {
+			t.Fatalf("%+v", e)
+		}
+		e, ok = Parse(pglog.Entry{ErrorSeverity: "LOG", Message: "execute <unnamed>: SELECT $1"})
+		if !ok || e.Kind != "execute" || e.StatementName != "<unnamed>" || e.PortalName != "" {
+			t.Fatalf("%+v", e)
+		}
+		e, ok = Parse(pglog.Entry{ErrorSeverity: "LOG", Message: "duration: 1.000 ms  execute fetch from s2/cur1: SELECT * FROM big"})
+		if !ok || e.Kind != "execute fetch" || e.StatementName != "s2" || e.PortalName != "cur1" || e.SQL != "SELECT * FROM big" {
+			t.Fatalf("%+v", e)
+		}
+	})
+
+	t.Run("rejects auto_explain and errors", func(t *testing.T) {
+		for _, pg := range []pglog.Entry{
+			{ErrorSeverity: "LOG", Message: "duration: 1.000 ms  plan:\nResult"},
+			{ErrorSeverity: "ERROR", Message: "statement: SELECT 1"},
+			{ErrorSeverity: "LOG", Message: "checkpoint complete"},
+		} {
+			if e, ok := Parse(pg); ok {
+				t.Errorf("accepted %+v -> %+v", pg, e)
+			}
+		}
+	})
+
+	t.Run("real PostgreSQL 18 fixture", func(t *testing.T) {
+		f, err := os.Open(filepath.Join("..", "testdata", "pg18", "verbose", "postgresql.csv"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		s := pglog.NewCSVScanner(f)
+		n := 0
+		for s.Scan() {
+			if _, ok := Parse(s.Entry()); ok {
+				n++
+			}
+		}
+		if s.Err() != nil || n < 10 {
+			t.Fatalf("parsed %d statements, err=%v", n, s.Err())
+		}
+	})
+}
+
+func FuzzParse(f *testing.F) {
+	f.Add("duration: 1.234 ms  execute s1/p1: SELECT $1", "parameters: $1 = 'a''b, c', $2 = NULL")
+	f.Add("statement: SELECT 1", "")
+	f.Fuzz(func(t *testing.T, msg, detail string) {
+		e, ok := Parse(pglog.Entry{ErrorSeverity: "LOG", Message: msg, Detail: detail})
+		if ok && e.Kind == "" {
+			t.Fatalf("empty kind: %+v", e)
+		}
+	})
+}

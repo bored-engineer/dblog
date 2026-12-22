@@ -140,8 +140,11 @@ func TestEmptyFilesAndRealMain(t *testing.T) {
 	}{
 		{nil, 2, "Usage"},
 		{[]string{"-h"}, 0, "Usage"},
-		{[]string{"-format", "bogus", valid}, 2, `unknown -format "bogus"`},
-		{[]string{"-timezone", "Mars/Olympus", valid}, 2, "Mars/Olympus"},
+		{[]string{"--help"}, 0, "Usage"},
+		{[]string{"--bogus"}, 2, "unknown flag"},
+		{[]string{"--format", "bogus", valid}, 2, `unknown --format "bogus"`},
+		{[]string{"--prefix", "%m %Z", valid}, 2, "unsupported log_line_prefix"},
+		{[]string{"--timezone", "Mars/Olympus", valid}, 2, "Mars/Olympus"},
 		{[]string{filepath.Join(dir, "missing.log")}, 1, "missing.log"},
 		{[]string{valid}, 0, ""},
 	} {
@@ -149,6 +152,18 @@ func TestEmptyFilesAndRealMain(t *testing.T) {
 		if code := realMain(tc.args, &stdout, &stderr); code != tc.code || !strings.Contains(stderr.String(), tc.want) {
 			t.Fatalf("%v: exit %d, stderr %q", tc.args, code, stderr.String())
 		}
+	}
+
+	custom := filepath.Join(t.TempDir(), "custom.log")
+	outDir := t.TempDir()
+	put(t, custom, "1784344256.123 [77] alice/shop LOG:  hello custom\n")
+	var stdout, stderr bytes.Buffer
+	if code := realMain([]string{custom, "--prefix", "%n [%p] %u/%d ", "-o", outDir}, &stdout, &stderr); code != 0 {
+		t.Fatalf("custom prefix exit %d: %s", code, stderr.String())
+	}
+	rows := read(t, filepath.Join(outDir, "custom.log"))
+	if len(rows) != 1 || rows[0].PID != 77 || rows[0].User != "alice" || rows[0].Dbname != "shop" || rows[0].Message != "hello custom" {
+		t.Fatalf("%+v", rows)
 	}
 }
 

@@ -9,7 +9,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"io/fs"
@@ -28,12 +27,13 @@ import (
 	kzstd "github.com/klauspost/compress/zstd"
 	"github.com/parquet-go/parquet-go"
 	"github.com/parquet-go/parquet-go/compress/zstd"
+	"github.com/spf13/pflag"
 )
 
 type options struct {
-	format, dir        string
-	force, skipInvalid bool
-	location           *time.Location
+	format, dir, prefix string
+	force, skipInvalid  bool
+	location            *time.Location
 }
 
 func main() {
@@ -41,26 +41,29 @@ func main() {
 }
 
 func realMain(args []string, stdout, stderr io.Writer) int {
-	flags := flag.NewFlagSet("pglog2parquet", flag.ContinueOnError)
+	flags := pflag.NewFlagSet("pglog2parquet", pflag.ContinueOnError)
 	flags.SetOutput(stderr)
 	var o options
-	flags.StringVar(&o.dir, "out", "", "output directory")
+	flags.StringVarP(&o.dir, "out", "o", "", "output directory")
 	zone := flags.String("timezone", "", "IANA zone for named log abbreviations")
 	flags.BoolVar(&o.skipInvalid, "skip-invalid", false, "skip malformed CSV and JSON records")
 	flags.StringVar(&o.format, "format", "auto", "input format (auto, text, csv, json)")
+	flags.StringVar(&o.prefix, "prefix", "", "custom PostgreSQL log_line_prefix for text logs")
 	flags.BoolVar(&o.force, "force", false, "refresh both outputs after conversion, removing stale outputs with no matching records")
 	flags.Usage = func() {
 		fmt.Fprintln(stderr, "Usage: pglog2parquet [options] FILE|DIRECTORY|- ...")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
+		if errors.Is(err, pflag.ErrHelp) {
 			return 0
 		}
+		fmt.Fprintln(stderr, err)
+		flags.Usage()
 		return 2
 	}
 	if !validFormat(o.format) {
-		fmt.Fprintf(stderr, "unknown -format %q\n", o.format)
+		fmt.Fprintf(stderr, "unknown --format %q\n", o.format)
 		flags.Usage()
 		return 2
 	}
@@ -75,6 +78,12 @@ func realMain(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 		o.location = loc
+	}
+	if o.prefix != "" {
+		if _, err := pglog.NewTextScannerWithPrefix(strings.NewReader(""), o.prefix); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	err := run(ctx, flags.Args(), o, stdout)
@@ -151,7 +160,7 @@ func run(ctx context.Context, paths []string, o options, out io.Writer) error {
 			kind = format
 		}
 		if kind == "" {
-			errs = append(errs, fmt.Errorf("%s: unknown extension, specify -format", path))
+			errs = append(errs, fmt.Errorf("%s: unknown extension, specify --format", path))
 			return
 		}
 		matched++
@@ -316,6 +325,9 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 		meta["source.timezone"] = o.location.String()
 	} else {
 		meta["source.timezone"] = "strict"
+	}
+	if kind == "text" && o.prefix != "" {
+		meta["source.prefix"] = o.prefix
 	}
 	if !force && (pg.existing != nil || audit.existing != nil) {
 		if err := raw.preflight(); err != nil {
@@ -550,7 +562,16 @@ func writeParquet(ctx context.Context, src io.Reader, kind, relative string, o o
 	var s pglog.Scanner
 	switch kind {
 	case "text":
-		scanner := pglog.NewTextScanner(src)
+		var scanner *pglog.TextScanner
+		if o.prefix != "" {
+			var err error
+			scanner, err = pglog.NewTextScannerWithPrefix(src, o.prefix)
+			if err != nil {
+				return convertStats{}, err
+			}
+		} else {
+			scanner = pglog.NewTextScanner(src)
+		}
 		scanner.Location = o.location
 		s = scanner
 	case "csv":
