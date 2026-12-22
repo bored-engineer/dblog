@@ -26,9 +26,9 @@ import (
 	_ "time/tzdata" // --timezone works without a system zone database
 
 	"github.com/bored-engineer/mysqllog"
+	mysqlparquet "github.com/bored-engineer/mysqllog/parquet"
 	kzstd "github.com/klauspost/compress/zstd"
 	"github.com/parquet-go/parquet-go"
-	"github.com/parquet-go/parquet-go/compress/zstd"
 	"github.com/spf13/pflag"
 )
 
@@ -550,25 +550,26 @@ func convert(path, display, dst, kind, relative string, o options, repaired *int
 		s := mysqllog.NewAuditScanner(input)
 		s.SkipInvalid = o.skipInvalid
 		s.Location = o.location
-		n, err = write(tmp, raw, meta, s, auditBloomFilters, func() auditRecord {
-			e := s.Entry()
-			repairUTF8(repaired,
-				&e.ServerHost, &e.Username, &e.Host, &e.Operation, &e.Database, &e.Object, &e.ExtraFields,
-				&e.Class, &e.SQLCommand, &e.IP, &e.OSUser, &e.ProxyUser)
-			return makeAuditRecord(e, relative, s.Line())
+		n, err = write(tmp, raw, meta, s, mysqlparquet.AuditWriterOptions(), func() mysqlparquet.AuditRow {
+			r, rep := mysqlparquet.NewAuditRow(s.Entry(), relative, s.Line())
+			if rep {
+				(*repaired)++
+			}
+			return r
 		})
 		skipped = s.Skipped()
 	} else {
 		s := mysqllog.NewScanner(input, "mysql-"+kind)
 		s.SkipInvalid = o.skipInvalid
 		s.Location = o.location
+		opts := mysqlparquet.Options{KeepRaw: o.keepRaw}
 		switch kind {
 		case "general":
-			n, err = writeEntries(tmp, raw, meta, s, relative, o.keepRaw, repaired, generalBloomFilters, makeGeneralRecord)
+			n, err = writeEntries(tmp, raw, meta, s, relative, opts, repaired, mysqlparquet.GeneralWriterOptions(), mysqlparquet.NewGeneralRow)
 		case "slow":
-			n, err = writeEntries(tmp, raw, meta, s, relative, o.keepRaw, repaired, slowBloomFilters, makeSlowRecord)
+			n, err = writeEntries(tmp, raw, meta, s, relative, opts, repaired, mysqlparquet.SlowWriterOptions(), mysqlparquet.NewSlowRow)
 		default:
-			n, err = writeEntries(tmp, raw, meta, s, relative, o.keepRaw, repaired, errorBloomFilters, makeErrorRecord)
+			n, err = writeEntries(tmp, raw, meta, s, relative, opts, repaired, mysqlparquet.ErrorWriterOptions(), mysqlparquet.NewErrorRow)
 		}
 		skipped = s.Skipped()
 	}
@@ -637,45 +638,19 @@ type scanner interface {
 	Err() error
 }
 
-var (
-	errorBloomFilters = parquet.BloomFilters(
-		parquet.SplitBlockFilter(10, "thread_id"),
-		parquet.SplitBlockFilter(10, "error_code"),
-		parquet.SplitBlockFilter(10, "err_symbol"),
-		parquet.SplitBlockFilter(10, "user_host"),
-	)
-	generalBloomFilters = parquet.BloomFilters(
-		parquet.SplitBlockFilter(10, "thread_id"),
-	)
-	slowBloomFilters = parquet.BloomFilters(
-		parquet.SplitBlockFilter(10, "thread_id"),
-		parquet.SplitBlockFilter(10, "user_host"),
-		parquet.SplitBlockFilter(10, "database"),
-	)
-	auditBloomFilters = parquet.BloomFilters(
-		parquet.SplitBlockFilter(10, "username"),
-		parquet.SplitBlockFilter(10, "host"),
-		parquet.SplitBlockFilter(10, "ip"),
-		parquet.SplitBlockFilter(10, "connection_id"),
-		parquet.SplitBlockFilter(10, "database"),
-	)
-)
-
-func writeEntries[T any](dst io.Writer, raw *sourceReader, meta metadata, s *mysqllog.Scanner, relative string, keepRaw bool, repaired *int, filters parquet.WriterOption, makeRow func(mysqllog.Entry, string, int64) T) (int, error) {
-	return write(dst, raw, meta, s, filters, func() T {
-		e := s.Entry()
-		if !keepRaw {
-			e.Raw = ""
+func writeEntries[T any](dst io.Writer, raw *sourceReader, meta metadata, s *mysqllog.Scanner, relative string, opts mysqlparquet.Options, repaired *int, writerOpts []parquet.WriterOption, makeRow func(mysqllog.Entry, string, int64, mysqlparquet.Options) (T, bool)) (int, error) {
+	return write(dst, raw, meta, s, writerOpts, func() T {
+		r, rep := makeRow(s.Entry(), relative, s.Line(), opts)
+		if rep {
+			(*repaired)++
 		}
-		repairUTF8(repaired,
-			&e.Stream, &e.ThreadID, &e.Severity, &e.Code, &e.Component, &e.Command, &e.UserHost, &e.Message, &e.Raw,
-			&e.ErrSymbol, &e.SQLState, &e.SourceFile, &e.Function, &e.Database)
-		return makeRow(e, relative, s.Line())
+		return r
 	})
 }
 
-func write[T any](dst io.Writer, raw *sourceReader, meta metadata, s scanner, filters parquet.WriterOption, current func() T) (int, error) {
-	w := parquet.NewGenericWriter[T](dst, parquet.CreatedBy(repository, version, revision), parquet.Compression(&zstd.Codec{}), parquet.MaxRowsPerRowGroup(128*1024), filters)
+func write[T any](dst io.Writer, raw *sourceReader, meta metadata, s scanner, writerOpts []parquet.WriterOption, current func() T) (int, error) {
+	opts := append([]parquet.WriterOption{parquet.CreatedBy(repository, version, revision)}, writerOpts...)
+	w := parquet.NewGenericWriter[T](dst, opts...)
 	var buf [1]T
 	var start int64
 	n := 0
@@ -713,18 +688,4 @@ func checkInput(path string, before os.FileInfo) error {
 		return errors.New("input changed during conversion")
 	}
 	return nil
-}
-
-func repairUTF8(count *int, fields ...*string) {
-	changed := false
-	for _, field := range fields {
-		v := strings.ToValidUTF8(*field, "�")
-		if v != *field {
-			*field = v
-			changed = true
-		}
-	}
-	if changed {
-		(*count)++
-	}
 }

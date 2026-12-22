@@ -18,6 +18,22 @@ const (
 	SlowLog    = "mysql-slow"
 )
 
+// MySQL error log severity levels.
+const (
+	SeveritySystem  = "System"
+	SeverityError   = "ERROR"
+	SeverityWarning = "Warning"
+	SeverityNote    = "Note"
+)
+
+// MySQL log_sink_json numeric priority levels.
+const (
+	PrioritySystem  int32 = 0
+	PriorityError   int32 = 1
+	PriorityWarning int32 = 2
+	PriorityInfo    int32 = 3
+)
+
 // maxRecord limits both physical lines and multiline records.
 var maxRecord = 64 << 20
 

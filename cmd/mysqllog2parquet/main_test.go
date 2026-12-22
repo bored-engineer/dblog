@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	mysqlparquet "github.com/bored-engineer/mysqllog/parquet"
 	"github.com/parquet-go/parquet-go"
 )
 
@@ -55,12 +56,12 @@ func TestDirectory(t *testing.T) {
 		path := filepath.Join(dir, name)
 		switch detect(name) {
 		case "audit":
-			rows, err := parquet.ReadFile[auditRecord](path + ".mysql_audit.parquet")
+			rows, err := parquet.ReadFile[mysqlparquet.AuditRow](path + ".mysql_audit.parquet")
 			if err != nil || len(rows) != 1 || rows[0].Object != "'SELECT 1,2'" || rows[0].ReturnCode != 0 {
 				t.Fatal(name, rows, err)
 			}
 		case "slow":
-			rows, err := parquet.ReadFile[slowRecord](path + ".mysql_slow.parquet")
+			rows, err := parquet.ReadFile[mysqlparquet.SlowRow](path + ".mysql_slow.parquet")
 			if err != nil || len(rows) == 0 {
 				t.Fatal(name, err)
 			}
@@ -69,12 +70,12 @@ func TestDirectory(t *testing.T) {
 				t.Fatal(e)
 			}
 		case "general":
-			rows, err := parquet.ReadFile[generalRecord](path + ".mysql_general.parquet")
+			rows, err := parquet.ReadFile[mysqlparquet.GeneralRow](path + ".mysql_general.parquet")
 			if err != nil || len(rows) != 1 || rows[0].Command != "Query" || rows[0].Raw != "" || rows[0].ThreadID == nil || *rows[0].ThreadID != 42 {
 				t.Fatal(name, rows, err)
 			}
 		case "error":
-			rows, err := parquet.ReadFile[errorRecord](path + ".mysql_error.parquet")
+			rows, err := parquet.ReadFile[mysqlparquet.ErrorRow](path + ".mysql_error.parquet")
 			if err != nil || len(rows) == 0 || rows[0].Timestamp.Nanosecond() != 123456000 {
 				t.Fatal(name, rows, err)
 			}
@@ -197,7 +198,7 @@ func TestJSONConversion(t *testing.T) {
 			if err := run([]string{root}, options{format: format}, io.Discard); err != nil {
 				t.Fatal(err)
 			}
-			rows, err := parquet.ReadFile[errorRecord](path + ".mysql_error.parquet")
+			rows, err := parquet.ReadFile[mysqlparquet.ErrorRow](path + ".mysql_error.parquet")
 			if err != nil || len(rows) != 1 {
 				t.Fatal(rows, err)
 			}
@@ -279,11 +280,11 @@ func TestTextAndAuditLocations(t *testing.T) {
 	if !strings.Contains(out.String(), "skipped 1 unrecognized lines") {
 		t.Fatalf("missing skipped unrecognized lines notice: %s", out.String())
 	}
-	entries, err := parquet.ReadFile[generalRecord](text + ".mysql_general.parquet")
+	entries, err := parquet.ReadFile[mysqlparquet.GeneralRow](text + ".mysql_general.parquet")
 	if err != nil || len(entries) != 2 || entries[0].Line != 2 || entries[1].Line != 4 || entries[0].File != "mysql-general.log" || entries[0].Raw != "" {
 		t.Fatal(entries, err)
 	}
-	audits, err := parquet.ReadFile[auditRecord](audit + ".mysql_audit.parquet")
+	audits, err := parquet.ReadFile[mysqlparquet.AuditRow](audit + ".mysql_audit.parquet")
 	if err != nil || len(audits) != 1 || audits[0].Line != 2 || audits[0].File != "server_audit.log.01" {
 		t.Fatal(audits, err)
 	}
@@ -371,7 +372,7 @@ func TestSymlinkedArguments(t *testing.T) {
 	if err := run([]string{filepath.Join(dir, "dirlink")}, options{format: "auto"}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := parquet.ReadFile[errorRecord](filepath.Join(logs, "mysql-error.log.mysql_error.parquet"))
+	rows, err := parquet.ReadFile[mysqlparquet.ErrorRow](filepath.Join(logs, "mysql-error.log.mysql_error.parquet"))
 	if err != nil || len(rows) != 1 || rows[0].File != "mysql-error.log" {
 		t.Fatal(rows, err)
 	}
@@ -456,7 +457,7 @@ func TestForceReplaces(t *testing.T) {
 	if err != nil || os.SameFile(before, after) {
 		t.Fatal("force did not replace output", err)
 	}
-	rows, err := parquet.ReadFile[errorRecord](path + ".mysql_error.parquet")
+	rows, err := parquet.ReadFile[mysqlparquet.ErrorRow](path + ".mysql_error.parquet")
 	if err != nil || len(rows) != 2 || len(names(t, dir)) != 2 {
 		t.Fatal(rows, err, names(t, dir))
 	}
@@ -504,7 +505,7 @@ func TestSkipInvalidFlag(t *testing.T) {
 	if err := run([]string{dir}, options{format: "auto", skipInvalid: true}, &out); err != nil || strings.Count(out.String(), "(1 records, 1 invalid skipped)") != 2 {
 		t.Fatal(err, out.String())
 	}
-	rows, err := parquet.ReadFile[auditRecord](audit + ".mysql_audit.parquet")
+	rows, err := parquet.ReadFile[mysqlparquet.AuditRow](audit + ".mysql_audit.parquet")
 	if err != nil || len(rows) != 1 || rows[0].Line != 2 {
 		t.Fatal(rows, err)
 	}
@@ -548,15 +549,15 @@ func TestTimezoneFlag(t *testing.T) {
 		t.Fatal(code, stderr.String())
 	}
 	tenUTC := time.Date(2016, 1, 1, 10, 0, 0, 0, time.UTC)
-	errRows, err := parquet.ReadFile[errorRecord](filepath.Join(outDir, "mysql-error.log.mysql_error.parquet"))
+	errRows, err := parquet.ReadFile[mysqlparquet.ErrorRow](filepath.Join(outDir, "mysql-error.log.mysql_error.parquet"))
 	if err != nil || len(errRows) != 2 || !errRows[0].Timestamp.Equal(tenUTC) || !errRows[1].Timestamp.Equal(tenUTC.Add(2*time.Hour)) {
 		t.Fatal(errRows, err)
 	}
-	slowRows, err := parquet.ReadFile[slowRecord](filepath.Join(outDir, "mysql-slowquery.log.mysql_slow.parquet"))
+	slowRows, err := parquet.ReadFile[mysqlparquet.SlowRow](filepath.Join(outDir, "mysql-slowquery.log.mysql_slow.parquet"))
 	if err != nil || len(slowRows) != 2 || !slowRows[0].Timestamp.Equal(tenUTC) || !slowRows[1].Timestamp.Equal(tenUTC) || slowRows[1].Message != "SELECT 2;" {
 		t.Fatal(slowRows, err)
 	}
-	audits, err := parquet.ReadFile[auditRecord](filepath.Join(outDir, "server_audit.log.mysql_audit.parquet"))
+	audits, err := parquet.ReadFile[mysqlparquet.AuditRow](filepath.Join(outDir, "server_audit.log.mysql_audit.parquet"))
 	if err != nil || len(audits) != 1 || !audits[0].Timestamp.Equal(tenUTC) {
 		t.Fatal(audits, err)
 	}
@@ -603,7 +604,7 @@ func TestParseZone(t *testing.T) {
 	if code := realMain([]string{"--timezone", "-08:00", errLog}, &stdout, &stderr); code != 0 {
 		t.Fatal(code, stderr.String())
 	}
-	rows, err := parquet.ReadFile[errorRecord](errLog + ".mysql_error.parquet")
+	rows, err := parquet.ReadFile[mysqlparquet.ErrorRow](errLog + ".mysql_error.parquet")
 	want := time.Date(2016, 1, 1, 20, 0, 0, 0, time.UTC)
 	if err != nil || len(rows) != 1 || !rows[0].Timestamp.Equal(want) {
 		t.Fatal(rows, err)

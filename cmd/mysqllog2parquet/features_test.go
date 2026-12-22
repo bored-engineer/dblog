@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	mysqlparquet "github.com/bored-engineer/mysqllog/parquet"
 	"github.com/klauspost/compress/zstd"
 	"github.com/parquet-go/parquet-go"
 )
@@ -31,7 +32,7 @@ func TestJSONDiscovery(t *testing.T) {
 		t.Fatal(out.String())
 	}
 	for _, name := range []string{"big.json", "partial.json.1"} {
-		rows, err := parquet.ReadFile[errorRecord](filepath.Join(dst, name+".mysql_error.parquet"))
+		rows, err := parquet.ReadFile[mysqlparquet.ErrorRow](filepath.Join(dst, name+".mysql_error.parquet"))
 		if err != nil || len(rows) != 1 {
 			t.Fatalf("%s: %v (%d rows)", name, err, len(rows))
 		}
@@ -66,7 +67,7 @@ func TestCompressionAndRepair(t *testing.T) {
 	if strings.Count(out.String(), "(1 records)") != 3 || !strings.Contains(out.String(), "invalid UTF-8") {
 		t.Fatal(out.String())
 	}
-	rows, err := parquet.ReadFile[errorRecord](filepath.Join(dir, "mysqld.log.mysql_error.parquet"))
+	rows, err := parquet.ReadFile[mysqlparquet.ErrorRow](filepath.Join(dir, "mysqld.log.mysql_error.parquet"))
 	if err != nil || len(rows) != 1 || !strings.Contains(rows[0].Message, "�") {
 		t.Fatalf("%v %v", rows, err)
 	}
@@ -96,7 +97,7 @@ func TestStdin(t *testing.T) {
 	if err := run([]string{"-"}, options{format: "error", dir: dir}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := parquet.ReadFile[errorRecord](filepath.Join(dir, "stdin.mysql_error.parquet"))
+	rows, err := parquet.ReadFile[mysqlparquet.ErrorRow](filepath.Join(dir, "stdin.mysql_error.parquet"))
 	if err != nil || len(rows) != 1 || rows[0].File != "stdin" {
 		t.Fatalf("%v %v", rows, err)
 	}
@@ -132,7 +133,7 @@ func TestDetectEdgeCasesAndMultiStreamBzip2(t *testing.T) {
 	if err := run([]string{path}, options{format: "auto"}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := parquet.ReadFile[errorRecord](path + ".mysql_error.parquet")
+	rows, err := parquet.ReadFile[mysqlparquet.ErrorRow](path + ".mysql_error.parquet")
 	if err != nil || len(rows) != 2 {
 		t.Fatalf("got %d rows, err=%v", len(rows), err)
 	}
@@ -165,7 +166,7 @@ func TestEnterpriseAndPerconaAuditDiscovery(t *testing.T) {
 		{"percona.jsonl", "SELECT 2", "select"},
 		{"audit_log.xml", "INSERT INTO t VALUES (1)", "insert"},
 	} {
-		rows, err := parquet.ReadFile[auditRecord](filepath.Join(dst, tc.file+".mysql_audit.parquet"))
+		rows, err := parquet.ReadFile[mysqlparquet.AuditRow](filepath.Join(dst, tc.file+".mysql_audit.parquet"))
 		if err != nil || len(rows) != 1 || rows[0].Object != tc.obj || rows[0].SQLCommand != tc.cmd {
 			t.Fatalf("%s: rows=%+v err=%v", tc.file, rows, err)
 		}
@@ -247,7 +248,7 @@ func TestRemoveSourceAndParallelJobs(t *testing.T) {
 		if _, err := os.Stat(src); !os.IsNotExist(err) {
 			t.Errorf("%s was not removed", src)
 		}
-		rows, err := parquet.ReadFile[errorRecord](src + ".mysql_error.parquet")
+		rows, err := parquet.ReadFile[mysqlparquet.ErrorRow](src + ".mysql_error.parquet")
 		if err != nil || len(rows) != 1 || rows[0].Message != "a" {
 			t.Errorf("%s: rows=%+v err=%v", src, rows, err)
 		}

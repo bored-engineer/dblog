@@ -94,14 +94,14 @@ func (s *Scanner) scanJSON() bool {
 		}
 		if event.Priority != nil && e.Severity == "" {
 			switch *event.Priority {
-			case 0:
-				e.Severity = "System"
-			case 1:
-				e.Severity = "ERROR"
-			case 2:
-				e.Severity = "Warning"
-			case 3:
-				e.Severity = "Note"
+			case PrioritySystem:
+				e.Severity = SeveritySystem
+			case PriorityError:
+				e.Severity = SeverityError
+			case PriorityWarning:
+				e.Severity = SeverityWarning
+			case PriorityInfo:
+				e.Severity = SeverityNote
 			}
 		}
 		if event.User != "" || event.Host != "" {

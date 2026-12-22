@@ -22,7 +22,7 @@ mysqllog2parquet --format json -o ./parquet - < error.json
 
 ### Formats and outputs
 
-Each input file writes one Parquet file beside the source (or under `--out` / `-o`, preserving relative paths) using a schema specific to the log type ([row.go](cmd/mysqllog2parquet/row.go)):
+Each input file writes one Parquet file beside the source (or under `--out` / `-o`, preserving relative paths) using a schema specific to the log type ([parquet/row.go](parquet/row.go)):
 
 | Format | Recognized filenames | Output suffix |
 | --- | --- | --- |
@@ -62,7 +62,7 @@ With `--format FORMAT -`, stdin is written to `stdin.<suffix>`. Reruns skip file
 
 ## Go library
 
-The parser package has zero third-party dependencies (standard library only): `NewScanner` (`ErrorLog`, `GeneralLog`, `SlowLog`, `JSONLog`) and `NewAuditScanner`.
+The parser package has zero third-party dependencies (standard library only): `NewScanner` (`ErrorLog`, `GeneralLog`, `SlowLog`, `JSONLog`) and `NewAuditScanner`. The `mysqllog/parquet` subpackage exports the Parquet row schemas (`ErrorRow`, `GeneralRow`, `SlowRow`, `AuditRow`) and `parquet-go` writer options used by `mysqllog2parquet`.
 
 ```go
 s := mysqllog.NewScanner(r, mysqllog.SlowLog)

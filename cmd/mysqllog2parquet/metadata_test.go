@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"fmt"
+	mysqlparquet "github.com/bored-engineer/mysqllog/parquet"
 	"github.com/parquet-go/parquet-go"
 	"os"
 	"path/filepath"
@@ -128,7 +129,7 @@ func TestRerunSettings(t *testing.T) {
 		}
 		dst := path + ".mysql_audit.parquet"
 		verifyFooter(t, dst, []byte(data))
-		rows, err := parquet.ReadFile[auditRecord](dst)
+		rows, err := parquet.ReadFile[mysqlparquet.AuditRow](dst)
 		if err != nil || len(rows) != 1 {
 			t.Fatal(rows, err)
 		}
@@ -151,7 +152,7 @@ func TestKeepRawFlagAndProvenance(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, stderr.String())
 	}
 	dst := path + ".mysql_error.parquet"
-	rows, err := parquet.ReadFile[errorRecord](dst)
+	rows, err := parquet.ReadFile[mysqlparquet.ErrorRow](dst)
 	if err != nil || len(rows) != 1 || rows[0].Raw != "" {
 		t.Fatalf("default raw: %+v err=%v", rows, err)
 	}
@@ -169,7 +170,7 @@ func TestKeepRawFlagAndProvenance(t *testing.T) {
 	if err != nil || os.SameFile(firstStat, secondStat) || strings.HasPrefix(stdout.String(), "skipped ") {
 		t.Fatalf("keep-raw change did not rebuild output: %q", stdout.String())
 	}
-	rows, err = parquet.ReadFile[errorRecord](dst)
+	rows, err = parquet.ReadFile[mysqlparquet.ErrorRow](dst)
 	if err != nil || len(rows) != 1 || rows[0].Raw != strings.TrimSpace(errorLine) {
 		t.Fatalf("keep-raw: %+v err=%v", rows, err)
 	}
