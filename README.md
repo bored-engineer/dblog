@@ -41,13 +41,13 @@ The text scanner groups continuation lines and fields such as DETAIL and STATEME
 
 ## Convert to Parquet
 
-Build with Go 1.24.9 or later.
+Install with Go 1.24.9 or later.
 
 ```sh
-go build ./cmd/pglog2parquet
-./pglog2parquet ./logs
-./pglog2parquet --format csv ./export
-./pglog2parquet --format json -o ./parquet - < db.json
+go install github.com/bored-engineer/pglog/cmd/pglog2parquet@latest
+pglog2parquet ./logs
+pglog2parquet --format csv ./export
+pglog2parquet --format json -o ./parquet - < db.json
 ```
 
 The command scans directories recursively. It detects gzip, Zstandard and bzip2 by content
