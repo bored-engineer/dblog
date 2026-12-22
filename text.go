@@ -28,18 +28,19 @@ import (
 type TextScanner struct {
 	// Location resolves named zone abbreviations.
 	Location               *time.Location
-	pendingLine, startLine int
+	pendingLine, startLine int64
 	reader                 *bufio.Reader
 	lineBuf                []byte
 	pending                *Entry
 	// field receives buffered continuations, or is nil if none are expected.
-	field   *string
-	buf     strings.Builder
-	entry   Entry
-	err     error
-	eof     bool
-	line    int
-	skipped int
+	field    *string
+	buf      strings.Builder
+	recBytes int
+	entry    Entry
+	err      error
+	eof      bool
+	line     int64
+	skipped  int64
 }
 
 var _ Scanner = (*TextScanner)(nil)
@@ -51,12 +52,14 @@ func NewTextScanner(r io.Reader) *TextScanner {
 	return s
 }
 
+// Reset discards buffered data and starts reading from r.
 func (s *TextScanner) Reset(r io.Reader) {
-	s.reader = bufio.NewReaderSize(pgcsv.NormalizeNewlines(r), 64*1024)
+	s.reader = bufio.NewReaderSize(pgcsv.NormalizeNewlines(stripBOM(r)), 64*1024)
 	s.lineBuf = s.lineBuf[:0]
 	s.pending = nil
 	s.field = nil
 	s.buf.Reset()
+	s.recBytes = 0
 	s.entry = Entry{}
 	s.err = nil
 	s.eof = false
@@ -67,12 +70,14 @@ func (s *TextScanner) Reset(r io.Reader) {
 }
 
 // Skipped counts unrecognized lines outside continuations.
-func (s *TextScanner) Skipped() int {
+func (s *TextScanner) Skipped() int64 {
 	return s.skipped
 }
 
-// Line returns the first physical line of the current entry.
-func (s *TextScanner) Line() int { return s.startLine }
+// Line returns the one-based first physical line of the current entry.
+func (s *TextScanner) Line() int64 { return s.startLine }
+
+// Scan advances to the next entry and reports whether one was read.
 func (s *TextScanner) Scan() bool {
 	if s.err != nil {
 		return false
@@ -84,6 +89,9 @@ func (s *TextScanner) Scan() bool {
 			s.eof = true
 			if err != io.EOF {
 				s.err = fmt.Errorf("failed to scan text log after line %d: %w", s.line, err)
+				s.pending = nil
+				s.flush()
+				return false
 			}
 			break
 		}
@@ -95,7 +103,12 @@ func (s *TextScanner) Scan() bool {
 			break
 		}
 		if entry != nil {
-			if s.fold(entry) {
+			if ok, err := s.fold(entry, len(line)); err != nil {
+				s.err = err
+				s.pending = nil
+				s.flush()
+				return false
+			} else if ok {
 				continue
 			}
 			prev := s.pending
@@ -103,6 +116,7 @@ func (s *TextScanner) Scan() bool {
 			s.pendingLine = s.line
 			s.flush()
 			s.pending = entry
+			s.recBytes = len(line)
 			s.startField(&entry.Message, entry.Message)
 			if prev != nil {
 				finishTextEntry(prev)
@@ -113,6 +127,13 @@ func (s *TextScanner) Scan() bool {
 		}
 
 		if rest, ok := strings.CutPrefix(line, "\t"); ok && s.field != nil {
+			if s.recBytes+1+len(line) > maxRecord {
+				s.err = fmt.Errorf("line %d: text log entry starting at line %d exceeds maximum size", s.line, s.pendingLine)
+				s.pending = nil
+				s.flush()
+				return false
+			}
+			s.recBytes += 1 + len(line)
 			s.buf.WriteByte('\n')
 			s.buf.WriteString(rest)
 			continue
@@ -137,21 +158,31 @@ func (s *TextScanner) readLine() (string, error) {
 	s.lineBuf = s.lineBuf[:0]
 	for {
 		chunk, err := s.reader.ReadSlice('\n')
+		if len(s.lineBuf)+len(chunk) > maxRecord+1 {
+			return "", fmt.Errorf("line exceeds maximum size")
+		}
 		s.lineBuf = append(s.lineBuf, chunk...)
 		switch err {
 		case bufio.ErrBufferFull:
 			continue
 		case nil:
-			line := string(s.lineBuf[:len(s.lineBuf)-1])
+			line := s.lineBuf[:len(s.lineBuf)-1]
+			if len(line) > maxRecord {
+				return "", fmt.Errorf("line exceeds maximum size")
+			}
+			out := string(line)
 			s.trimLineBuf()
-			return line, nil
+			return out, nil
 		case io.EOF:
 			if len(s.lineBuf) == 0 {
 				return "", io.EOF
 			}
-			line := string(s.lineBuf)
+			if len(s.lineBuf) > maxRecord {
+				return "", fmt.Errorf("line exceeds maximum size")
+			}
+			out := string(s.lineBuf)
 			s.trimLineBuf()
-			return line, nil
+			return out, nil
 		default:
 			return "", err
 		}
@@ -178,10 +209,10 @@ func (s *TextScanner) flush() {
 	s.buf.Reset()
 }
 
-func (s *TextScanner) fold(aux *Entry) bool {
+func (s *TextScanner) fold(aux *Entry, lineLen int) (bool, error) {
 	p := s.pending
 	if p == nil || p.Pid != aux.Pid {
-		return false
+		return false, nil
 	}
 	var field *string
 	switch aux.ErrorSeverity {
@@ -198,12 +229,20 @@ func (s *TextScanner) fold(aux *Entry) bool {
 	case "BACKTRACE":
 		field = &p.Backtrace
 	case "LOCATION":
+		if s.recBytes+1+lineLen > maxRecord {
+			return false, fmt.Errorf("line %d: text log entry starting at line %d exceeds maximum size", s.line, s.pendingLine)
+		}
+		s.recBytes += 1 + lineLen
 		s.flush()
 		p.FuncName, p.FileName, p.FileLineNum = parseLocation(aux.Message)
-		return true
+		return true, nil
 	default:
-		return false
+		return false, nil
 	}
+	if s.recBytes+1+lineLen > maxRecord {
+		return false, fmt.Errorf("line %d: text log entry starting at line %d exceeds maximum size", s.line, s.pendingLine)
+	}
+	s.recBytes += 1 + lineLen
 	// Flush first so a repeated field sees its own buffered value.
 	s.flush()
 	value := aux.Message
@@ -211,14 +250,16 @@ func (s *TextScanner) fold(aux *Entry) bool {
 		value = *field + "\n" + value
 	}
 	s.startField(field, value)
-	return true
+	return true, nil
 }
 
+// Entry returns the entry read by the last successful Scan.
 func (s *TextScanner) Entry() Entry {
 	return s.entry
 }
 
-func (s *TextScanner) Error() error {
+// Err returns the first error that stopped scanning, or nil at end of input.
+func (s *TextScanner) Err() error {
 	return s.err
 }
 
@@ -348,13 +389,21 @@ func scanPrefixHead(s string) (h prefixHead, ok bool) {
 	}
 
 	var remote, userDB string
-	if i := strings.Index(head, "):"); i >= 0 {
-		remote, userDB = head[:i+1], head[i+2:]
-	} else if r, rest, ok := strings.Cut(head, ":"); ok {
-		// No port: an empty value for background processes, or "[local]".
-		remote, userDB = r, rest
-	} else {
-		return prefixHead{}, false
+	switch {
+	case strings.HasPrefix(head, ":") && !strings.HasPrefix(head, "::"):
+		// Empty %r (background process or no remote host); IPv6 starts with "::".
+		remote, userDB = "", head[1:]
+	case strings.HasPrefix(head, "[local]:"):
+		// Unix socket connection with no port.
+		remote, userDB = "[local]", head[len("[local]:"):]
+	default:
+		if i := strings.Index(head, "):"); i >= 0 {
+			remote, userDB = head[:i+1], head[i+2:]
+		} else if r, rest, ok := strings.Cut(head, ":"); ok {
+			remote, userDB = r, rest
+		} else {
+			return prefixHead{}, false
+		}
 	}
 
 	at := strings.LastIndexByte(userDB, '@')

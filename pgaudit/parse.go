@@ -37,6 +37,10 @@ type Entry struct {
 
 // Parse returns false for ordinary messages and malformed audit records.
 func Parse(pg pglog.Entry) (Entry, bool) {
+	// pgaudit.log_level only permits debug1..5, info, notice, warning, and log.
+	if !allowedAuditSeverity(pg.ErrorSeverity) {
+		return Entry{}, false
+	}
 	payload, ok := strings.CutPrefix(strings.TrimLeft(pg.Message, " \t"), "AUDIT: ")
 	if !ok || (!strings.HasPrefix(payload, "SESSION,") && !strings.HasPrefix(payload, "OBJECT,")) {
 		return Entry{}, false
@@ -69,4 +73,16 @@ func Parse(pg pglog.Entry) (Entry, bool) {
 		e.Rows = &n
 	}
 	return e, true
+}
+
+func allowedAuditSeverity(sev string) bool {
+	switch sev {
+	case "", "LOG", "INFO", "NOTICE", "WARNING", "DEBUG", "DEBUG1", "DEBUG2", "DEBUG3", "DEBUG4", "DEBUG5":
+		return true
+	case "ERROR", "FATAL", "PANIC", "DETAIL", "HINT", "CONTEXT", "STATEMENT", "QUERY", "LOCATION", "BACKTRACE":
+		return false
+	default:
+		// Preserve compatibility with ambiguous localized severities (e.g. Georgian NOTICE/WARNING).
+		return true
+	}
 }

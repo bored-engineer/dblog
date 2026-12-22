@@ -65,7 +65,7 @@ func FuzzTextScanner(f *testing.F) {
 				t.Fatalf("negative pid %d", e.Pid)
 			}
 		}
-		if s.Skipped() > strings.Count(input, "\n")+1 {
+		if s.Skipped() > int64(strings.Count(input, "\n")+1) {
 			t.Fatalf("skipped %d lines of %q", s.Skipped(), input)
 		}
 	})
@@ -78,7 +78,7 @@ func FuzzCSVScanner(f *testing.F) {
 		for _, skip := range []bool{false, true} {
 			s := NewCSVScanner(strings.NewReader(input))
 			s.SkipInvalid = skip
-			last := 0
+			var last int64
 			for s.Scan() {
 				if s.Line() < 1 || s.Line() < last {
 					t.Fatalf("line %d after %d", s.Line(), last)
@@ -97,7 +97,7 @@ func FuzzJSONScanner(f *testing.F) {
 		for _, skip := range []bool{false, true} {
 			s := NewJSONScanner(strings.NewReader(input))
 			s.SkipInvalid = skip
-			last := 0
+			var last int64
 			for s.Scan() {
 				if s.Line() < 1 || s.Line() < last {
 					t.Fatalf("line %d after %d", s.Line(), last)

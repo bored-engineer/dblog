@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -46,9 +47,11 @@ const (
 
 // CSVScanner reads csvlog records and translates severities to English.
 type CSVScanner struct {
-	Location           *time.Location
+	// Location resolves named zone abbreviations.
+	Location *time.Location
+	// SkipInvalid skips and counts malformed CSV records instead of stopping.
 	SkipInvalid        bool
-	skipped, startLine int
+	skipped, startLine int64
 	reader             *pgcsv.Reader
 	entry              Entry
 	err                error
@@ -63,14 +66,17 @@ func NewCSVScanner(r io.Reader) *CSVScanner {
 	return s
 }
 
+// Reset discards buffered data and starts reading from r.
 func (s *CSVScanner) Reset(r io.Reader) {
-	s.reader = pgcsv.NewReader(pgcsv.NormalizeNewlines(r))
+	s.reader = pgcsv.NewReader(pgcsv.NormalizeNewlines(stripBOM(r)))
+	s.reader.MaxRecordSize = maxRecord
 	s.entry = Entry{}
 	s.err = nil
 	s.skipped = 0
 	s.startLine = 0
 }
 
+// Scan advances to the next record and reports whether one was read.
 func (s *CSVScanner) Scan() bool {
 	if s.err != nil {
 		return false
@@ -107,11 +113,13 @@ func (s *CSVScanner) Scan() bool {
 	}
 }
 
+// Entry returns the record read by the last successful Scan.
 func (s *CSVScanner) Entry() Entry {
 	return s.entry
 }
 
-func (s *CSVScanner) Error() error {
+// Err returns the first error that stopped scanning, or nil at end of input.
+func (s *CSVScanner) Err() error {
 	return s.err
 }
 
@@ -218,21 +226,29 @@ func parseIntField(s string) (int, error) {
 	if s == "" {
 		return 0, nil
 	}
-	return strconv.Atoi(s)
+	v, err := strconv.Atoi(s)
+	if err != nil {
+		return 0, errors.New("invalid integer")
+	}
+	return v, nil
 }
 
 func parseInt64Field(s string) (int64, error) {
 	if s == "" {
 		return 0, nil
 	}
-	return strconv.ParseInt(s, 10, 64)
+	v, err := strconv.ParseInt(s, 10, 64)
+	if err != nil {
+		return 0, errors.New("invalid integer")
+	}
+	return v, nil
 }
 
 // The %r escape uses host(port).
 func parseConnectionFrom(s string) (host string, port int) {
 	if strings.HasSuffix(s, ")") {
-		if i := strings.LastIndexByte(s, '('); i >= 0 {
-			if p, err := strconv.Atoi(s[i+1 : len(s)-1]); err == nil {
+		if i := strings.LastIndexByte(s, '('); i >= 0 && i+1 < len(s)-1 {
+			if p, err := strconv.Atoi(s[i+1 : len(s)-1]); err == nil && p >= 0 && s[i+1] != '+' && s[i+1] != '-' {
 				return s[:i], p
 			}
 		}
@@ -240,7 +256,8 @@ func parseConnectionFrom(s string) (host string, port int) {
 	return s, 0
 }
 
-// csvlog uses host:port, even for unbracketed IPv6 addresses.
+// csvlog uses host:port, even for unbracketed IPv6 addresses, or bare host
+// when remote_port is absent.
 func parseCSVConnectionFrom(s string) (host string, port int) {
 	if strings.HasSuffix(s, ")") {
 		// Also accept the "%r" form.
@@ -248,7 +265,17 @@ func parseCSVConnectionFrom(s string) (host string, port int) {
 	}
 	if i := strings.LastIndexByte(s, ':'); i > 0 && i < len(s)-1 {
 		if p, err := strconv.Atoi(s[i+1:]); err == nil && p >= 0 && s[i+1] != '+' && s[i+1] != '-' {
-			return s[:i], p
+			h := s[:i]
+			if strings.ContainsRune(h, ':') {
+				check := h
+				if strings.HasPrefix(check, "[") && strings.HasSuffix(check, "]") {
+					check = check[1 : len(check)-1]
+				}
+				if _, err := netip.ParseAddr(check); err != nil {
+					return s, 0
+				}
+			}
+			return h, p
 		}
 	}
 	return s, 0
@@ -271,5 +298,8 @@ func parseLocation(s string) (funcName, fileName string, fileLineNum int) {
 	return "", rest, line
 }
 
-func (s *CSVScanner) Line() int    { return s.startLine }
-func (s *CSVScanner) Skipped() int { return s.skipped }
+// Line returns the one-based first physical line of the current entry.
+func (s *CSVScanner) Line() int64 { return s.startLine }
+
+// Skipped returns how many malformed records SkipInvalid has dropped.
+func (s *CSVScanner) Skipped() int64 { return s.skipped }

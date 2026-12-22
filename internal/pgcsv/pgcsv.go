@@ -14,13 +14,9 @@ const detectWindow = 64 * 1024
 
 // NormalizeNewlines converts CRLF to LF only if every newline in the
 // first 64 KiB is CRLF, as in PostgreSQL logs written on Windows.
+// Detection runs lazily on the first Read so constructors do not block.
 func NormalizeNewlines(r io.Reader) io.Reader {
-	br := bufio.NewReaderSize(r, detectWindow)
-	head, _ := br.Peek(detectWindow)
-	if !isCRLF(head) {
-		return br
-	}
-	return &crlfReader{r: br}
+	return &crlfReader{r: bufio.NewReaderSize(r, detectWindow)}
 }
 
 func isCRLF(data []byte) bool {
@@ -38,10 +34,20 @@ func isCRLF(data []byte) bool {
 }
 
 type crlfReader struct {
-	r *bufio.Reader
+	r       *bufio.Reader
+	checked bool
+	crlf    bool
 }
 
 func (c *crlfReader) Read(p []byte) (int, error) {
+	if !c.checked {
+		c.checked = true
+		head, _ := c.r.Peek(detectWindow)
+		c.crlf = isCRLF(head)
+	}
+	if !c.crlf {
+		return c.r.Read(p)
+	}
 	for {
 		n, err := c.r.Read(p)
 		w := 0
@@ -73,12 +79,17 @@ var ErrQuote = errors.New("unexpected quote in field")
 // ErrUnterminated reports a quoted field that the input ends inside.
 var ErrUnterminated = errors.New("quoted field is not terminated")
 
+// ErrRecordTooLong reports a CSV record that exceeds the reader's size limit.
+var ErrRecordTooLong = errors.New("CSV record exceeds maximum size")
+
 // Reader reads CSV records, preserving quoted newlines and skipping blank lines.
 type Reader struct {
-	r    *bufio.Reader
-	line int
+	// MaxRecordSize limits the total bytes buffered for a single record when > 0.
+	MaxRecordSize int
+	r             *bufio.Reader
+	line          int64
 	// start is the line the last record started on.
-	start int
+	start int64
 	field bytes.Buffer
 }
 
@@ -88,7 +99,7 @@ func NewReader(r io.Reader) *Reader {
 }
 
 // Line returns the first physical line of the last record, starting at 1.
-func (r *Reader) Line() int {
+func (r *Reader) Line() int64 {
 	return r.start
 }
 
@@ -108,11 +119,23 @@ func (r *Reader) Read() ([]string, error) {
 	}
 	r.start = r.line
 	var record []string
+	recBytes := 0
 	for {
-		value, end, err := r.readField()
+		remaining := 0
+		if r.MaxRecordSize > 0 {
+			remaining = r.MaxRecordSize - recBytes
+			if remaining < 0 {
+				return nil, fmt.Errorf("line %d: %w", r.start, ErrRecordTooLong)
+			}
+		}
+		value, end, err := r.readField(remaining)
 		if err != nil {
+			if errors.Is(err, ErrRecordTooLong) {
+				return nil, fmt.Errorf("line %d: %w", r.start, err)
+			}
 			return nil, fmt.Errorf("line %d: %w", r.line, err)
 		}
+		recBytes += len(value)
 		record = append(record, value)
 		if end {
 			return record, nil
@@ -121,8 +144,9 @@ func (r *Reader) Read() ([]string, error) {
 }
 
 // readField reads one field and the separator after it, reporting whether
-// that ended the record.
-func (r *Reader) readField() (value string, end bool, err error) {
+// that ended the record. If limit > 0, it fails with ErrRecordTooLong once
+// the field exceeds limit bytes.
+func (r *Reader) readField(limit int) (value string, end bool, err error) {
 	r.field.Reset()
 	b, err := r.r.ReadByte()
 	if err == io.EOF {
@@ -148,13 +172,19 @@ func (r *Reader) readField() (value string, end bool, err error) {
 			case '"':
 				return "", false, ErrQuote
 			}
+			if r.MaxRecordSize > 0 && r.field.Len() >= limit {
+				return "", false, ErrRecordTooLong
+			}
 			r.field.WriteByte(b)
 		}
 	}
 	for {
 		chunk, err := r.r.ReadSlice('"')
 		if err == bufio.ErrBufferFull {
-			r.line += bytes.Count(chunk, []byte{'\n'})
+			if r.MaxRecordSize > 0 && r.field.Len()+len(chunk) > limit {
+				return "", false, ErrRecordTooLong
+			}
+			r.line += int64(bytes.Count(chunk, []byte{'\n'}))
 			r.field.Write(chunk)
 			continue
 		}
@@ -163,8 +193,12 @@ func (r *Reader) readField() (value string, end bool, err error) {
 		} else if err != nil {
 			return "", false, err
 		}
-		r.line += bytes.Count(chunk, []byte{'\n'})
-		r.field.Write(chunk[:len(chunk)-1])
+		body := chunk[:len(chunk)-1]
+		if r.MaxRecordSize > 0 && r.field.Len()+len(body) > limit {
+			return "", false, ErrRecordTooLong
+		}
+		r.line += int64(bytes.Count(chunk, []byte{'\n'}))
+		r.field.Write(body)
 		next, err := r.r.ReadByte()
 		if err == io.EOF {
 			return r.field.String(), true, nil
@@ -173,6 +207,9 @@ func (r *Reader) readField() (value string, end bool, err error) {
 		}
 		switch next {
 		case '"':
+			if r.MaxRecordSize > 0 && r.field.Len() >= limit {
+				return "", false, ErrRecordTooLong
+			}
 			r.field.WriteByte('"')
 		case ',':
 			return r.field.String(), false, nil

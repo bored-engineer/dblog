@@ -60,7 +60,7 @@ func TestReader(t *testing.T) {
 		{""},
 		{"last", "no newline"},
 	}
-	wantLines := []int{1, 3, 5, 6, 7}
+	wantLines := []int64{1, 3, 5, 6, 7}
 	r := NewReader(iotest.HalfReader(strings.NewReader(in)))
 	for i, w := range want {
 		got, err := r.Read()
@@ -122,5 +122,31 @@ func TestSplit(t *testing.T) {
 	}
 	if _, err := Split(""); err == nil {
 		t.Error("empty input accepted")
+	}
+}
+
+func TestNormalizeNewlinesLazy(t *testing.T) {
+	pr, pw := io.Pipe()
+	defer pr.Close()
+	defer pw.Close()
+	done := make(chan struct{})
+	go func() {
+		_ = NormalizeNewlines(pr)
+		close(done)
+	}()
+	<-done
+}
+
+func TestReaderMaxRecordSize(t *testing.T) {
+	for _, in := range []string{
+		strings.Repeat("a", 65) + "\n",
+		`"` + strings.Repeat("a", 65) + `"` + "\n",
+		strings.Repeat("a", 40) + "," + strings.Repeat("b", 40) + "\n",
+	} {
+		r := NewReader(strings.NewReader(in))
+		r.MaxRecordSize = 64
+		if _, err := r.Read(); !errors.Is(err, ErrRecordTooLong) {
+			t.Errorf("%q: got %v, want ErrRecordTooLong", in, err)
+		}
 	}
 }

@@ -14,12 +14,14 @@ import (
 
 // JSONScanner reads PostgreSQL jsonlog records.
 type JSONScanner struct {
+	// Location resolves named zone abbreviations.
 	Location *time.Location
 	// SkipInvalid treats each nonblank physical line as one jsonlog record.
 	SkipInvalid              bool
 	input                    *bufio.Reader
-	consumed                 bytes.Buffer
-	skipped, line, startLine int
+	consumed                 limitedBuffer
+	lineBuf                  []byte
+	skipped, line, startLine int64
 	dec                      *json.Decoder
 	entry                    Entry
 	err                      error
@@ -34,15 +36,33 @@ func NewJSONScanner(r io.Reader) *JSONScanner {
 	return s
 }
 
+// Reset discards buffered data and starts reading from r.
 func (s *JSONScanner) Reset(r io.Reader) {
-	s.input = bufio.NewReader(r)
+	s.input = bufio.NewReader(stripBOM(r))
 	s.dec = nil
 	s.consumed.Reset()
+	if cap(s.lineBuf) > maxRetainedLine {
+		s.lineBuf = nil
+	} else {
+		s.lineBuf = s.lineBuf[:0]
+	}
 	s.line = 1
 	s.startLine = 0
 	s.skipped = 0
 	s.entry = Entry{}
 	s.err = nil
+}
+
+type limitedBuffer struct {
+	bytes.Buffer
+	limit int
+}
+
+func (b *limitedBuffer) Write(p []byte) (int, error) {
+	if b.limit > 0 && b.Len()+len(p) > b.limit {
+		return 0, fmt.Errorf("JSON log entry exceeds maximum size")
+	}
+	return b.Buffer.Write(p)
 }
 
 type jsonRecord struct {
@@ -56,6 +76,7 @@ func (v *jsonRecord) UnmarshalJSON(data []byte) error {
 	return v.entry.unmarshal(data, v.loc)
 }
 
+// Scan advances to the next record and reports whether one was read.
 func (s *JSONScanner) Scan() bool {
 	if s.err != nil {
 		return false
@@ -65,6 +86,7 @@ func (s *JSONScanner) Scan() bool {
 	}
 	if s.dec == nil {
 		// InputOffset excludes decoder read-ahead. Count only bytes through the current object.
+		s.consumed.limit = maxRecord + 64<<10
 		s.dec = json.NewDecoder(io.TeeReader(s.input, &s.consumed))
 	}
 	offset := s.dec.InputOffset()
@@ -78,10 +100,14 @@ func (s *JSONScanner) Scan() bool {
 		s.err = fmt.Errorf("failed to decode JSON log entry at byte offset %d: %w", offset, err)
 		return false
 	}
+	if value.size > maxRecord {
+		s.err = fmt.Errorf("JSON log entry at byte offset %d exceeds maximum size", offset)
+		return false
+	}
 	entry := value.entry
 	consumed := s.consumed.Next(int(s.dec.InputOffset() - offset))
-	s.startLine = s.line + bytes.Count(consumed[:len(consumed)-value.size], []byte{'\n'})
-	s.line += bytes.Count(consumed, []byte{'\n'})
+	s.startLine = s.line + int64(bytes.Count(consumed[:len(consumed)-value.size], []byte{'\n'}))
+	s.line += int64(bytes.Count(consumed, []byte{'\n'}))
 	if entry.Timestamp.IsZero() {
 		s.err = fmt.Errorf("JSON log entry at byte offset %d has no timestamp", offset)
 		return false
@@ -90,16 +116,49 @@ func (s *JSONScanner) Scan() bool {
 	return true
 }
 
-func (s *JSONScanner) Line() int    { return s.startLine }
-func (s *JSONScanner) Skipped() int { return s.skipped }
+// Line returns the one-based first physical line of the current entry.
+func (s *JSONScanner) Line() int64 { return s.startLine }
+
+// Skipped returns how many malformed lines SkipInvalid has dropped.
+func (s *JSONScanner) Skipped() int64 { return s.skipped }
+
+func (s *JSONScanner) readBoundedLine() ([]byte, error) {
+	s.lineBuf = s.lineBuf[:0]
+	for {
+		chunk, err := s.input.ReadSlice('\n')
+		if len(s.lineBuf)+len(chunk) > maxRecord+1 {
+			return nil, fmt.Errorf("line %d: JSON log line exceeds maximum size", s.line)
+		}
+		s.lineBuf = append(s.lineBuf, chunk...)
+		switch err {
+		case bufio.ErrBufferFull:
+			continue
+		case nil:
+			if len(s.lineBuf)-1 > maxRecord {
+				return nil, fmt.Errorf("line %d: JSON log line exceeds maximum size", s.line)
+			}
+			return s.lineBuf, nil
+		case io.EOF:
+			if len(s.lineBuf) == 0 {
+				return nil, io.EOF
+			}
+			if len(s.lineBuf) > maxRecord {
+				return nil, fmt.Errorf("line %d: JSON log line exceeds maximum size", s.line)
+			}
+			return s.lineBuf, nil
+		default:
+			return nil, err
+		}
+	}
+}
+
 func (s *JSONScanner) scanLines() bool {
 	for {
-		line, err := s.input.ReadBytes('\n')
-		if err != nil && err != io.EOF {
-			s.err = err
-			return false
-		}
-		if len(line) == 0 {
+		line, err := s.readBoundedLine()
+		if err != nil {
+			if err != io.EOF {
+				s.err = err
+			}
 			return false
 		}
 		s.line++
@@ -107,7 +166,11 @@ func (s *JSONScanner) scanLines() bool {
 			continue
 		}
 		var entry Entry
-		if !json.Valid(line) || entry.unmarshal(line, s.Location) != nil || entry.Timestamp.IsZero() {
+		ok := json.Valid(line) && entry.unmarshal(line, s.Location) == nil && !entry.Timestamp.IsZero()
+		if cap(s.lineBuf) > maxRetainedLine {
+			s.lineBuf = nil
+		}
+		if !ok {
 			s.skipped++
 			continue
 		}
@@ -117,11 +180,13 @@ func (s *JSONScanner) scanLines() bool {
 	}
 }
 
+// Entry returns the entry read by the last successful Scan.
 func (s *JSONScanner) Entry() Entry {
 	return s.entry
 }
 
-func (s *JSONScanner) Error() error {
+// Err returns the first error that stopped scanning, or nil at end of input.
+func (s *JSONScanner) Err() error {
 	return s.err
 }
 
@@ -250,7 +315,7 @@ func (p *jsonParser) field(e *Entry, key string, timestamp, sessionStart *string
 	case "query_id":
 		i64 = &e.QueryID
 	default:
-		return p.skip()
+		return p.skip(0)
 	}
 	if p.literal("null") {
 		return nil
@@ -332,16 +397,43 @@ func (p *jsonParser) literal(word string) bool {
 
 func (p *jsonParser) number() (string, error) {
 	start := p.i
-	for p.i < len(p.data) {
-		c := p.data[p.i]
-		if (c >= '0' && c <= '9') || c == '-' || c == '+' || c == '.' || c == 'e' || c == 'E' {
-			p.i++
-			continue
-		}
-		break
+	if p.peek() == '-' {
+		p.i++
 	}
-	if p.i == start {
+	if p.i >= len(p.data) {
 		return "", p.errorf("want a number")
+	}
+	if p.data[p.i] == '0' {
+		p.i++
+	} else if p.data[p.i] >= '1' && p.data[p.i] <= '9' {
+		for p.i < len(p.data) && p.data[p.i] >= '0' && p.data[p.i] <= '9' {
+			p.i++
+		}
+	} else {
+		return "", p.errorf("want a number")
+	}
+	if p.peek() == '.' {
+		p.i++
+		fracStart := p.i
+		for p.i < len(p.data) && p.data[p.i] >= '0' && p.data[p.i] <= '9' {
+			p.i++
+		}
+		if p.i == fracStart {
+			return "", p.errorf("invalid number fraction")
+		}
+	}
+	if c := p.peek(); c == 'e' || c == 'E' {
+		p.i++
+		if s := p.peek(); s == '+' || s == '-' {
+			p.i++
+		}
+		expStart := p.i
+		for p.i < len(p.data) && p.data[p.i] >= '0' && p.data[p.i] <= '9' {
+			p.i++
+		}
+		if p.i == expStart {
+			return "", p.errorf("invalid number exponent")
+		}
 	}
 	return string(p.data[start:p.i]), nil
 }
@@ -436,7 +528,12 @@ func (p *jsonParser) hex4() (rune, bool) {
 	return rune(v), true
 }
 
-func (p *jsonParser) skip() error {
+const maxJSONDepth = 10000
+
+func (p *jsonParser) skip(depth int) error {
+	if depth > maxJSONDepth {
+		return p.errorf("exceeded max nesting depth")
+	}
 	switch c := p.peek(); {
 	case c == '"':
 		_, err := p.string()
@@ -464,7 +561,7 @@ func (p *jsonParser) skip() error {
 				}
 				p.space()
 			}
-			if err := p.skip(); err != nil {
+			if err := p.skip(depth + 1); err != nil {
 				return err
 			}
 			p.space()

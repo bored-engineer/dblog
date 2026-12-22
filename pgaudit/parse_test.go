@@ -37,7 +37,7 @@ func TestPostgresEnvelopes(t *testing.T) {
 	} {
 		t.Run(format, func(t *testing.T) {
 			if !scanner.Scan() {
-				t.Fatal(scanner.Error())
+				t.Fatal(scanner.Err())
 			}
 			e, ok := Parse(scanner.Entry())
 			if !ok || e.Timestamp.IsZero() || e.User != "alice" || e.Dbname != "db" || e.Pid != 123 || e.StatementID != 4294967297 || e.SubstatementID != 2 || e.Statement != sql || e.Parameter != params || e.Rows == nil || *e.Rows != 0 {
@@ -56,6 +56,16 @@ func TestObjectAndFallback(t *testing.T) {
 	for _, bad := range []string{"statement: " + msg, "AUDIT: extension loaded", "AUDIT: SESSION,1,1,DDL", msg + ",not-a-number", msg + "\nsecond line", strings.Replace(msg, ",1,", ",bad,", 1), msg + ",0,1"} {
 		if _, ok := Parse(pglog.Entry{Message: bad}); ok {
 			t.Error("accepted", bad)
+		}
+	}
+	for _, sev := range []string{"ERROR", "FATAL", "PANIC", "STATEMENT", "DETAIL", "HINT", "CONTEXT", "QUERY", "LOCATION", "BACKTRACE"} {
+		if _, ok := Parse(pglog.Entry{ErrorSeverity: sev, Message: msg}); ok {
+			t.Errorf("accepted severity %q", sev)
+		}
+	}
+	for _, sev := range []string{"", "LOG", "INFO", "NOTICE", "WARNING", "DEBUG", "DEBUG1"} {
+		if _, ok := Parse(pglog.Entry{ErrorSeverity: sev, Message: msg}); !ok {
+			t.Errorf("rejected severity %q", sev)
 		}
 	}
 }

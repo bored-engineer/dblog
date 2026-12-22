@@ -12,7 +12,7 @@ func collect(s Scanner) ([]Entry, error) {
 	for s.Scan() {
 		entries = append(entries, s.Entry())
 	}
-	return entries, s.Error()
+	return entries, s.Err()
 }
 
 func TestScannerReset(t *testing.T) {
@@ -68,7 +68,7 @@ func TestScannerStopsAfterExhausted(t *testing.T) {
 			if tc.s.Scan() {
 				t.Fatalf("expected Scan to return false on empty input")
 			}
-			if err := tc.s.Error(); err != nil {
+			if err := tc.s.Err(); err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
 			// Calling Scan again after exhaustion must keep returning false.
@@ -92,7 +92,7 @@ func TestScannerStopsAfterError(t *testing.T) {
 			if tc.s.Scan() {
 				t.Fatalf("expected Scan to return false on invalid input")
 			}
-			if err := tc.s.Error(); err == nil {
+			if err := tc.s.Err(); err == nil {
 				t.Fatalf("expected a non-nil error")
 			}
 			// Calling Scan again after an error must keep returning false.

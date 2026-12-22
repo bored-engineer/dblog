@@ -44,7 +44,7 @@ func TestRealLogs(t *testing.T) {
 						audits = append(audits, a)
 					}
 				}
-				if err := s.Error(); err != nil {
+				if err := s.Err(); err != nil {
 					t.Fatal(err)
 				}
 				formats = append(formats, audits)

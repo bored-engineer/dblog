@@ -37,40 +37,57 @@ type options struct {
 }
 
 func main() {
-	dir := flag.String("out", "", "output directory")
-	zone := flag.String("timezone", "", "IANA zone for named log abbreviations")
-	skip := flag.Bool("skip-invalid", false, "skip malformed CSV and JSON records")
-	format := flag.String("format", "auto", "input format (auto, text, csv, json)")
-	force := flag.Bool("force", false, "refresh both outputs after conversion, removing stale outputs with no matching records")
-	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "Usage: pglog2parquet [options] FILE|DIRECTORY|- ...")
-		flag.PrintDefaults()
+	os.Exit(realMain(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func realMain(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("pglog2parquet", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	var o options
+	flags.StringVar(&o.dir, "out", "", "output directory")
+	zone := flags.String("timezone", "", "IANA zone for named log abbreviations")
+	flags.BoolVar(&o.skipInvalid, "skip-invalid", false, "skip malformed CSV and JSON records")
+	flags.StringVar(&o.format, "format", "auto", "input format (auto, text, csv, json)")
+	flags.BoolVar(&o.force, "force", false, "refresh both outputs after conversion, removing stale outputs with no matching records")
+	flags.Usage = func() {
+		fmt.Fprintln(stderr, "Usage: pglog2parquet [options] FILE|DIRECTORY|- ...")
+		flags.PrintDefaults()
 	}
-	flag.Parse()
-	if flag.NArg() == 0 || !validFormat(*format) {
-		flag.Usage()
-		os.Exit(2)
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
 	}
-	o := options{format: *format, force: *force, dir: *dir, skipInvalid: *skip}
+	if !validFormat(o.format) {
+		fmt.Fprintf(stderr, "unknown -format %q\n", o.format)
+		flags.Usage()
+		return 2
+	}
+	if flags.NArg() == 0 {
+		flags.Usage()
+		return 2
+	}
 	if *zone != "" {
 		loc, err := time.LoadLocation(*zone)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(2)
+			fmt.Fprintln(stderr, err)
+			return 2
 		}
 		o.location = loc
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err := run(ctx, flag.Args(), o, os.Stdout)
+	err := run(ctx, flags.Args(), o, stdout)
 	interrupted := ctx.Err() != nil
 	stop()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(stderr, err)
 		if interrupted {
-			os.Exit(130)
+			return 130
 		}
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }
 
 func validFormat(s string) bool { return s == "auto" || s == "text" || s == "csv" || s == "json" }
@@ -114,7 +131,7 @@ func run(ctx context.Context, paths []string, o options, out io.Writer) error {
 		if o.dir == "" {
 			o.dir = "."
 		}
-		return fromStdin(ctx, o.format, o.dir, func(path string) error { return convert(ctx, path, "stdin", o.format, o, out) })
+		return fromStdin(ctx, o.format, o.dir, func(path string) error { return convert(ctx, path, "stdin", "stdin", o.format, o, out) })
 	}
 	format := o.format
 	var errs []error
@@ -138,7 +155,7 @@ func run(ctx context.Context, paths []string, o options, out io.Writer) error {
 			return
 		}
 		matched++
-		if err := convert(ctx, path, relative, kind, o, out); err != nil {
+		if err := convert(ctx, path, path, relative, kind, o, out); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", path, err))
 		}
 	}
@@ -208,6 +225,9 @@ func resolveRoot(root string) (string, error) {
 		return "", err
 	}
 	if info.Mode()&fs.ModeSymlink == 0 {
+		if !info.Mode().IsRegular() && !info.IsDir() {
+			return "", fmt.Errorf("%s: not a regular file or directory", root)
+		}
 		return root, nil
 	}
 	target, err := os.Stat(root)
@@ -260,7 +280,10 @@ func decompress(path string, r io.Reader) (io.Reader, func(), error) {
 	return br, nop, nil
 }
 
-func convert(ctx context.Context, path, relative, kind string, o options, out io.Writer) error {
+// Rotation can leave empty files, so errEmpty is normally nonfatal.
+var errEmpty = errors.New("empty PostgreSQL log")
+
+func convert(ctx context.Context, path, display, relative, kind string, o options, out io.Writer) error {
 	force := o.force
 	base, err := outputBase(path, relative, o.dir)
 	if err != nil {
@@ -319,16 +342,23 @@ func convert(ctx context.Context, path, relative, kind string, o options, out io
 			if err := checkInput(path, before); err != nil {
 				return err
 			}
-			fmt.Fprintln(out, "skipped", path)
+			fmt.Fprintln(out, "skipped", display)
 			return nil
 		}
 	}
-	input, closeInput, err := decompress(path, raw)
+	input, closeInput, err := decompress(display, raw)
 	if err != nil {
 		return err
 	}
 	defer closeInput()
 	stats, err := writeParquet(ctx, input, kind, meta["source.path"], o, &pg, &audit)
+	if errors.Is(err, errEmpty) {
+		if pg.existing != nil || audit.existing != nil {
+			return errors.New("input has no records; previous output retained")
+		}
+		fmt.Fprintln(out, "skipped", display, "(empty)")
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -351,13 +381,13 @@ func convert(ctx context.Context, path, relative, kind string, o options, out io
 		return err
 	}
 	if stats.skipped > 0 {
-		fmt.Fprintf(out, "%s: skipped %d unrecognized lines\n", path, stats.skipped)
+		fmt.Fprintf(out, "%s: skipped %d unrecognized lines\n", display, stats.skipped)
 	}
 	if stats.invalid > 0 {
-		fmt.Fprintf(out, "%s: %d invalid skipped\n", relative, stats.invalid)
+		fmt.Fprintf(out, "%s: %d invalid skipped\n", display, stats.invalid)
 	}
 	if stats.repaired > 0 {
-		fmt.Fprintf(out, "%s: replaced invalid UTF-8 with U+FFFD in %d records\n", path, stats.repaired)
+		fmt.Fprintf(out, "%s: replaced invalid UTF-8 with U+FFFD in %d records\n", display, stats.repaired)
 	}
 	if err := audit.publish(force, out); err != nil {
 		return err
@@ -459,6 +489,9 @@ func (o *output[T]) finish(meta metadata, raw *sourceReader) error {
 	if err := o.w.Close(); err != nil {
 		return err
 	}
+	if err := o.tmp.Sync(); err != nil {
+		return err
+	}
 	return o.tmp.Close()
 }
 
@@ -468,40 +501,53 @@ func (o *output[T]) publish(force bool, out io.Writer) error {
 			return fmt.Errorf("output changed during conversion: %s", o.path)
 		}
 		if o.tmp == nil {
-			return os.Remove(o.path)
+			if err := os.Remove(o.path); err != nil {
+				return err
+			}
+			syncDir(filepath.Dir(o.path))
+			return nil
 		}
 		if err := os.Rename(o.tmp.Name(), o.path); err != nil {
 			return err
 		}
+		o.tmp = nil
 	} else if o.tmp == nil {
 		return nil
-	} else {
-		publish := os.Link
-		if force {
-			publish = os.Rename
-		}
-		if err := publish(o.tmp.Name(), o.path); err != nil {
+	} else if force {
+		if err := os.Rename(o.tmp.Name(), o.path); err != nil {
 			return err
 		}
+		o.tmp = nil
+	} else {
+		if err := os.Link(o.tmp.Name(), o.path); err != nil {
+			return err
+		}
+		_ = os.Remove(o.tmp.Name())
+		o.tmp = nil
 	}
+	syncDir(filepath.Dir(o.path))
 	fmt.Fprintf(out, "%s (%d records)\n", o.path, o.count)
 	return nil
 }
 
+// Some filesystems do not support directory sync.
+func syncDir(dir string) {
+	if d, err := os.Open(dir); err == nil {
+		_ = d.Sync()
+		d.Close()
+	}
+}
+
 type convertStats struct {
-	invalid int
+	invalid int64
 	// skipped counts text log lines that matched no supported prefix.
-	skipped int
+	skipped int64
 	// repaired counts records with bytes that were not valid UTF-8.
 	repaired int
 }
 
 func writeParquet(ctx context.Context, src io.Reader, kind, relative string, o options, pg *output[row], audit *output[auditRow]) (stats convertStats, err error) {
-	var s interface {
-		pglog.Scanner
-		Line() int
-		Skipped() int
-	}
+	var s pglog.Scanner
 	switch kind {
 	case "text":
 		scanner := pglog.NewTextScanner(src)
@@ -542,7 +588,7 @@ func writeParquet(ctx context.Context, src io.Reader, kind, relative string, o o
 			return convertStats{}, fmt.Errorf("record %d: %w", n, err)
 		}
 		r.LogFile = relative
-		r.LogLine = int64(s.Line())
+		r.LogLine = s.Line()
 		if a, ok := pgaudit.Parse(entry); ok {
 			err = audit.add(makeAuditRow(r, a))
 		} else {
@@ -552,7 +598,7 @@ func writeParquet(ctx context.Context, src io.Reader, kind, relative string, o o
 			return convertStats{}, err
 		}
 	}
-	if err := s.Error(); err != nil {
+	if err := s.Err(); err != nil {
 		return convertStats{}, fmt.Errorf("record %d: %w", n+1, err)
 	}
 	if ts, ok := s.(*pglog.TextScanner); ok {
@@ -567,7 +613,7 @@ func writeParquet(ctx context.Context, src io.Reader, kind, relative string, o o
 		if stats.skipped > 0 {
 			return convertStats{}, fmt.Errorf("no PostgreSQL records recognized in %d lines; check that log_line_prefix is supported", stats.skipped)
 		}
-		return convertStats{}, errors.New("no PostgreSQL records recognized")
+		return convertStats{}, errEmpty
 	}
 	return stats, ctx.Err()
 }

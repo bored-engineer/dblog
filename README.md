@@ -15,7 +15,7 @@ for s.Scan() {
         fmt.Println(audit.Command, audit.Statement)
     }
 }
-return s.Error()
+return s.Err()
 ```
 
 Set `log_timezone = 'UTC'` or use numeric offsets such as `-03`.
@@ -33,11 +33,11 @@ log_line_prefix = '%m:%r:%u@%d:[%p]:%l:%e:%s:%v:%x:%c:%q%a:'
 
 The text scanner groups continuation lines and fields such as DETAIL and STATEMENT with their message.
 `Skipped()` counts unrecognized lines. Stderr's `%l` counts prefixed lines, while csvlog and jsonlog count entries.
-`Line()` gives the first physical line of each record. Scanners report severities in English and preserve invalid UTF-8 bytes.
+`Line()` gives the first physical line of each record. Lines and buffered records are limited to 64 MiB. Scanners report severities in English and preserve invalid UTF-8 bytes.
 
 ## Convert to Parquet
 
-Build with Go 1.26.3 or later.
+Build with Go 1.24.9 or later.
 
 ```sh
 go build ./cmd/pglog2parquet
@@ -79,6 +79,7 @@ With `-format FORMAT -`, the command buffers stdin in a temporary file and names
 Convert completed logs on a filesystem that supports hard links. Reruns skip outputs when
 the source SHA-256, writer and settings match. Missing streams are rebuilt and stale outputs
 are removed when their stream becomes empty. Use `-force` to rebuild both outputs.
+Empty inputs are skipped and never overwrite existing outputs.
 
 ## Tests
 

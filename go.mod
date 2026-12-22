@@ -1,6 +1,6 @@
 module github.com/bored-engineer/pglog
 
-go 1.26.3
+go 1.24.9
 
 require (
 	github.com/klauspost/compress v1.17.9

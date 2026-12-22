@@ -21,11 +21,11 @@ func timestampIn(s string, loc *time.Location) (time.Time, error) {
 	}
 	i := strings.LastIndexByte(s, ' ')
 	if i < 0 {
-		return time.Time{}, fmt.Errorf("failed to parse timestamp %q: missing time zone", s)
+		return time.Time{}, fmt.Errorf("failed to parse timestamp: missing time zone")
 	}
 	t, err := parseLocalTime(s[:i], s[i+1:], loc)
 	if err != nil {
-		return time.Time{}, fmt.Errorf("failed to parse timestamp %q: %w", s, err)
+		return time.Time{}, fmt.Errorf("failed to parse timestamp: %w", err)
 	}
 	return t, nil
 }
@@ -35,24 +35,26 @@ func timestampIn(s string, loc *time.Location) (time.Time, error) {
 func parseLocalTime(local, zone string, loc *time.Location) (time.Time, error) {
 	t, err := time.Parse(localLayout, local)
 	if err != nil {
-		return time.Time{}, err
+		return time.Time{}, fmt.Errorf("invalid date or time")
 	}
 	offset, err := zoneOffset(zone)
 	if err != nil && loc != nil {
 		// A fabricated zero-offset abbreviation from ParseInLocation must not pass.
 		candidate, e := time.ParseInLocation(localLayout+" MST", local+" "+zone, loc)
 		if name, _ := candidate.In(loc).Zone(); e == nil && name == zone && candidate.Location() == loc {
-			return candidate.UTC(), nil
+			t = candidate.UTC()
+			err = nil
 		}
+	} else if err == nil {
+		t = t.Add(-time.Duration(offset) * time.Second)
 	}
 	if err != nil {
 		return time.Time{}, err
 	}
-	t = t.Add(-time.Duration(offset) * time.Second)
 	// The zero time means "absent" in Entry, and years before 1 cannot be
 	// written back in PostgreSQL's format.
 	if t.Year() < 1 || t.IsZero() {
-		return time.Time{}, fmt.Errorf("timestamp %s %s is out of range", local, zone)
+		return time.Time{}, fmt.Errorf("timestamp is out of range")
 	}
 	return t, nil
 }

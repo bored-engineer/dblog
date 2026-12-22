@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"io"
 	"os"
 	"path/filepath"
@@ -63,12 +64,91 @@ func TestStdin(t *testing.T) {
 	os.Stdin = f
 	defer func() { os.Stdin = old }()
 	o := options{format: "json", dir: dir, skipInvalid: true}
-	if err := run(context.Background(), []string{"-"}, o, io.Discard); err != nil {
+	var out bytes.Buffer
+	if err := run(context.Background(), []string{"-"}, o, &out); err != nil {
 		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), ".pglog2parquet.tmp") || !strings.Contains(out.String(), "stdin: 1 invalid skipped") {
+		t.Fatalf("unexpected stdin output: %q", out.String())
 	}
 	rows := read(t, filepath.Join(dir, "stdin"))
 	if len(rows) != 1 || rows[0].LogFile != "stdin" || rows[0].LogLine != 2 {
 		t.Fatal(rows)
+	}
+}
+
+func TestMultiStreamBzip2(t *testing.T) {
+	bz, err := hex.DecodeString("425a683931415926535985ce25270000075f80001040027bd04884860a162040102000228c91e8d35183486d429a3401a0003c44a710431919029d1d1ea4256ec6c5ab82a82eae281eeda0cdf8bb9229c284842e712938")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "multi.log.bz2")
+	put(t, path, string(bz)+string(bz))
+	if _, err := runOutput(t, []string{path}, "auto", false); err != nil {
+		t.Fatal(err)
+	}
+	if rows := read(t, path); len(rows) != 2 {
+		t.Fatalf("got %d rows, want 2", len(rows))
+	}
+	// Rerun must see matching SHA-256 and skip cleanly.
+	out, err := runOutput(t, []string{path}, "auto", false)
+	if err != nil || !strings.HasPrefix(out, "skipped ") {
+		t.Fatalf("rerun: out=%q err=%v", out, err)
+	}
+	// Trailing non-bzip2 data after a valid stream must fail.
+	corrupt := filepath.Join(t.TempDir(), "corrupt.log.bz2")
+	put(t, corrupt, string(bz)+"trailing garbage")
+	if _, err := runOutput(t, []string{corrupt}, "auto", false); err == nil {
+		t.Fatal("corrupt bzip2 accepted")
+	}
+}
+
+func TestEmptyFilesAndRealMain(t *testing.T) {
+	dir := t.TempDir()
+	good := filepath.Join(dir, "a.log")
+	empty := filepath.Join(dir, "empty.log")
+	put(t, good, textLine)
+	put(t, empty, "")
+	out, err := runOutput(t, []string{dir}, "auto", false)
+	if err != nil || !strings.Contains(out, "empty.log (empty)") {
+		t.Fatalf("out=%q err=%v", out, err)
+	}
+	if exists(empty + ".postgres.parquet") {
+		t.Fatal("created output for empty file")
+	}
+	// Emptying a previously converted file must not destroy its output.
+	put(t, good, "")
+	if _, err := runOutput(t, []string{good}, "auto", false); err == nil || !strings.Contains(err.Error(), "previous output retained") {
+		t.Fatalf("got %v", err)
+	}
+	if !exists(good + ".postgres.parquet") {
+		t.Fatal("deleted previous output on empty input")
+	}
+
+	if _, err := os.Stat("/dev/null"); err == nil {
+		if _, err := runOutput(t, []string{"/dev/null"}, "text", false); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+			t.Fatalf("/dev/null: got %v", err)
+		}
+	}
+
+	valid := filepath.Join(t.TempDir(), "db.log")
+	put(t, valid, textLine)
+	for _, tc := range []struct {
+		args []string
+		code int
+		want string
+	}{
+		{nil, 2, "Usage"},
+		{[]string{"-h"}, 0, "Usage"},
+		{[]string{"-format", "bogus", valid}, 2, `unknown -format "bogus"`},
+		{[]string{"-timezone", "Mars/Olympus", valid}, 2, "Mars/Olympus"},
+		{[]string{filepath.Join(dir, "missing.log")}, 1, "missing.log"},
+		{[]string{valid}, 0, ""},
+	} {
+		var stdout, stderr bytes.Buffer
+		if code := realMain(tc.args, &stdout, &stderr); code != tc.code || !strings.Contains(stderr.String(), tc.want) {
+			t.Fatalf("%v: exit %d, stderr %q", tc.args, code, stderr.String())
+		}
 	}
 }
 

@@ -197,13 +197,18 @@ func TestTextScanner(t *testing.T) {
 
 	t.Run("reader error is propagated", func(t *testing.T) {
 		wantErr := errors.New("boom")
-		r := &erroringReader{data: []byte("2026-07-18 03:10:56 UTC::@:[1333]:LOG:  hello\n"), err: wantErr}
+		// Entry 1 is finalized when entry 2 starts; entry 2 is discarded because
+		// the I/O error interrupts reading its potential continuations.
+		r := &erroringReader{
+			data: []byte("2026-07-18 03:10:56 UTC::@:[1333]:LOG:  first\n2026-07-18 03:10:57 UTC::@:[1333]:LOG:  truncated\n"),
+			err:  wantErr,
+		}
 		entries, err := collect(NewTextScanner(r))
 		if err == nil || !errors.Is(err, wantErr) {
 			t.Fatalf("got err=%v, want it to wrap %v", err, wantErr)
 		}
-		if len(entries) != 1 {
-			t.Fatalf("got %d entries, want 1", len(entries))
+		if len(entries) != 1 || entries[0].Message != "first" {
+			t.Fatalf("got %+v, want only the completed first entry", entries)
 		}
 	})
 
