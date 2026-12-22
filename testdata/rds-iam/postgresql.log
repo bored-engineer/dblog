@@ -1,0 +1,353 @@
+2026-12-22 03:46:37 UTC::@:[1378]:LOG:  starting PostgreSQL 18.7 on aarch64-unknown-linux-gnu, compiled by aarch64-unknown-linux-gnu-gcc (GCC) 12.4.0, 64-bit
+2026-12-22 03:46:37 UTC::@:[1378]:LOG:  listening on IPv4 address "0.0.0.0", port 5432
+2026-12-22 03:46:37 UTC::@:[1378]:LOG:  listening on IPv6 address "::", port 5432
+2026-12-22 03:46:37 UTC::@:[1378]:LOG:  listening on Unix socket "/tmp/.s.PGSQL.5432"
+2026-12-22 03:46:37 UTC::@:[1382]:LOG:  database system was shut down at 2026-11-11 20:24:49 UTC
+2026-12-22 03:46:37 UTC::@:[1378]:LOG:  database system is ready to accept connections
+2026-12-22 03:46:55 UTC::@:[1378]:LOG:  received SIGHUP, reloading configuration files
+2026-12-22 03:46:55 UTC::@:[1378]:LOG:  parameter "log_connections" changed to "all"
+2026-12-22 03:46:55 UTC::@:[1378]:LOG:  parameter "log_disconnections" changed to "1"
+2026-12-22 03:46:55 UTC::@:[1378]:LOG:  parameter "log_statement" changed to "all"
+2026-12-22 03:46:55 UTC::@:[1378]:LOG:  parameter "unix_socket_permissions" cannot be changed without restarting the server
+2026-12-22 03:46:55.525 UTC,,,1378,,6b29f29d.562,1,,2026-12-22 03:46:37 UTC,,0,LOG,00000,"parameter ""log_destination"" changed to ""stderr,csvlog""",,,,,,,,,"","postmaster",,0
+2026-12-22 03:46:55 UTC::@:[1378]:LOG:  parameter "log_destination" changed to "stderr,csvlog"
+2026-12-22 03:46:55.525 UTC,,,1378,,6b29f29d.562,2,,2026-12-22 03:46:37 UTC,,0,LOG,F0000,"configuration file ""/rdsdbdata/config/postgresql.conf"" contains errors; unaffected changes were applied",,,,,,,,,"","postmaster",,0
+2026-12-22 03:46:55 UTC::@:[1378]:LOG:  configuration file "/rdsdbdata/config/postgresql.conf" contains errors; unaffected changes were applied
+2026-12-22 03:47:31 UTC::@:[1378]:LOG:  received SIGHUP, reloading configuration files
+2026-12-22 03:47:31 UTC::@:[1378]:LOG:  parameter "unix_socket_permissions" cannot be changed without restarting the server
+2026-12-22 03:47:31 UTC::@:[1378]:LOG:  configuration file "/rdsdbdata/config/postgresql.conf" contains errors; unaffected changes were applied
+2026-12-22 03:47:54 UTC:[local]:[unknown]@[unknown]:[1574]:LOG:  connection received: host=[local]
+2026-12-22 03:47:55 UTC:[local]:rdsadmin@rdsadmin:[1574]:LOG:  connection authenticated: identity="rdshm" method=peer (/rdsdbdata/config/pg_hba.conf:2)
+2026-12-22 03:47:55 UTC:[local]:rdsadmin@rdsadmin:[1574]:LOG:  connection authorized: user=rdsadmin database=rdsadmin
+2026-12-22 03:47:55 UTC:[local]:[unknown]@[unknown]:[1575]:LOG:  connection received: host=[local]
+2026-12-22 03:47:55 UTC:[local]:rdsadmin@rdsadmin:[1575]:LOG:  connection authenticated: identity="rdshm" method=peer (/rdsdbdata/config/pg_hba.conf:2)
+2026-12-22 03:47:55 UTC:[local]:rdsadmin@rdsadmin:[1575]:LOG:  connection authorized: user=rdsadmin database=rdsadmin
+2026-12-22 03:48:14 UTC::@:[1378]:LOG:  received fast shutdown request
+2026-12-22 03:48:14 UTC::@:[1378]:LOG:  aborting any active transactions
+2026-12-22 03:48:14 UTC::@:[1378]:LOG:  background worker "logical replication launcher" (PID 1385) exited with exit code 1
+2026-12-22 03:48:14 UTC::@:[1380]:LOG:  shutting down
+2026-12-22 03:48:14 UTC::@:[1380]:LOG:  checkpoint starting: shutdown immediate
+2026-12-22 03:48:14 UTC::@:[1380]:LOG:  checkpoint complete: wrote 111 buffers (0.5%), wrote 3 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=0.159 s, sync=0.005 s, total=0.205 s; sync files=67, longest=0.003 s, average=0.001 s; distance=257 kB, estimate=257 kB; lsn=0/4C90E48, redo lsn=0/4C90E48
+2026-12-22 03:48:14 UTC::@:[1378]:LOG:  database system is shut down
+2026-12-22 03:48:30 UTC::@:[1366]:LOG:  starting PostgreSQL 18.7 on aarch64-unknown-linux-gnu, compiled by aarch64-unknown-linux-gnu-gcc (GCC) 12.4.0, 64-bit
+2026-12-22 03:48:30 UTC::@:[1366]:LOG:  listening on IPv4 address "0.0.0.0", port 5432
+2026-12-22 03:48:30 UTC::@:[1366]:LOG:  listening on IPv6 address "::", port 5432
+2026-12-22 03:48:30 UTC::@:[1366]:LOG:  listening on Unix socket "/tmp/.s.PGSQL.5432"
+2026-12-22 03:48:30 UTC::@:[1370]:LOG:  database system was shut down at 2026-12-22 03:48:14 UTC
+2026-12-22 03:48:30 UTC::@:[1366]:LOG:  database system is ready to accept connections
+2026-12-22 03:48:31 UTC:[local]:[unknown]@[unknown]:[1374]:LOG:  connection received: host=[local]
+2026-12-22 03:48:31 UTC:[local]:rdsadmin@rdsadmin:[1374]:LOG:  connection authenticated: identity="rdshm" method=peer (/rdsdbdata/config/pg_hba.conf:2)
+2026-12-22 03:48:31 UTC:[local]:rdsadmin@rdsadmin:[1374]:LOG:  connection authorized: user=rdsadmin database=rdsadmin
+2026-12-22 03:50:18 UTC:[local]:[unknown]@[unknown]:[1500]:LOG:  connection received: host=[local]
+2026-12-22 03:50:18 UTC:[local]:rdsadmin@rdsadmin:[1500]:LOG:  connection authenticated: identity="rdshm" method=peer (/rdsdbdata/config/pg_hba.conf:2)
+2026-12-22 03:50:18 UTC:[local]:rdsadmin@rdsadmin:[1500]:LOG:  connection authorized: user=rdsadmin database=rdsadmin
+2026-12-22 03:50:27 UTC:[local]:[unknown]@[unknown]:[1509]:LOG:  connection received: host=[local]
+2026-12-22 03:50:27 UTC:[local]:rdsadmin@rdsadmin:[1509]:LOG:  connection authenticated: identity="rdshm" method=peer (/rdsdbdata/config/pg_hba.conf:2)
+2026-12-22 03:50:27 UTC:[local]:rdsadmin@rdsadmin:[1509]:LOG:  connection authorized: user=rdsadmin database=rdsadmin
+2026-12-22 03:50:30 UTC:[local]:[unknown]@[unknown]:[1512]:LOG:  connection received: host=[local]
+2026-12-22 03:50:30 UTC:[local]:rdsadmin@template1:[1512]:LOG:  connection authenticated: identity="rdshm" method=peer (/rdsdbdata/config/pg_hba.conf:2)
+2026-12-22 03:50:30 UTC:[local]:rdsadmin@template1:[1512]:LOG:  connection authorized: user=rdsadmin database=template1
+2026-12-22 03:50:30 UTC:[local]:[unknown]@[unknown]:[1513]:LOG:  connection received: host=[local]
+2026-12-22 03:50:30 UTC:[local]:rdsadmin@template0:[1513]:LOG:  connection authenticated: identity="rdshm" method=peer (/rdsdbdata/config/pg_hba.conf:2)
+2026-12-22 03:50:30 UTC:[local]:rdsadmin@template0:[1513]:LOG:  connection authorized: user=rdsadmin database=template0
+2026-12-22 03:50:30 UTC:[local]:[unknown]@[unknown]:[1514]:LOG:  connection received: host=[local]
+2026-12-22 03:50:30 UTC:[local]:rdsadmin@postgres:[1514]:LOG:  connection authenticated: identity="rdshm" method=peer (/rdsdbdata/config/pg_hba.conf:2)
+2026-12-22 03:50:30 UTC:[local]:rdsadmin@postgres:[1514]:LOG:  connection authorized: user=rdsadmin database=postgres
+2026-12-22 03:50:30 UTC:[local]:[unknown]@[unknown]:[1515]:LOG:  connection received: host=[local]
+2026-12-22 03:50:30 UTC:[local]:rdsadmin@rdsadmin:[1515]:LOG:  connection authenticated: identity="rdshm" method=peer (/rdsdbdata/config/pg_hba.conf:2)
+2026-12-22 03:50:30 UTC:[local]:rdsadmin@rdsadmin:[1515]:LOG:  connection authorized: user=rdsadmin database=rdsadmin
+2026-12-22 03:50:31 UTC:[local]:[unknown]@[unknown]:[1517]:LOG:  connection received: host=[local]
+2026-12-22 03:50:31 UTC:[local]:rdsadmin@rdsadmin:[1517]:LOG:  connection authenticated: identity="rdsmon" method=peer (/rdsdbdata/config/pg_hba.conf:2)
+2026-12-22 03:50:31 UTC:[local]:rdsadmin@rdsadmin:[1517]:LOG:  connection authorized: user=rdsadmin database=rdsadmin
+2026-12-22 03:51:31 UTC:[local]:[unknown]@[unknown]:[1563]:LOG:  connection received: host=[local]
+2026-12-22 03:51:31 UTC:[local]:rdsadmin@rdsadmin:[1563]:LOG:  connection authenticated: identity="rdsmon" method=peer (/rdsdbdata/config/pg_hba.conf:2)
+2026-12-22 03:51:31 UTC:[local]:rdsadmin@rdsadmin:[1563]:LOG:  connection authorized: user=rdsadmin database=rdsadmin
+2026-12-22 03:51:34 UTC:203.0.113.10(51979):[unknown]@[unknown]:[1570]:LOG:  connection received: host=203.0.113.10 port=51979
+2026-12-22 03:51:34 UTC:203.0.113.10(51979):pgadmin@postgres:[1570]:LOG:  connection authenticated: identity="pgadmin" method=md5 (/rdsdbdata/config/pg_hba.conf:18)
+2026-12-22 03:51:34 UTC:203.0.113.10(51979):pgadmin@postgres:[1570]:LOG:  connection authorized: user=pgadmin database=postgres application_name=probe-setup SSL enabled (protocol=TLSv1.3, cipher=TLS_AES_256_GCM_SHA384, bits=256)
+2026-12-22 03:51:34 UTC:203.0.113.10(51979):pgadmin@postgres:[1570]:LOG:  connection ready: setup total=205.962 ms, fork=0.655 ms, authentication=64.321 ms
+2026-12-22 03:51:34 UTC:203.0.113.10(51979):pgadmin@postgres:[1570]:ERROR:  syntax error at or near "'pw:user'" at character 87
+2026-12-22 03:51:34 UTC:203.0.113.10(51979):pgadmin@postgres:[1570]:STATEMENT:  CREATE USER iam_user; GRANT rds_iam TO iam_user; CREATE USER no_iam_user; CREATE USER 'pw:user' PASSWORD 'x'; SELECT 'ok'
+2026-12-22 03:51:34 UTC:203.0.113.10(51979):pgadmin@postgres:[1570]:LOG:  disconnection: session time: 0:00:00.240 user=pgadmin database=postgres host=203.0.113.10 port=51979
+2026-12-22 03:51:34 UTC:203.0.113.10(51981):[unknown]@[unknown]:[1571]:LOG:  connection received: host=203.0.113.10 port=51981
+2026-12-22 03:51:34 UTC:203.0.113.10(51981):iam_user@postgres:[1571]:FATAL:  password authentication failed for user "iam_user"
+2026-12-22 03:51:34 UTC:203.0.113.10(51981):iam_user@postgres:[1571]:DETAIL:  Role "iam_user" does not exist.
+	Connection matched file "/rdsdbdata/config/pg_hba.conf" line 18: "hostssl    all                             all                     all                       md5"
+2026-12-22 03:51:34 UTC:203.0.113.10(51982):[unknown]@[unknown]:[1572]:LOG:  connection received: host=203.0.113.10 port=51982
+2026-12-22 03:51:34 UTC:203.0.113.10(51982):iam_user@postgres:[1572]:FATAL:  password authentication failed for user "iam_user"
+2026-12-22 03:51:34 UTC:203.0.113.10(51982):iam_user@postgres:[1572]:DETAIL:  Role "iam_user" does not exist.
+	Connection matched file "/rdsdbdata/config/pg_hba.conf" line 18: "hostssl    all                             all                     all                       md5"
+2026-12-22 03:51:35 UTC:203.0.113.10(51984):[unknown]@[unknown]:[1574]:LOG:  connection received: host=203.0.113.10 port=51984
+2026-12-22 03:51:35 UTC:203.0.113.10(51984):iam_user@postgres:[1574]:FATAL:  password authentication failed for user "iam_user"
+2026-12-22 03:51:35 UTC:203.0.113.10(51984):iam_user@postgres:[1574]:DETAIL:  Role "iam_user" does not exist.
+	Connection matched file "/rdsdbdata/config/pg_hba.conf" line 18: "hostssl    all                             all                     all                       md5"
+2026-12-22 03:51:35 UTC:203.0.113.10(51986):[unknown]@[unknown]:[1575]:LOG:  connection received: host=203.0.113.10 port=51986
+2026-12-22 03:51:35 UTC:203.0.113.10(51986):no_iam_user@postgres:[1575]:FATAL:  password authentication failed for user "no_iam_user"
+2026-12-22 03:51:35 UTC:203.0.113.10(51986):no_iam_user@postgres:[1575]:DETAIL:  Role "no_iam_user" does not exist.
+	Connection matched file "/rdsdbdata/config/pg_hba.conf" line 18: "hostssl    all                             all                     all                       md5"
+2026-12-22 03:51:36 UTC:203.0.113.10(51988):[unknown]@[unknown]:[1576]:LOG:  connection received: host=203.0.113.10 port=51988
+2026-12-22 03:51:36 UTC:203.0.113.10(51988):nobody_here@postgres:[1576]:FATAL:  password authentication failed for user "nobody_here"
+2026-12-22 03:51:36 UTC:203.0.113.10(51988):nobody_here@postgres:[1576]:DETAIL:  Role "nobody_here" does not exist.
+	Connection matched file "/rdsdbdata/config/pg_hba.conf" line 18: "hostssl    all                             all                     all                       md5"
+2026-12-22 03:51:36 UTC:203.0.113.10(51990):[unknown]@[unknown]:[1577]:LOG:  connection received: host=203.0.113.10 port=51990
+2026-12-22 03:51:36 UTC:203.0.113.10(51990):iam_user@postgres:[1577]:FATAL:  no pg_hba.conf entry for host "203.0.113.10", user "iam_user", database "postgres", no encryption
+2026-12-22 03:51:36 UTC:203.0.113.10(51991):[unknown]@[unknown]:[1578]:LOG:  connection received: host=203.0.113.10 port=51991
+2026-12-22 03:51:36 UTC:203.0.113.10(51991):pgadmin@postgres:[1578]:FATAL:  password authentication failed for user "pgadmin"
+2026-12-22 03:51:36 UTC:203.0.113.10(51991):pgadmin@postgres:[1578]:DETAIL:  Connection matched file "/rdsdbdata/config/pg_hba.conf" line 18: "hostssl    all                             all                     all                       md5"
+2026-12-22 03:51:37 UTC:203.0.113.10(51993):[unknown]@[unknown]:[1579]:LOG:  connection received: host=203.0.113.10 port=51993
+2026-12-22 03:51:37 UTC:203.0.113.10(51993):iam_user@postgres:[1579]:FATAL:  password authentication failed for user "iam_user"
+2026-12-22 03:51:37 UTC:203.0.113.10(51993):iam_user@postgres:[1579]:DETAIL:  Role "iam_user" does not exist.
+	Connection matched file "/rdsdbdata/config/pg_hba.conf" line 18: "hostssl    all                             all                     all                       md5"
+2026-12-22 03:51:37 UTC:203.0.113.10(51994):[unknown]@[unknown]:[1580]:LOG:  connection received: host=203.0.113.10 port=51994
+2026-12-22 03:51:37 UTC:203.0.113.10(51994):iam_user@postgres:[1580]:FATAL:  password authentication failed for user "iam_user"
+2026-12-22 03:51:37 UTC:203.0.113.10(51994):iam_user@postgres:[1580]:DETAIL:  Role "iam_user" does not exist.
+	Connection matched file "/rdsdbdata/config/pg_hba.conf" line 18: "hostssl    all                             all                     all                       md5"
+2026-12-22 03:51:37 UTC:203.0.113.10(51995):[unknown]@[unknown]:[1581]:LOG:  connection received: host=203.0.113.10 port=51995
+2026-12-22 03:51:37 UTC:203.0.113.10(51995):iam_user@postgres:[1581]:FATAL:  password authentication failed for user "iam_user"
+2026-12-22 03:51:37 UTC:203.0.113.10(51995):iam_user@postgres:[1581]:DETAIL:  Role "iam_user" does not exist.
+	Connection matched file "/rdsdbdata/config/pg_hba.conf" line 18: "hostssl    all                             all                     all                       md5"
+2026-12-22 03:51:37 UTC:203.0.113.10(51996):[unknown]@[unknown]:[1582]:LOG:  connection received: host=203.0.113.10 port=51996
+2026-12-22 03:51:37 UTC:203.0.113.10(51996):iam_user@postgres:[1582]:FATAL:  password authentication failed for user "iam_user"
+2026-12-22 03:51:37 UTC:203.0.113.10(51996):iam_user@postgres:[1582]:DETAIL:  Role "iam_user" does not exist.
+	Connection matched file "/rdsdbdata/config/pg_hba.conf" line 18: "hostssl    all                             all                     all                       md5"
+2026-12-22 03:51:38 UTC:203.0.113.10(51997):[unknown]@[unknown]:[1583]:LOG:  connection received: host=203.0.113.10 port=51997
+2026-12-22 03:51:38 UTC:203.0.113.10(51997):iam_user@postgres:[1583]:FATAL:  password authentication failed for user "iam_user"
+2026-12-22 03:51:38 UTC:203.0.113.10(51997):iam_user@postgres:[1583]:DETAIL:  Role "iam_user" does not exist.
+	Connection matched file "/rdsdbdata/config/pg_hba.conf" line 18: "hostssl    all                             all                     all                       md5"
+2026-12-22 03:51:38 UTC:203.0.113.10(51999):[unknown]@[unknown]:[1584]:LOG:  connection received: host=203.0.113.10 port=51999
+2026-12-22 03:51:38 UTC:203.0.113.10(51999):iam_user@postgres:[1584]:FATAL:  password authentication failed for user "iam_user"
+2026-12-22 03:51:38 UTC:203.0.113.10(51999):iam_user@postgres:[1584]:DETAIL:  Role "iam_user" does not exist.
+	Connection matched file "/rdsdbdata/config/pg_hba.conf" line 18: "hostssl    all                             all                     all                       md5"
+2026-12-22 03:51:43 UTC:203.0.113.10(52004):[unknown]@[unknown]:[1588]:LOG:  connection received: host=203.0.113.10 port=52004
+2026-12-22 03:51:43 UTC:203.0.113.10(52004):pgadmin@postgres:[1588]:LOG:  connection authenticated: identity="pgadmin" method=md5 (/rdsdbdata/config/pg_hba.conf:18)
+2026-12-22 03:51:43 UTC:203.0.113.10(52004):pgadmin@postgres:[1588]:LOG:  connection authorized: user=pgadmin database=postgres application_name=probe-setup SSL enabled (protocol=TLSv1.3, cipher=TLS_AES_256_GCM_SHA384, bits=256)
+2026-12-22 03:51:43 UTC:203.0.113.10(52004):pgadmin@postgres:[1588]:LOG:  connection ready: setup total=137.036 ms, fork=0.612 ms, authentication=37.012 ms
+2026-12-22 03:51:43 UTC:203.0.113.10(52004):pgadmin@postgres:[1588]:LOG:  statement: CREATE USER iam_user; GRANT rds_iam TO iam_user; CREATE USER no_iam_user; SELECT 'ok'
+2026-12-22 03:51:43 UTC:203.0.113.10(52004):pgadmin@postgres:[1588]:LOG:  disconnection: session time: 0:00:00.192 user=pgadmin database=postgres host=203.0.113.10 port=52004
+2026-12-22 03:51:43 UTC:203.0.113.10(52006):[unknown]@[unknown]:[1589]:LOG:  connection received: host=203.0.113.10 port=52006
+* Host rdsauthproxy:1108 was resolved.
+* IPv6: (none)
+* IPv4: 127.0.0.1
+*   Trying 127.0.0.1:1108...
+* Established connection to rdsauthproxy (127.0.0.1 port 1108) from 127.0.0.1 port 64272 
+* using HTTP/1.x
+> POST /authenticateRequest HTTP/1.1
+Host: rdsauthproxy:1108
+Accept: */*
+Content-Length: 868
+Content-Type: multipart/form-data; boundary=------------------------Tt9dDFEvmkZD47LdFYU5hC
+
+* upload completely sent off: 868 bytes
+2026-12-22 03:51:54 UTC:203.0.113.10(52009):[unknown]@[unknown]:[1601]:LOG:  connection received: host=203.0.113.10 port=52009
+< HTTP/1.1 200 OK
+< Content-Type: text/html;charset=utf-8
+< Content-Length: 0
+< 
+* Connection #0 to host rdsauthproxy:1108 left intact
+2026-12-22 03:51:54 UTC:203.0.113.10(52006):iam_user@postgres:[1589]:LOG:  connection authenticated: identity="iam_user" method=pam (/rdsdbdata/config/pg_hba.conf:13)
+2026-12-22 03:51:54 UTC:203.0.113.10(52006):iam_user@postgres:[1589]:LOG:  connection authorized: user=iam_user database=postgres application_name=probe-iam-valid SSL enabled (protocol=TLSv1.3, cipher=TLS_AES_256_GCM_SHA384, bits=256)
+* Host rdsauthproxy:1108 was resolved.
+* IPv6: (none)
+* IPv4: 127.0.0.1
+*   Trying 127.0.0.1:1108...
+* Established connection to rdsauthproxy (127.0.0.1 port 1108) from 127.0.0.1 port 47882 
+* using HTTP/1.x
+> POST /authenticateRequest HTTP/1.1
+Host: rdsauthproxy:1108
+Accept: */*
+Content-Length: 517
+Content-Type: multipart/form-data; boundary=------------------------X7t9QkE4FkEQIBNa7UlS7I
+
+* upload completely sent off: 517 bytes
+< HTTP/1.1 403 Forbidden
+< Content-Type: text/html;charset=utf-8
+< Content-Length: 0
+< 
+* Connection #0 to host rdsauthproxy:1108 left intact
+2026-12-22 03:51:55 UTC:203.0.113.10(52006):iam_user@postgres:[1589]:LOG:  connection ready: setup total=11132.854 ms, fork=0.602 ms, authentication=10910.997 ms
+2026-12-22 03:51:55 UTC:203.0.113.10(52009):iam_user@postgres:[1601]:LOG:  pam_authenticate failed: Permission denied
+2026-12-22 03:51:55 UTC:203.0.113.10(52006):iam_user@postgres:[1589]:LOG:  disconnection: session time: 0:00:11.160 user=iam_user database=postgres host=203.0.113.10 port=52006
+2026-12-22 03:51:55 UTC:203.0.113.10(52009):iam_user@postgres:[1601]:FATAL:  PAM authentication failed for user "iam_user"
+2026-12-22 03:51:55 UTC:203.0.113.10(52009):iam_user@postgres:[1601]:DETAIL:  Connection matched file "/rdsdbdata/config/pg_hba.conf" line 13: "hostssl    all             +rds_iam             all            pam"
+2026-12-22 03:51:55 UTC:203.0.113.10(52011):[unknown]@[unknown]:[1604]:LOG:  connection received: host=203.0.113.10 port=52011
+* Host rdsauthproxy:1108 was resolved.
+* IPv6: (none)
+* IPv4: 127.0.0.1
+*   Trying 127.0.0.1:1108...
+* Established connection to rdsauthproxy (127.0.0.1 port 1108) from 127.0.0.1 port 47892 
+* using HTTP/1.x
+> POST /authenticateRequest HTTP/1.1
+Host: rdsauthproxy:1108
+Accept: */*
+Content-Length: 867
+Content-Type: multipart/form-data; boundary=------------------------H7xY88K0ivciYOLH936SD1
+
+* upload completely sent off: 867 bytes
+< HTTP/1.1 403 Forbidden
+< Content-Type: text/html;charset=utf-8
+< Content-Length: 0
+< 
+* Connection #0 to host rdsauthproxy:1108 left intact
+2026-12-22 03:51:55 UTC:203.0.113.10(52011):iam_user@postgres:[1604]:LOG:  pam_authenticate failed: Permission denied
+2026-12-22 03:51:55 UTC:203.0.113.10(52011):iam_user@postgres:[1604]:FATAL:  PAM authentication failed for user "iam_user"
+2026-12-22 03:51:55 UTC:203.0.113.10(52011):iam_user@postgres:[1604]:DETAIL:  Connection matched file "/rdsdbdata/config/pg_hba.conf" line 13: "hostssl    all             +rds_iam             all            pam"
+2026-12-22 03:51:56 UTC:203.0.113.10(52013):[unknown]@[unknown]:[1607]:LOG:  connection received: host=203.0.113.10 port=52013
+2026-12-22 03:51:56 UTC:203.0.113.10(52013):no_iam_user@postgres:[1607]:FATAL:  password authentication failed for user "no_iam_user"
+2026-12-22 03:51:56 UTC:203.0.113.10(52013):no_iam_user@postgres:[1607]:DETAIL:  User "no_iam_user" has no password assigned.
+	Connection matched file "/rdsdbdata/config/pg_hba.conf" line 18: "hostssl    all                             all                     all                       md5"
+2026-12-22 03:51:56 UTC:203.0.113.10(52015):[unknown]@[unknown]:[1608]:LOG:  connection received: host=203.0.113.10 port=52015
+2026-12-22 03:51:56 UTC:203.0.113.10(52015):nobody_here@postgres:[1608]:FATAL:  password authentication failed for user "nobody_here"
+2026-12-22 03:51:56 UTC:203.0.113.10(52015):nobody_here@postgres:[1608]:DETAIL:  Role "nobody_here" does not exist.
+	Connection matched file "/rdsdbdata/config/pg_hba.conf" line 18: "hostssl    all                             all                     all                       md5"
+2026-12-22 03:51:57 UTC:203.0.113.10(52017):[unknown]@[unknown]:[1611]:LOG:  connection received: host=203.0.113.10 port=52017
+2026-12-22 03:51:57 UTC:203.0.113.10(52017):iam_user@postgres:[1611]:FATAL:  pg_hba.conf rejects connection for host "203.0.113.10", user "iam_user", database "postgres", no encryption
+2026-12-22 03:51:57 UTC:203.0.113.10(52018):[unknown]@[unknown]:[1612]:LOG:  connection received: host=203.0.113.10 port=52018
+2026-12-22 03:51:57 UTC:203.0.113.10(52018):pgadmin@postgres:[1612]:FATAL:  password authentication failed for user "pgadmin"
+2026-12-22 03:51:57 UTC:203.0.113.10(52018):pgadmin@postgres:[1612]:DETAIL:  Connection matched file "/rdsdbdata/config/pg_hba.conf" line 18: "hostssl    all                             all                     all                       md5"
+2026-12-22 03:51:57 UTC:203.0.113.10(52020):[unknown]@[unknown]:[1614]:LOG:  connection received: host=203.0.113.10 port=52020
+* Host rdsauthproxy:1108 was resolved.
+* IPv6: (none)
+* IPv4: 127.0.0.1
+*   Trying 127.0.0.1:1108...
+* Established connection to rdsauthproxy (127.0.0.1 port 1108) from 127.0.0.1 port 47908 
+* using HTTP/1.x
+> POST /authenticateRequest HTTP/1.1
+Host: rdsauthproxy:1108
+Accept: */*
+Content-Length: 868
+Content-Type: multipart/form-data; boundary=------------------------qM3CtUeNRMhezI9G2s5Ze5
+
+* upload completely sent off: 868 bytes
+< HTTP/1.1 200 OK
+< Content-Type: text/html;charset=utf-8
+< Content-Length: 0
+< 
+* Connection #0 to host rdsauthproxy:1108 left intact
+2026-12-22 03:51:58 UTC:203.0.113.10(52020):iam_user@postgres:[1614]:LOG:  connection authenticated: identity="iam_user" method=pam (/rdsdbdata/config/pg_hba.conf:13)
+2026-12-22 03:51:58 UTC:203.0.113.10(52020):iam_user@postgres:[1614]:LOG:  connection authorized: user=iam_user database=postgres application_name=probe-iam-burst-1 SSL enabled (protocol=TLSv1.3, cipher=TLS_AES_256_GCM_SHA384, bits=256)
+2026-12-22 03:51:58 UTC:203.0.113.10(52020):iam_user@postgres:[1614]:LOG:  connection ready: setup total=432.392 ms, fork=0.621 ms, authentication=294.977 ms
+2026-12-22 03:51:58 UTC:203.0.113.10(52020):iam_user@postgres:[1614]:LOG:  statement: SELECT 1
+2026-12-22 03:51:58 UTC:203.0.113.10(52020):iam_user@postgres:[1614]:LOG:  disconnection: session time: 0:00:00.512 user=iam_user database=postgres host=203.0.113.10 port=52020
+2026-12-22 03:51:58 UTC:203.0.113.10(52021):[unknown]@[unknown]:[1617]:LOG:  connection received: host=203.0.113.10 port=52021
+* Host rdsauthproxy:1108 was resolved.
+* IPv6: (none)
+* IPv4: 127.0.0.1
+*   Trying 127.0.0.1:1108...
+* Established connection to rdsauthproxy (127.0.0.1 port 1108) from 127.0.0.1 port 47920 
+* using HTTP/1.x
+> POST /authenticateRequest HTTP/1.1
+Host: rdsauthproxy:1108
+Accept: */*
+Content-Length: 868
+Content-Type: multipart/form-data; boundary=------------------------e80xWQAaASHtVV5mg2AvFx
+
+* upload completely sent off: 868 bytes
+< HTTP/1.1 200 OK
+< Content-Type: text/html;charset=utf-8
+< Content-Length: 0
+< 
+* Connection #0 to host rdsauthproxy:1108 left intact
+2026-12-22 03:51:58 UTC:203.0.113.10(52021):iam_user@postgres:[1617]:LOG:  connection authenticated: identity="iam_user" method=pam (/rdsdbdata/config/pg_hba.conf:13)
+2026-12-22 03:51:58 UTC:203.0.113.10(52021):iam_user@postgres:[1617]:LOG:  connection authorized: user=iam_user database=postgres application_name=probe-iam-burst-2 SSL enabled (protocol=TLSv1.3, cipher=TLS_AES_256_GCM_SHA384, bits=256)
+2026-12-22 03:51:58 UTC:203.0.113.10(52021):iam_user@postgres:[1617]:LOG:  connection ready: setup total=579.944 ms, fork=2.307 ms, authentication=380.511 ms
+2026-12-22 03:51:58 UTC:203.0.113.10(52021):iam_user@postgres:[1617]:LOG:  statement: SELECT 2
+2026-12-22 03:51:59 UTC:203.0.113.10(52021):iam_user@postgres:[1617]:LOG:  disconnection: session time: 0:00:00.653 user=iam_user database=postgres host=203.0.113.10 port=52021
+2026-12-22 03:51:59 UTC:203.0.113.10(52022):[unknown]@[unknown]:[1620]:LOG:  connection received: host=203.0.113.10 port=52022
+* Host rdsauthproxy:1108 was resolved.
+* IPv6: (none)
+* IPv4: 127.0.0.1
+*   Trying 127.0.0.1:1108...
+* Established connection to rdsauthproxy (127.0.0.1 port 1108) from 127.0.0.1 port 47932 
+* using HTTP/1.x
+> POST /authenticateRequest HTTP/1.1
+Host: rdsauthproxy:1108
+Accept: */*
+Content-Length: 868
+Content-Type: multipart/form-data; boundary=------------------------tnPAuafxknMyxk7JU7HOKK
+
+* upload completely sent off: 868 bytes
+< HTTP/1.1 200 OK
+< Content-Type: text/html;charset=utf-8
+< Content-Length: 0
+< 
+* Connection #0 to host rdsauthproxy:1108 left intact
+2026-12-22 03:51:59 UTC:203.0.113.10(52022):iam_user@postgres:[1620]:LOG:  connection authenticated: identity="iam_user" method=pam (/rdsdbdata/config/pg_hba.conf:13)
+2026-12-22 03:51:59 UTC:203.0.113.10(52022):iam_user@postgres:[1620]:LOG:  connection authorized: user=iam_user database=postgres application_name=probe-iam-burst-3 SSL enabled (protocol=TLSv1.3, cipher=TLS_AES_256_GCM_SHA384, bits=256)
+2026-12-22 03:51:59 UTC:203.0.113.10(52022):iam_user@postgres:[1620]:LOG:  connection ready: setup total=453.770 ms, fork=2.295 ms, authentication=274.730 ms
+2026-12-22 03:51:59 UTC:203.0.113.10(52022):iam_user@postgres:[1620]:LOG:  statement: SELECT 3
+2026-12-22 03:51:59 UTC:203.0.113.10(52022):iam_user@postgres:[1620]:LOG:  disconnection: session time: 0:00:00.520 user=iam_user database=postgres host=203.0.113.10 port=52022
+2026-12-22 03:51:59 UTC:203.0.113.10(52024):[unknown]@[unknown]:[1623]:LOG:  connection received: host=203.0.113.10 port=52024
+* Host rdsauthproxy:1108 was resolved.
+* IPv6: (none)
+* IPv4: 127.0.0.1
+*   Trying 127.0.0.1:1108...
+* Established connection to rdsauthproxy (127.0.0.1 port 1108) from 127.0.0.1 port 47944 
+* using HTTP/1.x
+> POST /authenticateRequest HTTP/1.1
+Host: rdsauthproxy:1108
+Accept: */*
+Content-Length: 868
+Content-Type: multipart/form-data; boundary=------------------------4hlILpgHW83r8G0uqDhmLT
+
+* upload completely sent off: 868 bytes
+< HTTP/1.1 200 OK
+< Content-Type: text/html;charset=utf-8
+< Content-Length: 0
+< 
+* Connection #0 to host rdsauthproxy:1108 left intact
+2026-12-22 03:51:59 UTC:203.0.113.10(52024):iam_user@postgres:[1623]:LOG:  connection authenticated: identity="iam_user" method=pam (/rdsdbdata/config/pg_hba.conf:13)
+2026-12-22 03:52:00 UTC:203.0.113.10(52024):iam_user@postgres:[1623]:LOG:  connection authorized: user=iam_user database=postgres application_name=probe-iam-burst-4 SSL enabled (protocol=TLSv1.3, cipher=TLS_AES_256_GCM_SHA384, bits=256)
+2026-12-22 03:52:00 UTC:203.0.113.10(52024):iam_user@postgres:[1623]:LOG:  connection ready: setup total=474.068 ms, fork=1.892 ms, authentication=293.235 ms
+2026-12-22 03:52:00 UTC:203.0.113.10(52024):iam_user@postgres:[1623]:LOG:  statement: SELECT 4
+2026-12-22 03:52:00 UTC:203.0.113.10(52024):iam_user@postgres:[1623]:LOG:  disconnection: session time: 0:00:00.564 user=iam_user database=postgres host=203.0.113.10 port=52024
+2026-12-22 03:52:00 UTC:203.0.113.10(52025):[unknown]@[unknown]:[1626]:LOG:  connection received: host=203.0.113.10 port=52025
+* Host rdsauthproxy:1108 was resolved.
+* IPv6: (none)
+* IPv4: 127.0.0.1
+*   Trying 127.0.0.1:1108...
+* Established connection to rdsauthproxy (127.0.0.1 port 1108) from 127.0.0.1 port 47948 
+* using HTTP/1.x
+> POST /authenticateRequest HTTP/1.1
+Host: rdsauthproxy:1108
+Accept: */*
+Content-Length: 868
+Content-Type: multipart/form-data; boundary=------------------------Ep1Wff5IZYOLO6eFPBGHhY
+
+* upload completely sent off: 868 bytes
+< HTTP/1.1 200 OK
+< Content-Type: text/html;charset=utf-8
+< Content-Length: 0
+< 
+* Connection #0 to host rdsauthproxy:1108 left intact
+2026-12-22 03:52:00 UTC:203.0.113.10(52025):iam_user@postgres:[1626]:LOG:  connection authenticated: identity="iam_user" method=pam (/rdsdbdata/config/pg_hba.conf:13)
+2026-12-22 03:52:00 UTC:203.0.113.10(52025):iam_user@postgres:[1626]:LOG:  connection authorized: user=iam_user database=postgres application_name=probe-iam-burst-5 SSL enabled (protocol=TLSv1.3, cipher=TLS_AES_256_GCM_SHA384, bits=256)
+2026-12-22 03:52:00 UTC:203.0.113.10(52025):iam_user@postgres:[1626]:LOG:  connection ready: setup total=444.369 ms, fork=0.759 ms, authentication=247.299 ms
+2026-12-22 03:52:00 UTC:203.0.113.10(52025):iam_user@postgres:[1626]:LOG:  statement: SELECT 5
+2026-12-22 03:52:00 UTC:203.0.113.10(52025):iam_user@postgres:[1626]:LOG:  disconnection: session time: 0:00:00.502 user=iam_user database=postgres host=203.0.113.10 port=52025
+2026-12-22 03:52:01 UTC:203.0.113.10(52027):[unknown]@[unknown]:[1629]:LOG:  connection received: host=203.0.113.10 port=52027
+* Host rdsauthproxy:1108 was resolved.
+* IPv6: (none)
+* IPv4: 127.0.0.1
+*   Trying 127.0.0.1:1108...
+* Established connection to rdsauthproxy (127.0.0.1 port 1108) from 127.0.0.1 port 47954 
+* using HTTP/1.x
+> POST /authenticateRequest HTTP/1.1
+Host: rdsauthproxy:1108
+Accept: */*
+Content-Length: 868
+Content-Type: multipart/form-data; boundary=------------------------wIe0Pjd93XGXj1hlqAyHYE
+
+* upload completely sent off: 868 bytes
+< HTTP/1.1 200 OK
+< Content-Type: text/html;charset=utf-8
+< Content-Length: 0
+< 
+* Connection #0 to host rdsauthproxy:1108 left intact
+2026-12-22 03:52:01 UTC:203.0.113.10(52027):iam_user@postgres:[1629]:LOG:  connection authenticated: identity="iam_user" method=pam (/rdsdbdata/config/pg_hba.conf:13)
+2026-12-22 03:52:01 UTC:203.0.113.10(52027):iam_user@postgres:[1629]:LOG:  connection authorized: user=iam_user database=postgres application_name=probe-iam-error-after-login SSL enabled (protocol=TLSv1.3, cipher=TLS_AES_256_GCM_SHA384, bits=256)
+2026-12-22 03:52:01 UTC:203.0.113.10(52027):iam_user@postgres:[1629]:LOG:  connection ready: setup total=353.563 ms, fork=0.611 ms, authentication=216.775 ms
+2026-12-22 03:52:01 UTC:203.0.113.10(52027):iam_user@postgres:[1629]:LOG:  statement: SELECT 1/0
+2026-12-22 03:52:01 UTC:203.0.113.10(52027):iam_user@postgres:[1629]:ERROR:  division by zero
+2026-12-22 03:52:01 UTC:203.0.113.10(52027):iam_user@postgres:[1629]:STATEMENT:  SELECT 1/0
+2026-12-22 03:52:01 UTC:203.0.113.10(52027):iam_user@postgres:[1629]:LOG:  disconnection: session time: 0:00:00.424 user=iam_user database=postgres host=203.0.113.10 port=52027
+

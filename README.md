@@ -72,6 +72,7 @@ are removed when their stream becomes empty. Use `-force` to rebuild both output
 ## Tests
 
 Run `go test ./...`. [PostgreSQL 18 fixtures](testdata/pg18) capture the same events in all three formats.
+The [RDS IAM fixtures](testdata/rds-iam) cover unprefixed libcurl traces during authentication.
 
 To refresh the PostgreSQL captures and translations from a local installation, run
 

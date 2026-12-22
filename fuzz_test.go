@@ -45,6 +45,7 @@ func FuzzTextScanner(f *testing.F) {
 	}
 	// Seed with every real capture, one entry group at a time.
 	logs, _ := filepath.Glob(filepath.Join("testdata", "pg18", "*", "postgresql.log"))
+	logs = append(logs, filepath.Join("testdata", "rds-iam", "postgresql.log"))
 	for _, path := range logs {
 		b, err := os.ReadFile(path)
 		if err != nil {

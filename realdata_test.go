@@ -207,3 +207,58 @@ func TestRealLogsWindowsLineEndings(t *testing.T) {
 		})
 	}
 }
+
+// The rds-iam capture comes from an RDS instance whose IAM authentication
+// writes a libcurl trace to the stderr log for every IAM login; see
+// testdata/rds-iam/README.md.
+func TestRDSIAMCurlTrace(t *testing.T) {
+	const startup = 13 // entries logged before RDS turned on csvlog
+	csvs, _ := loadReal(t, filepath.Join("testdata", "rds-iam", "postgresql.csv"), NewCSVScanner)
+	raw, err := os.ReadFile(filepath.Join("testdata", "rds-iam", "postgresql.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// On the server the trace's HTTP header lines end in CRLF; the RDS
+	// download API drops the carriage returns.
+	lines := strings.Split(string(raw), "\n")
+	for i, l := range lines {
+		for _, p := range []string{"> ", "< ", "Host: rdsauthproxy", "Accept: */*", "Content-Length: ", "Content-Type: multipart/"} {
+			if strings.HasPrefix(l, p) {
+				lines[i] += "\r"
+			}
+		}
+		if l == "" && i < len(lines)-1 {
+			lines[i] = "\r"
+		}
+	}
+	for name, log := range map[string]string{"downloaded": string(raw), "on server": strings.Join(lines, "\n")} {
+		t.Run(name, func(t *testing.T) {
+			s := NewTextScanner(strings.NewReader(log))
+			texts, err := collect(s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// 9 IAM logins, about 17 trace lines each.
+			if s.Skipped() < 9*15 {
+				t.Errorf("skipped %d lines, want the curl trace", s.Skipped())
+			}
+			if len(texts) != startup+len(csvs) {
+				t.Fatalf("text=%d csv=%d", len(texts), len(csvs))
+			}
+			for i, c := range csvs {
+				got := texts[startup+i]
+				if want := textView(c, time.Second, true, false, false); !reflect.DeepEqual(got, want) {
+					t.Errorf("entry %d:\nwant %+v\ntext %+v", i, want, got)
+				}
+			}
+			for _, e := range texts {
+				b, _ := e.MarshalJSON()
+				for _, trace := range []string{"rdsauthproxy", "authenticateRequest", "Content-Length", "upload completely", "\r"} {
+					if strings.Contains(string(b), trace) {
+						t.Errorf("curl trace %q in entry %s", trace, b)
+					}
+				}
+			}
+		})
+	}
+}
