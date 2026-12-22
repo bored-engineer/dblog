@@ -13,14 +13,22 @@ import (
 	"github.com/bored-engineer/pglog"
 )
 
+// auto_explain plan formats.
+const (
+	FormatText = "text"
+	FormatJSON = "json"
+	FormatYAML = "yaml"
+	FormatXML  = "xml"
+)
+
 // Entry holds session context and the parsed auto_explain payload.
 type Entry struct {
 	Timestamp       time.Time
 	User            string
 	Dbname          string
-	Pid             int
+	Pid             int32
 	RemoteHost      string
-	RemotePort      int
+	RemotePort      uint16
 	SessionID       string
 	ApplicationName string
 	QueryID         int64
@@ -65,7 +73,7 @@ func Parse(pg pglog.Entry) (Entry, bool) {
 	trimmed := strings.TrimSpace(plan)
 	switch {
 	case strings.HasPrefix(trimmed, "{") && strings.HasSuffix(trimmed, "}"):
-		e.Format = "json"
+		e.Format = FormatJSON
 		var meta struct {
 			QueryText       string `json:"Query Text"`
 			QueryParameters string `json:"Query Parameters"`
@@ -75,14 +83,14 @@ func Parse(pg pglog.Entry) (Entry, bool) {
 			e.QueryParameters = meta.QueryParameters
 		}
 	case strings.HasPrefix(trimmed, "<explain"):
-		e.Format = "xml"
+		e.Format = FormatXML
 		e.QueryText, e.QueryParameters = parseXMLMeta(trimmed)
 	default:
 		if isYAMLPlan(plan) {
-			e.Format = "yaml"
+			e.Format = FormatYAML
 			e.QueryText, e.QueryParameters = parseYAMLMeta(plan)
 		} else {
-			e.Format = "text"
+			e.Format = FormatText
 			e.QueryText, e.QueryParameters = parseTextMeta(plan)
 		}
 	}

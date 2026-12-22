@@ -21,7 +21,7 @@ func scanText(t *testing.T, log string) ([]Entry, *TextScanner) {
 func TestTextRemoteAddresses(t *testing.T) {
 	testCases := []struct {
 		name, remote, wantHost string
-		wantPort               int
+		wantPort               uint16
 	}{
 		{"ipv6 loopback", "::1(54321)", "::1", 54321},
 		{"ipv6", "2001:db8::5(5432)", "2001:db8::5", 5432},
@@ -259,7 +259,7 @@ func TestTextNormalization(t *testing.T) {
 func TestParseCSVConnectionFrom(t *testing.T) {
 	for in, want := range map[string]struct {
 		host string
-		port int
+		port uint16
 	}{
 		"127.0.0.1:54321":  {"127.0.0.1", 54321},
 		"::1:54321":        {"::1", 54321},
@@ -337,7 +337,7 @@ func TestTranslatedText(t *testing.T) {
 func TestCutPosition(t *testing.T) {
 	testCases := []struct {
 		in, rest string
-		pos      int
+		pos      int32
 	}{
 		{"x at character 8", "x", 8},
 		{"x at character 08", "x at character 08", 0},

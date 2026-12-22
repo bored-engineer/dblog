@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/bored-engineer/pglog"
+	pgparquet "github.com/bored-engineer/pglog/parquet"
 	kzstd "github.com/klauspost/compress/zstd"
 	"github.com/parquet-go/parquet-go"
 )
@@ -324,27 +325,23 @@ func TestMakeRowRanges(t *testing.T) {
 	}{
 		{"missing timestamp", func(e *pglog.Entry) { *e = pglog.Entry{} }, "missing log timestamp"},
 		{"negative pid", func(e *pglog.Entry) { e.Pid = -1 }, "pid -1"},
-		{"leader pid", func(e *pglog.Entry) { e.LeaderPid = math.MaxInt32 + 1 }, "leader_pid"},
+		{"negative leader pid", func(e *pglog.Entry) { e.LeaderPid = -1 }, "leader_pid -1"},
 		{"cursor position", func(e *pglog.Entry) { e.CursorPosition = -2 }, "cursor_position"},
 		{"internal position", func(e *pglog.Entry) { e.InternalPosition = -3 }, "internal_position"},
 		{"file line", func(e *pglog.Entry) { e.FileLineNum = -4 }, "file_line_num"},
-		{"port", func(e *pglog.Entry) { e.RemotePort = 65536 }, "remote_port 65536"},
-		{"negative port", func(e *pglog.Entry) { e.RemotePort = -1 }, "remote_port -1"},
-		{"txid", func(e *pglog.Entry) { e.TXID = math.MaxUint32 + 1 }, "txid"},
-		{"negative txid", func(e *pglog.Entry) { e.TXID = -1 }, "txid -1"},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			e := ts
 			tc.entry(&e)
-			if _, err := makeRow(e); err == nil || !strings.Contains(err.Error(), tc.want) {
+			if _, _, err := pgparquet.NewRow(e, "db.log", 1, pgparquet.Options{}); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("got %v, want %q", err, tc.want)
 			}
 		})
 	}
 	e := ts
 	e.Pid, e.RemotePort, e.TXID = math.MaxInt32, math.MaxUint16, math.MaxUint32
-	if _, err := makeRow(e); err != nil {
+	if _, _, err := pgparquet.NewRow(e, "db.log", 1, pgparquet.Options{}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -465,14 +462,15 @@ func TestRealLogs(t *testing.T) {
 }
 
 func TestRepairUTF8(t *testing.T) {
-	e := pglog.Entry{Message: "caf\xe9 \xff\xfe ok", Statement: "fine é", Backtrace: "\x80"}
-	if !repairUTF8(&e) {
-		t.Fatal("invalid UTF-8 not reported")
+	ts := time.Date(2026, 7, 18, 3, 10, 56, 0, time.UTC)
+	r, repaired, err := pgparquet.NewRow(pglog.Entry{Timestamp: ts, Message: "caf\xe9 \xff\xfe ok", Statement: "fine é", Backtrace: "\x80"}, "db.log", 1, pgparquet.Options{})
+	if err != nil || !repaired {
+		t.Fatalf("repaired=%v err=%v", repaired, err)
 	}
-	if e.Message != "caf\uFFFD \uFFFD ok" || e.Statement != "fine é" || e.Backtrace != "\uFFFD" {
-		t.Fatalf("got %+v", e)
+	if r.Message != "caf\uFFFD \uFFFD ok" || r.Statement != "fine é" || r.Backtrace != "\uFFFD" {
+		t.Fatalf("got %+v", r)
 	}
-	if repairUTF8(&e) {
-		t.Fatal("valid UTF-8 reported")
+	if _, repaired, err := pgparquet.NewRow(pglog.Entry{Timestamp: ts, Message: r.Message, Statement: r.Statement, Backtrace: r.Backtrace}, "db.log", 1, pgparquet.Options{}); err != nil || repaired {
+		t.Fatalf("valid UTF-8 reported: repaired=%v err=%v", repaired, err)
 	}
 }

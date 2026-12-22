@@ -214,7 +214,7 @@ func TestParseConnectionFrom(t *testing.T) {
 		name     string
 		s        string
 		wantHost string
-		wantPort int
+		wantPort uint16
 	}{
 		{name: "empty", s: "", wantHost: ""},
 		{name: "host and port", s: "127.0.0.1(54321)", wantHost: "127.0.0.1", wantPort: 54321},
@@ -239,7 +239,7 @@ func TestParseLocation(t *testing.T) {
 		s           string
 		wantFunc    string
 		wantFile    string
-		wantLineNum int
+		wantLineNum int32
 	}{
 		{name: "empty", s: ""},
 		{name: "func and file", s: "CopyFrom, copy.c:123", wantFunc: "CopyFrom", wantFile: "copy.c", wantLineNum: 123},

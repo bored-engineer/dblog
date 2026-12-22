@@ -1,8 +1,8 @@
-package main
+// Package parquet defines the Parquet row schema and writer options used by pglog2parquet.
+package parquet
 
 import (
 	"fmt"
-	"math"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -12,49 +12,52 @@ import (
 	"github.com/bored-engineer/pglog/connection"
 	"github.com/bored-engineer/pglog/pgaudit"
 	"github.com/bored-engineer/pglog/statement"
+	goparquet "github.com/parquet-go/parquet-go"
+	"github.com/parquet-go/parquet-go/compress/zstd"
 )
 
-// Keep the on-disk schema independent of Go's platform-dependent int width.
-type row struct {
-	LogFile          string          `parquet:"log_file,dict"`
-	LogLine          int64           `parquet:"log_line,delta"`
-	Timestamp        time.Time       `parquet:"timestamp,timestamp(millisecond:utc),delta"`
-	User             string          `parquet:"user,optional,dict"`
-	Dbname           string          `parquet:"dbname,optional,dict"`
-	PID              int32           `parquet:"pid,optional,dict"`
-	RemoteHost       string          `parquet:"remote_host,optional,dict"`
-	RemotePort       uint16          `parquet:"remote_port,optional"`
-	SessionID        string          `parquet:"session_id,optional,dict"`
-	LineNum          int64           `parquet:"line_num,optional,delta"`
-	PS               string          `parquet:"ps,optional,dict"`
-	SessionStart     *time.Time      `parquet:"session_start,timestamp(millisecond:utc),dict"`
-	VXID             string          `parquet:"vxid,optional"`
-	TXID             uint32          `parquet:"txid,optional,delta"`
-	ErrorSeverity    string          `parquet:"error_severity,optional,dict"`
-	StateCode        string          `parquet:"state_code,optional,dict"`
-	Message          string          `parquet:"message,optional"`
-	Detail           string          `parquet:"detail,optional"`
-	Hint             string          `parquet:"hint,optional"`
-	InternalQuery    string          `parquet:"internal_query,optional"`
-	InternalPosition int32           `parquet:"internal_position,optional"`
-	Context          string          `parquet:"context,optional"`
-	Statement        string          `parquet:"statement,optional"`
-	CursorPosition   int32           `parquet:"cursor_position,optional"`
-	FuncName         string          `parquet:"func_name,optional,dict"`
-	FileName         string          `parquet:"file_name,optional,dict"`
-	FileLineNum      int32           `parquet:"file_line_num,optional"`
-	ApplicationName  string          `parquet:"application_name,optional,dict"`
-	BackendType      string          `parquet:"backend_type,optional,dict"`
-	LeaderPID        int32           `parquet:"leader_pid,optional,dict"`
-	QueryID          int64           `parquet:"query_id,optional,dict"`
-	Backtrace        string          `parquet:"backtrace,optional"`
-	PGAudit          *pgauditRow     `parquet:"pgaudit,optional"`
-	AutoExplain      *autoexplainRow `parquet:"autoexplain,optional"`
-	StatementLog     *statementRow   `parquet:"statement_log,optional"`
-	Connection       *connectionRow  `parquet:"connection,optional"`
+// Row is the Parquet schema for .postgres.parquet files.
+type Row struct {
+	LogFile          string        `parquet:"log_file,dict"`
+	LogLine          int64         `parquet:"log_line,delta"`
+	Timestamp        time.Time     `parquet:"timestamp,timestamp(millisecond:utc),delta"`
+	User             string        `parquet:"user,optional,dict"`
+	Dbname           string        `parquet:"dbname,optional,dict"`
+	PID              int32         `parquet:"pid,optional,dict"`
+	RemoteHost       string        `parquet:"remote_host,optional,dict"`
+	RemotePort       uint16        `parquet:"remote_port,optional"`
+	SessionID        string        `parquet:"session_id,optional,dict"`
+	LineNum          int64         `parquet:"line_num,optional,delta"`
+	PS               string        `parquet:"ps,optional,dict"`
+	SessionStart     *time.Time    `parquet:"session_start,timestamp(millisecond:utc),dict"`
+	VXID             string        `parquet:"vxid,optional"`
+	TXID             uint32        `parquet:"txid,optional,delta"`
+	ErrorSeverity    string        `parquet:"error_severity,optional,dict"`
+	StateCode        string        `parquet:"state_code,optional,dict"`
+	Message          string        `parquet:"message,optional"`
+	Detail           string        `parquet:"detail,optional"`
+	Hint             string        `parquet:"hint,optional"`
+	InternalQuery    string        `parquet:"internal_query,optional"`
+	InternalPosition int32         `parquet:"internal_position,optional"`
+	Context          string        `parquet:"context,optional"`
+	Statement        string        `parquet:"statement,optional"`
+	CursorPosition   int32         `parquet:"cursor_position,optional"`
+	FuncName         string        `parquet:"func_name,optional,dict"`
+	FileName         string        `parquet:"file_name,optional,dict"`
+	FileLineNum      int32         `parquet:"file_line_num,optional"`
+	ApplicationName  string        `parquet:"application_name,optional,dict"`
+	BackendType      string        `parquet:"backend_type,optional,dict"`
+	LeaderPID        int32         `parquet:"leader_pid,optional,dict"`
+	QueryID          int64         `parquet:"query_id,optional,dict"`
+	Backtrace        string        `parquet:"backtrace,optional"`
+	PGAudit          *PGAudit      `parquet:"pgaudit,optional"`
+	AutoExplain      *AutoExplain  `parquet:"autoexplain,optional"`
+	StatementLog     *StatementLog `parquet:"statement_log,optional"`
+	Connection       *Connection   `parquet:"connection,optional"`
 }
 
-type pgauditRow struct {
+// PGAudit holds parsed pgAudit fields nested under Row.PGAudit.
+type PGAudit struct {
 	AuditType      string `parquet:"audit_type,dict"`
 	StatementID    int64  `parquet:"statement_id,delta"`
 	SubstatementID int64  `parquet:"substatement_id,delta"`
@@ -67,7 +70,8 @@ type pgauditRow struct {
 	Rows           *int64 `parquet:"rows"`
 }
 
-type autoexplainRow struct {
+// AutoExplain holds parsed contrib/auto_explain fields nested under Row.AutoExplain.
+type AutoExplain struct {
 	DurationUS      int64  `parquet:"duration_us"`
 	Format          string `parquet:"format,dict"`
 	QueryText       string `parquet:"query_text,optional"`
@@ -75,22 +79,25 @@ type autoexplainRow struct {
 	Plan            string `parquet:"plan"`
 }
 
-type statementParam struct {
+// StatementParam is one bound parameter inside StatementLog.Parameters.
+type StatementParam struct {
 	Name  string `parquet:"name,dict"`
 	Value string `parquet:"value,optional"`
 	Null  bool   `parquet:"is_null"`
 }
 
-type statementRow struct {
+// StatementLog holds parsed log_statement/log_duration fields nested under Row.StatementLog.
+type StatementLog struct {
 	Kind          string           `parquet:"kind,dict"`
 	DurationUS    *int64           `parquet:"duration_us"`
 	StatementName string           `parquet:"statement_name,optional,dict"`
 	PortalName    string           `parquet:"portal_name,optional,dict"`
 	SQL           string           `parquet:"sql,optional"`
-	Parameters    []statementParam `parquet:"parameters,list,optional"`
+	Parameters    []StatementParam `parquet:"parameters,list,optional"`
 }
 
-type connectionRow struct {
+// Connection holds parsed log_connections/log_disconnections fields nested under Row.Connection.
+type Connection struct {
 	Event            string `parquet:"event,dict"`
 	User             string `parquet:"user,optional,dict"`
 	Dbname           string `parquet:"dbname,optional,dict"`
@@ -116,13 +123,44 @@ type connectionRow struct {
 	AuthTimeUS       *int64 `parquet:"auth_time_us"`
 }
 
-func makeRow(e pglog.Entry) (row, error) {
+// Options controls conversion from pglog.Entry to Row.
+type Options struct {
+	// KeepMessage retains Row.Message when a structured sub-record is populated.
+	KeepMessage bool
+}
+
+// BloomFilters returns the Split Block Bloom filter configuration for Row writers.
+func BloomFilters() goparquet.WriterOption {
+	return goparquet.BloomFilters(
+		goparquet.SplitBlockFilter(10, "session_id"),
+		goparquet.SplitBlockFilter(10, "user"),
+		goparquet.SplitBlockFilter(10, "remote_host"),
+		goparquet.SplitBlockFilter(10, "pid"),
+		goparquet.SplitBlockFilter(10, "query_id"),
+		goparquet.SplitBlockFilter(10, "pgaudit", "object_name"),
+	)
+}
+
+// WriterOptions returns the standard parquet-go writer options for Row.
+func WriterOptions() []goparquet.WriterOption {
+	return []goparquet.WriterOption{
+		goparquet.Compression(&zstd.Codec{}),
+		goparquet.MaxRowsPerRowGroup(128 * 1024),
+		BloomFilters(),
+	}
+}
+
+// NewRow converts a PostgreSQL log entry into a Parquet Row, replacing invalid
+// UTF-8 bytes with U+FFFD and attaching any matching structured sub-record.
+// The boolean result reports whether any invalid UTF-8 bytes were replaced.
+func NewRow(e pglog.Entry, file string, line int64, opts Options) (Row, bool, error) {
+	repaired := repairUTF8(&e)
 	if e.Timestamp.IsZero() {
-		return row{}, fmt.Errorf("missing log timestamp")
+		return Row{}, repaired, fmt.Errorf("missing log timestamp")
 	}
 	for _, f := range []struct {
 		name  string
-		value int
+		value int32
 	}{
 		{"pid", e.Pid},
 		{"leader_pid", e.LeaderPid},
@@ -130,44 +168,40 @@ func makeRow(e pglog.Entry) (row, error) {
 		{"internal_position", e.InternalPosition},
 		{"file_line_num", e.FileLineNum},
 	} {
-		if f.value < 0 || f.value > math.MaxInt32 {
-			return row{}, fmt.Errorf("%s %d is outside the range 0 to %d", f.name, f.value, math.MaxInt32)
+		if f.value < 0 {
+			return Row{}, repaired, fmt.Errorf("%s %d must not be negative", f.name, f.value)
 		}
 	}
-	if e.RemotePort < 0 || e.RemotePort > math.MaxUint16 {
-		return row{}, fmt.Errorf("remote_port %d is outside the range 0 to %d", e.RemotePort, math.MaxUint16)
-	}
-	if e.TXID < 0 || e.TXID > math.MaxUint32 {
-		return row{}, fmt.Errorf("txid %d is outside the range 0 to %d", e.TXID, math.MaxUint32)
-	}
-	r := row{
+	r := Row{
+		LogFile:          file,
+		LogLine:          line,
 		Timestamp:        e.Timestamp,
 		User:             e.User,
 		Dbname:           e.Dbname,
-		PID:              int32(e.Pid),
+		PID:              e.Pid,
 		RemoteHost:       e.RemoteHost,
-		RemotePort:       uint16(e.RemotePort),
+		RemotePort:       e.RemotePort,
 		SessionID:        e.SessionID,
 		LineNum:          e.LineNum,
 		PS:               e.PS,
 		VXID:             e.VXID,
-		TXID:             uint32(e.TXID),
+		TXID:             e.TXID,
 		ErrorSeverity:    e.ErrorSeverity,
 		StateCode:        e.StateCode,
 		Message:          e.Message,
 		Detail:           e.Detail,
 		Hint:             e.Hint,
 		InternalQuery:    e.InternalQuery,
-		InternalPosition: int32(e.InternalPosition),
+		InternalPosition: e.InternalPosition,
 		Context:          e.Context,
 		Statement:        e.Statement,
-		CursorPosition:   int32(e.CursorPosition),
+		CursorPosition:   e.CursorPosition,
 		FuncName:         e.FuncName,
 		FileName:         e.FileName,
-		FileLineNum:      int32(e.FileLineNum),
+		FileLineNum:      e.FileLineNum,
 		ApplicationName:  e.ApplicationName,
 		BackendType:      e.BackendType,
-		LeaderPID:        int32(e.LeaderPid),
+		LeaderPID:        e.LeaderPid,
 		QueryID:          e.QueryID,
 		Backtrace:        e.Backtrace,
 	}
@@ -175,15 +209,16 @@ func makeRow(e pglog.Entry) (row, error) {
 		t := e.SessionStart
 		r.SessionStart = &t
 	}
-	return r, nil
+	attachParsed(&r, e, opts.KeepMessage)
+	return r, repaired, nil
 }
 
-func attachParsed(r *row, e pglog.Entry, keepMessage bool) {
+func attachParsed(r *Row, e pglog.Entry, keepMessage bool) {
 	parsed := false
 	switch {
 	case func() bool {
 		if a, ok := pgaudit.Parse(e); ok {
-			r.PGAudit = &pgauditRow{
+			r.PGAudit = &PGAudit{
 				AuditType:      a.AuditType,
 				StatementID:    a.StatementID,
 				SubstatementID: a.SubstatementID,
@@ -202,7 +237,7 @@ func attachParsed(r *row, e pglog.Entry, keepMessage bool) {
 		parsed = true
 	case func() bool {
 		if ax, ok := autoexplain.Parse(e); ok {
-			r.AutoExplain = &autoexplainRow{
+			r.AutoExplain = &AutoExplain{
 				DurationUS:      ax.Duration.Microseconds(),
 				Format:          ax.Format,
 				QueryText:       ax.QueryText,
@@ -216,7 +251,7 @@ func attachParsed(r *row, e pglog.Entry, keepMessage bool) {
 		parsed = true
 	case func() bool {
 		if st, ok := statement.Parse(e); ok {
-			sr := &statementRow{
+			sr := &StatementLog{
 				Kind:          st.Kind,
 				DurationUS:    durationMicros(st.Duration),
 				StatementName: st.StatementName,
@@ -224,9 +259,9 @@ func attachParsed(r *row, e pglog.Entry, keepMessage bool) {
 				SQL:           st.SQL,
 			}
 			if len(st.Parameters) > 0 {
-				sr.Parameters = make([]statementParam, len(st.Parameters))
+				sr.Parameters = make([]StatementParam, len(st.Parameters))
 				for i, p := range st.Parameters {
-					sr.Parameters[i] = statementParam{
+					sr.Parameters[i] = StatementParam{
 						Name:  p.Name,
 						Value: p.Value,
 						Null:  p.Null,
@@ -241,24 +276,26 @@ func attachParsed(r *row, e pglog.Entry, keepMessage bool) {
 		parsed = true
 	default:
 		if c, ok := connection.Parse(e); ok {
-			cr := &connectionRow{
+			cr := &Connection{
 				Event:           c.Event,
 				User:            c.User,
 				Dbname:          c.Dbname,
 				RemoteHost:      c.RemoteHost,
+				RemotePort:      c.RemotePort,
 				ApplicationName: c.ApplicationName,
 				Identity:        c.Identity,
 				AuthMethod:      c.AuthMethod,
 				HBAFile:         c.HBAFile,
 				SSLProtocol:     c.SSLProtocol,
 				SSLCipher:       c.SSLCipher,
+				SSLBits:         c.SSLBits,
 				GSSPrincipal:    c.GSSPrincipal,
 				SessionTimeUS:   durationMicros(c.SessionTime),
 				SetupTotalUS:    durationMicros(c.SetupTotal),
 				ForkTimeUS:      durationMicros(c.ForkTime),
 				AuthTimeUS:      durationMicros(c.AuthTime),
 			}
-			if c.Event == "authorized" || c.Event == "replication_authorized" {
+			if c.Event == connection.EventAuthorized || c.Event == connection.EventReplicationAuthorized {
 				ssl := c.SSL
 				gss := c.GSS
 				cr.SSL = &ssl
@@ -272,14 +309,8 @@ func attachParsed(r *row, e pglog.Entry, keepMessage bool) {
 					cr.GSSDelegated = &del
 				}
 			}
-			if c.RemotePort >= 0 && c.RemotePort <= math.MaxUint16 {
-				cr.RemotePort = uint16(c.RemotePort)
-			}
-			if c.HBALine >= 0 && c.HBALine <= math.MaxInt32 {
-				cr.HBALine = int32(c.HBALine)
-			}
-			if c.SSLBits >= 0 && c.SSLBits <= math.MaxUint16 {
-				cr.SSLBits = uint16(c.SSLBits)
+			if c.HBALine > 0 {
+				cr.HBALine = c.HBALine
 			}
 			r.Connection = cr
 			parsed = true

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	pgparquet "github.com/bored-engineer/pglog/parquet"
 	"github.com/parquet-go/parquet-go"
 )
 
@@ -18,9 +19,9 @@ func put(t *testing.T, path, data string) {
 		t.Fatal(err)
 	}
 }
-func read(t *testing.T, path string) []row {
+func read(t *testing.T, path string) []pgparquet.Row {
 	t.Helper()
-	rows, err := parquet.ReadFile[row](path + ".postgres.parquet")
+	rows, err := parquet.ReadFile[pgparquet.Row](path + ".postgres.parquet")
 	if err != nil {
 		t.Fatal(err)
 	}

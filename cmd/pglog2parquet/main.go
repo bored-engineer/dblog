@@ -25,9 +25,9 @@ import (
 	_ "time/tzdata"
 
 	"github.com/bored-engineer/pglog"
+	pgparquet "github.com/bored-engineer/pglog/parquet"
 	kzstd "github.com/klauspost/compress/zstd"
 	"github.com/parquet-go/parquet-go"
-	"github.com/parquet-go/parquet-go/compress/zstd"
 	"github.com/spf13/pflag"
 )
 
@@ -363,7 +363,7 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 		return err
 	}
 	raw := &sourceReader{ctx: ctx, file: src, sum: sha256.New()}
-	pg := output[row]{path: base + ".postgres.parquet"}
+	pg := output[pgparquet.Row]{path: base + ".postgres.parquet"}
 	defer pg.cleanup()
 	if err := pg.prepare(); err != nil {
 		return err
@@ -501,15 +501,6 @@ func (o *output[T]) cleanup() {
 	}
 }
 
-var bloomFilters = parquet.BloomFilters(
-	parquet.SplitBlockFilter(10, "session_id"),
-	parquet.SplitBlockFilter(10, "user"),
-	parquet.SplitBlockFilter(10, "remote_host"),
-	parquet.SplitBlockFilter(10, "pid"),
-	parquet.SplitBlockFilter(10, "query_id"),
-	parquet.SplitBlockFilter(10, "pgaudit", "object_name"),
-)
-
 func (o *output[T]) add(r T) error {
 	if o.w == nil {
 		tmp, err := os.CreateTemp(filepath.Dir(o.path), ".pglog2parquet.tmp-*")
@@ -517,7 +508,8 @@ func (o *output[T]) add(r T) error {
 			return err
 		}
 		o.tmp = tmp
-		o.w = parquet.NewGenericWriter[T](tmp, parquet.CreatedBy(repository, version, revision), parquet.Compression(&zstd.Codec{}), parquet.MaxRowsPerRowGroup(128*1024), bloomFilters)
+		opts := append([]parquet.WriterOption{parquet.CreatedBy(repository, version, revision)}, pgparquet.WriterOptions()...)
+		o.w = parquet.NewGenericWriter[T](tmp, opts...)
 	}
 	o.buf[0] = r
 	if _, err := o.w.Write(o.buf[:]); err != nil {
@@ -589,7 +581,7 @@ type convertStats struct {
 	repaired int
 }
 
-func writeParquet(ctx context.Context, src io.Reader, kind, relative string, o options, pg *output[row]) (stats convertStats, err error) {
+func writeParquet(ctx context.Context, src io.Reader, kind, relative string, o options, pg *output[pgparquet.Row]) (stats convertStats, err error) {
 	var s pglog.Scanner
 	switch kind {
 	case "text":
@@ -627,10 +619,10 @@ func writeParquet(ctx context.Context, src io.Reader, kind, relative string, o o
 			}
 		}
 		entry := s.Entry()
-		if repairUTF8(&entry) {
+		r, repaired, err := pgparquet.NewRow(entry, relative, s.Line(), pgparquet.Options{KeepMessage: o.keepMessage})
+		if repaired {
 			stats.repaired++
 		}
-		r, err := makeRow(entry)
 		if err != nil {
 			if o.skipInvalid && kind != "text" {
 				stats.invalid++
@@ -638,9 +630,6 @@ func writeParquet(ctx context.Context, src io.Reader, kind, relative string, o o
 			}
 			return convertStats{}, fmt.Errorf("record %d: %w", n, err)
 		}
-		r.LogFile = relative
-		r.LogLine = s.Line()
-		attachParsed(&r, entry, o.keepMessage)
 		if err := pg.add(r); err != nil {
 			return convertStats{}, err
 		}

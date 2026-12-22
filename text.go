@@ -366,14 +366,14 @@ func scanTimestamp(s string) (local, zone string, end int, ok bool) {
 
 type prefixHead struct {
 	remoteHost string
-	remotePort int
+	remotePort uint16
 	user       string
 	database   string
-	pid        int
+	pid        int32
 	tail       string
 }
 
-func cutPID(s string) (before string, pid int, after string, ok bool) {
+func cutPID(s string) (before string, pid int32, after string, ok bool) {
 	for off := 0; ; {
 		i := strings.Index(s[off:], ":[")
 		if i < 0 {
@@ -386,8 +386,8 @@ func cutPID(s string) (before string, pid int, after string, ok bool) {
 			j++
 		}
 		if j > start && j+1 < len(s) && s[j] == ']' && s[j+1] == ':' {
-			if v, err := strconv.Atoi(s[start:j]); err == nil {
-				return s[:i], v, s[j+2:], true
+			if v, err := strconv.ParseInt(s[start:j], 10, 32); err == nil {
+				return s[:i], int32(v), s[j+2:], true
 			}
 		}
 		off = i + 1
@@ -444,8 +444,8 @@ func parseTextLine(line string, loc *time.Location) (*Entry, error) {
 	if line[end] == ' ' {
 		if rest, ok := strings.CutPrefix(line[end:], " ["); ok {
 			if id, tail, ok := strings.Cut(rest, "] "); ok {
-				if pid, err := strconv.Atoi(id); err == nil && pid >= 0 {
-					head := prefixHead{pid: pid, tail: tail}
+				if pid, err := strconv.ParseInt(id, 10, 32); err == nil && pid >= 0 {
+					head := prefixHead{pid: int32(pid), tail: tail}
 					entry = parseSimpleTail(head)
 					if entry == nil {
 						// %m [%p] %q%u@%d
@@ -558,13 +558,13 @@ func parseVerboseTail(head prefixHead) (*Entry, *[2]string) {
 	if i < 0 {
 		return nil, nil
 	}
-	var txid int64
+	var txid uint32
 	if txidStr := tail[:i]; txidStr != "" {
-		v, err := strconv.ParseInt(txidStr, 10, 64)
+		v, err := strconv.ParseUint(txidStr, 10, 32)
 		if err != nil {
 			return nil, nil
 		}
-		txid = v
+		txid = uint32(v)
 	}
 	tail = tail[i+1:]
 
@@ -680,7 +680,7 @@ func finishTextEntry(e *Entry) {
 }
 
 // Strip a localized "at character N" suffix.
-func cutPosition(message string) (rest string, pos int, ok bool) {
+func cutPosition(message string) (rest string, pos int32, ok bool) {
 	for _, f := range positionFormats {
 		before, ok := strings.CutSuffix(message, f[1])
 		if !ok {
@@ -698,11 +698,11 @@ func cutPosition(message string) (rest string, pos int, ok bool) {
 		if !ok {
 			continue
 		}
-		pos, err := strconv.Atoi(digits)
+		pos, err := strconv.ParseInt(digits, 10, 32)
 		if err != nil {
 			continue
 		}
-		return rest, pos, true
+		return rest, int32(pos), true
 	}
 	return message, 0, false
 }

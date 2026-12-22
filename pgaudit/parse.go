@@ -11,15 +11,32 @@ import (
 	"github.com/bored-engineer/pglog/internal/pgcsv"
 )
 
+// pgAudit audit types.
+const (
+	AuditTypeSession = "SESSION"
+	AuditTypeObject  = "OBJECT"
+)
+
+// pgAudit statement classes.
+const (
+	ClassRead     = "READ"
+	ClassWrite    = "WRITE"
+	ClassFunction = "FUNCTION"
+	ClassRole     = "ROLE"
+	ClassDDL      = "DDL"
+	ClassMisc     = "MISC"
+	ClassMiscSet  = "MISC_SET"
+)
+
 // Entry combines session context with pgAudit's nine fields and optional
 // log_rows counter. Parameter retains the inner CSV or the pgAudit sentinel.
 type Entry struct {
 	Timestamp       time.Time
 	User            string
 	Dbname          string
-	Pid             int
+	Pid             int32
 	RemoteHost      string
-	RemotePort      int
+	RemotePort      uint16
 	SessionID       string
 	ApplicationName string
 	AuditType       string

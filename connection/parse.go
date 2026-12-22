@@ -11,14 +11,24 @@ import (
 	"github.com/bored-engineer/pglog"
 )
 
+// Connection lifecycle event types.
+const (
+	EventReceived              = "received"
+	EventAuthenticated         = "authenticated"
+	EventAuthorized            = "authorized"
+	EventReplicationAuthorized = "replication_authorized"
+	EventReady                 = "ready"
+	EventDisconnected          = "disconnected"
+)
+
 // Entry holds session context and structured connection lifecycle details.
 type Entry struct {
 	Timestamp       time.Time
 	User            string
 	Dbname          string
-	Pid             int
+	Pid             int32
 	RemoteHost      string
-	RemotePort      int
+	RemotePort      uint16
 	SessionID       string
 	ApplicationName string
 	// Event is "received", "authenticated", "authorized",
@@ -27,11 +37,11 @@ type Entry struct {
 	Identity         string
 	AuthMethod       string
 	HBAFile          string
-	HBALine          int
+	HBALine          int32
 	SSL              bool
 	SSLProtocol      string
 	SSLCipher        string
-	SSLBits          int
+	SSLBits          uint16
 	GSS              bool
 	GSSAuthenticated bool
 	GSSEncrypted     bool
@@ -65,10 +75,10 @@ func Parse(pg pglog.Entry) (Entry, bool) {
 	case strings.HasPrefix(msg, "connection authenticated: "):
 		return parseAuthenticated(e, msg[len("connection authenticated: "):])
 	case strings.HasPrefix(msg, "connection authorized: "):
-		e.Event = "authorized"
+		e.Event = EventAuthorized
 		return parseAuthorized(e, msg[len("connection authorized: "):])
 	case strings.HasPrefix(msg, "replication connection authorized: "):
-		e.Event = "replication_authorized"
+		e.Event = EventReplicationAuthorized
 		return parseAuthorized(e, msg[len("replication connection authorized: "):])
 	case strings.HasPrefix(msg, "connection ready: "):
 		return parseReady(e, msg[len("connection ready: "):])
@@ -83,11 +93,11 @@ func parseReceived(e Entry, rest string) (Entry, bool) {
 	if !ok || rest == "" {
 		return Entry{}, false
 	}
-	e.Event = "received"
+	e.Event = EventReceived
 	if host, portStr, ok := strings.Cut(rest, " port="); ok {
 		e.RemoteHost = host
-		if p, err := strconv.Atoi(portStr); err == nil && p >= 0 {
-			e.RemotePort = p
+		if p, err := strconv.ParseUint(portStr, 10, 16); err == nil {
+			e.RemotePort = uint16(p)
 		}
 	} else {
 		e.RemoteHost = rest
@@ -109,15 +119,15 @@ func parseAuthenticated(e Entry, rest string) (Entry, bool) {
 	if !ok {
 		return Entry{}, false
 	}
-	e.Event = "authenticated"
+	e.Event = EventAuthenticated
 	e.Identity = id
 	if method, loc, ok := strings.Cut(after, " ("); ok && strings.HasSuffix(loc, ")") {
 		e.AuthMethod = method
 		inner := loc[:len(loc)-1]
 		if i := strings.LastIndexByte(inner, ':'); i > 0 {
-			if n, err := strconv.Atoi(inner[i+1:]); err == nil && n > 0 {
+			if n, err := strconv.ParseInt(inner[i+1:], 10, 32); err == nil && n > 0 {
 				e.HBAFile = inner[:i]
-				e.HBALine = n
+				e.HBALine = int32(n)
 			}
 		}
 	} else {
@@ -166,8 +176,8 @@ func parseAuthorized(e Entry, rest string) (Entry, bool) {
 			case "cipher":
 				e.SSLCipher = v
 			case "bits":
-				if n, err := strconv.Atoi(v); err == nil && n >= 0 {
-					e.SSLBits = n
+				if n, err := strconv.ParseUint(v, 10, 16); err == nil {
+					e.SSLBits = uint16(n)
 				}
 			}
 		}
@@ -189,7 +199,7 @@ func parseAuthorized(e Entry, rest string) (Entry, bool) {
 }
 
 func parseReady(e Entry, rest string) (Entry, bool) {
-	e.Event = "ready"
+	e.Event = EventReady
 	parsed := 0
 	for _, part := range strings.Split(rest, ", ") {
 		k, v, ok := strings.Cut(part, "=")
@@ -228,12 +238,12 @@ func parseDisconnection(e Entry, rest string) (Entry, bool) {
 	if !ok {
 		return Entry{}, false
 	}
-	e.Event = "disconnected"
+	e.Event = EventDisconnected
 	e.SessionTime = &dur
 	if before, portStr, ok := strings.Cut(after, " port="); ok {
 		after = before
-		if p, err := strconv.Atoi(portStr); err == nil && p >= 0 {
-			e.RemotePort = p
+		if p, err := strconv.ParseUint(portStr, 10, 16); err == nil {
+			e.RemotePort = uint16(p)
 		}
 	}
 	if before, host, ok := strings.Cut(after, " host="); ok {

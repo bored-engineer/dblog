@@ -162,18 +162,18 @@ func (cp *compiledPrefix) parseLine(line string, loc *time.Location) (*Entry, er
 		e.RemoteHost = v
 	}
 	if v, ok := m.vals['p']; ok && v != "" {
-		n, err := strconv.Atoi(v)
+		n, err := strconv.ParseInt(v, 10, 32)
 		if err != nil || n < 0 {
 			return nil, nil
 		}
-		e.Pid = n
+		e.Pid = int32(n)
 	}
 	if v, ok := m.vals['P']; ok && v != "" {
-		n, err := strconv.Atoi(v)
+		n, err := strconv.ParseInt(v, 10, 32)
 		if err != nil || n < 0 {
 			return nil, nil
 		}
-		e.LeaderPid = n
+		e.LeaderPid = int32(n)
 	}
 	if v, ok := m.vals['l']; ok && v != "" {
 		n, err := strconv.ParseInt(v, 10, 64)
@@ -183,11 +183,11 @@ func (cp *compiledPrefix) parseLine(line string, loc *time.Location) (*Entry, er
 		e.LineNum = n
 	}
 	if v, ok := m.vals['x']; ok && v != "" {
-		n, err := strconv.ParseInt(v, 10, 64)
+		n, err := strconv.ParseUint(v, 10, 32)
 		if err != nil {
 			return nil, nil
 		}
-		e.TXID = n
+		e.TXID = uint32(n)
 	}
 	if v, ok := m.vals['Q']; ok && v != "" {
 		n, err := strconv.ParseInt(v, 10, 64)

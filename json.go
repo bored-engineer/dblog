@@ -253,7 +253,9 @@ func (e *Entry) unmarshal(data []byte, loc *time.Location) error {
 
 func (p *jsonParser) field(e *Entry, key string, timestamp, sessionStart *string) error {
 	var str *string
-	var i *int
+	var i32 *int32
+	var u16 *uint16
+	var u32 *uint32
 	var i64 *int64
 	switch key {
 	case "timestamp":
@@ -265,11 +267,11 @@ func (p *jsonParser) field(e *Entry, key string, timestamp, sessionStart *string
 	case "dbname":
 		str = &e.Dbname
 	case "pid":
-		i = &e.Pid
+		i32 = &e.Pid
 	case "remote_host":
 		str = &e.RemoteHost
 	case "remote_port":
-		i = &e.RemotePort
+		u16 = &e.RemotePort
 	case "session_id":
 		str = &e.SessionID
 	case "line_num":
@@ -279,7 +281,7 @@ func (p *jsonParser) field(e *Entry, key string, timestamp, sessionStart *string
 	case "vxid":
 		str = &e.VXID
 	case "txid":
-		i64 = &e.TXID
+		u32 = &e.TXID
 	case "error_severity":
 		str = &e.ErrorSeverity
 	case "state_code":
@@ -293,25 +295,25 @@ func (p *jsonParser) field(e *Entry, key string, timestamp, sessionStart *string
 	case "internal_query":
 		str = &e.InternalQuery
 	case "internal_position":
-		i = &e.InternalPosition
+		i32 = &e.InternalPosition
 	case "context":
 		str = &e.Context
 	case "statement":
 		str = &e.Statement
 	case "cursor_position":
-		i = &e.CursorPosition
+		i32 = &e.CursorPosition
 	case "func_name":
 		str = &e.FuncName
 	case "file_name":
 		str = &e.FileName
 	case "file_line_num":
-		i = &e.FileLineNum
+		i32 = &e.FileLineNum
 	case "application_name":
 		str = &e.ApplicationName
 	case "backend_type":
 		str = &e.BackendType
 	case "leader_pid":
-		i = &e.LeaderPid
+		i32 = &e.LeaderPid
 	case "query_id":
 		i64 = &e.QueryID
 	default:
@@ -332,19 +334,32 @@ func (p *jsonParser) field(e *Entry, key string, timestamp, sessionStart *string
 	if err != nil {
 		return err
 	}
-	if i != nil {
-		v, err := strconv.ParseInt(num, 10, strconv.IntSize)
+	switch {
+	case i32 != nil:
+		v, err := strconv.ParseInt(num, 10, 32)
 		if err != nil {
 			return fmt.Errorf("invalid integer %s", num)
 		}
-		*i = int(v)
-		return nil
+		*i32 = int32(v)
+	case u16 != nil:
+		v, err := strconv.ParseUint(num, 10, 16)
+		if err != nil {
+			return fmt.Errorf("invalid integer %s", num)
+		}
+		*u16 = uint16(v)
+	case u32 != nil:
+		v, err := strconv.ParseUint(num, 10, 32)
+		if err != nil {
+			return fmt.Errorf("invalid integer %s", num)
+		}
+		*u32 = uint32(v)
+	default:
+		v, err := strconv.ParseInt(num, 10, 64)
+		if err != nil {
+			return fmt.Errorf("invalid integer %s", num)
+		}
+		*i64 = v
 	}
-	v, err := strconv.ParseInt(num, 10, 64)
-	if err != nil {
-		return fmt.Errorf("invalid integer %s", num)
-	}
-	*i64 = v
 	return nil
 }
 
@@ -617,7 +632,7 @@ func (e Entry) MarshalJSON() ([]byte, error) {
 	str("ps", e.PS)
 	str("session_start", formatTimestamp(e.SessionStart, "2006-01-02 15:04:05"))
 	str("vxid", e.VXID)
-	num("txid", e.TXID)
+	num("txid", int64(e.TXID))
 	str("error_severity", e.ErrorSeverity)
 	str("state_code", jsonStateCode(e.StateCode))
 	str("message", e.Message)

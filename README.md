@@ -31,7 +31,7 @@ pglog2parquet --prefix '%t [%p]: [%l-1] user=%u,db=%d ' ./postgresql.log
 
 Each input file produces `<file>.postgres.parquet` beside the source (or under `--out` / `-o`, preserving relative paths). With `--format FORMAT -`, stdin is written to `stdin.postgres.parquet`.
 
-Every row carries `log_file`, `log_line` (1-based physical line in the decompressed input), standard PostgreSQL log columns ([row.go](cmd/pglog2parquet/row.go)), and four optional nested struct columns when the message matches:
+Every row carries `log_file`, `log_line` (1-based physical line in the decompressed input), standard PostgreSQL log columns ([parquet/row.go](parquet/row.go)), and four optional nested struct columns when the message matches:
 
 - `pgaudit` — pgAudit `SESSION` and `OBJECT` events
 - `autoexplain` — `contrib/auto_explain` plans and durations
@@ -84,7 +84,7 @@ Without `--prefix`, `stderr` logs are auto-detected for upstream, Debian, RDS/Au
 
 ## Go library
 
-The parser packages have zero third-party dependencies (standard library only): `pglog` (`NewTextScanner`, `NewTextScannerWithPrefix`, `NewCSVScanner`, `NewJSONScanner`) and structured subpackages `pgaudit`, `autoexplain`, `statement`, and `connection`.
+The parser packages have zero third-party dependencies (standard library only): `pglog` (`NewTextScanner`, `NewTextScannerWithPrefix`, `NewCSVScanner`, `NewJSONScanner`) and structured subpackages `pgaudit`, `autoexplain`, `statement`, and `connection`. The `pglog/parquet` subpackage exports the Parquet row schema (`Row`) and `parquet-go` writer options used by `pglog2parquet`.
 
 ```go
 s := pglog.NewTextScanner(r)

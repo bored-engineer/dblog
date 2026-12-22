@@ -71,7 +71,7 @@ func TestHardeningAndEdgeCases(t *testing.T) {
 	t.Run("bare IPv6 connection_from in CSV", func(t *testing.T) {
 		for _, tc := range []struct {
 			in, host string
-			port     int
+			port     uint16
 		}{
 			{"::1", "::1", 0},
 			{"fe80::1234", "fe80::1234", 0},

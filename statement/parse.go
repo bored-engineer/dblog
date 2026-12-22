@@ -12,6 +12,16 @@ import (
 	"github.com/bored-engineer/pglog"
 )
 
+// Statement and duration event kinds.
+const (
+	KindStatement    = "statement"
+	KindParse        = "parse"
+	KindBind         = "bind"
+	KindExecute      = "execute"
+	KindExecuteFetch = "execute fetch"
+	KindDuration     = "duration"
+)
+
 // Parameter is one bound parameter parsed from PostgreSQL's
 // "DETAIL:  parameters: $1 = 'value', $2 = NULL".
 type Parameter struct {
@@ -25,9 +35,9 @@ type Entry struct {
 	Timestamp       time.Time
 	User            string
 	Dbname          string
-	Pid             int
+	Pid             int32
 	RemoteHost      string
-	RemotePort      int
+	RemotePort      uint16
 	SessionID       string
 	ApplicationName string
 	QueryID         int64
@@ -64,7 +74,7 @@ func Parse(pg pglog.Entry) (Entry, bool) {
 			if !ok {
 				return Entry{}, false
 			}
-			e.Kind = "duration"
+			e.Kind = KindDuration
 			e.Duration = &dur
 			return e, true
 		}
@@ -96,7 +106,7 @@ func Parse(pg pglog.Entry) (Entry, bool) {
 func parseBody(e *Entry, msg string) bool {
 	switch {
 	case strings.HasPrefix(msg, "statement: "):
-		e.Kind = "statement"
+		e.Kind = KindStatement
 		e.SQL = msg[len("statement: "):]
 		return true
 	case strings.HasPrefix(msg, "parse "):
@@ -104,7 +114,7 @@ func parseBody(e *Entry, msg string) bool {
 		if !ok || name == "" {
 			return false
 		}
-		e.Kind = "parse"
+		e.Kind = KindParse
 		e.StatementName = name
 		e.SQL = sql
 		return true
@@ -113,7 +123,7 @@ func parseBody(e *Entry, msg string) bool {
 		if !ok || target == "" {
 			return false
 		}
-		e.Kind = "bind"
+		e.Kind = KindBind
 		e.StatementName, e.PortalName = splitTarget(target)
 		e.SQL = sql
 		return true
@@ -122,7 +132,7 @@ func parseBody(e *Entry, msg string) bool {
 		if !ok || target == "" {
 			return false
 		}
-		e.Kind = "execute fetch"
+		e.Kind = KindExecuteFetch
 		e.StatementName, e.PortalName = splitTarget(target)
 		e.SQL = sql
 		return true
@@ -131,7 +141,7 @@ func parseBody(e *Entry, msg string) bool {
 		if !ok || target == "" {
 			return false
 		}
-		e.Kind = "execute"
+		e.Kind = KindExecute
 		e.StatementName, e.PortalName = splitTarget(target)
 		e.SQL = sql
 		return true

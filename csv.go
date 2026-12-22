@@ -150,7 +150,7 @@ func parseCSVRecord(record []string, loc *time.Location) (*Entry, error) {
 		return nil, fmt.Errorf("failed to parse session_start_time: %w", err)
 	}
 
-	pid, err := parseIntField(field(record, csvProcessID))
+	pid, err := parseInt32Field(field(record, csvProcessID))
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse process_id: %w", err)
 	}
@@ -158,19 +158,19 @@ func parseCSVRecord(record []string, loc *time.Location) (*Entry, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse session_line_num: %w", err)
 	}
-	txid, err := parseInt64Field(field(record, csvTransactionID))
+	txid, err := parseUint32Field(field(record, csvTransactionID))
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse transaction_id: %w", err)
 	}
-	internalPos, err := parseIntField(field(record, csvInternalQueryPos))
+	internalPos, err := parseInt32Field(field(record, csvInternalQueryPos))
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse internal_query_pos: %w", err)
 	}
-	queryPos, err := parseIntField(field(record, csvQueryPos))
+	queryPos, err := parseInt32Field(field(record, csvQueryPos))
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse query_pos: %w", err)
 	}
-	leaderPid, err := parseIntField(field(record, csvLeaderPID))
+	leaderPid, err := parseInt32Field(field(record, csvLeaderPID))
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse leader_pid: %w", err)
 	}
@@ -222,15 +222,26 @@ func csvSeverity(s string) string {
 	return s
 }
 
-func parseIntField(s string) (int, error) {
+func parseInt32Field(s string) (int32, error) {
 	if s == "" {
 		return 0, nil
 	}
-	v, err := strconv.Atoi(s)
+	v, err := strconv.ParseInt(s, 10, 32)
 	if err != nil {
 		return 0, errors.New("invalid integer")
 	}
-	return v, nil
+	return int32(v), nil
+}
+
+func parseUint32Field(s string) (uint32, error) {
+	if s == "" {
+		return 0, nil
+	}
+	v, err := strconv.ParseUint(s, 10, 32)
+	if err != nil {
+		return 0, errors.New("invalid integer")
+	}
+	return uint32(v), nil
 }
 
 func parseInt64Field(s string) (int64, error) {
@@ -245,11 +256,11 @@ func parseInt64Field(s string) (int64, error) {
 }
 
 // The %r escape uses host(port).
-func parseConnectionFrom(s string) (host string, port int) {
+func parseConnectionFrom(s string) (host string, port uint16) {
 	if strings.HasSuffix(s, ")") {
 		if i := strings.LastIndexByte(s, '('); i >= 0 && i+1 < len(s)-1 {
-			if p, err := strconv.Atoi(s[i+1 : len(s)-1]); err == nil && p >= 0 && s[i+1] != '+' && s[i+1] != '-' {
-				return s[:i], p
+			if p, err := strconv.ParseUint(s[i+1:len(s)-1], 10, 16); err == nil && s[i+1] != '+' {
+				return s[:i], uint16(p)
 			}
 		}
 	}
@@ -258,13 +269,13 @@ func parseConnectionFrom(s string) (host string, port int) {
 
 // csvlog uses host:port, even for unbracketed IPv6 addresses, or bare host
 // when remote_port is absent.
-func parseCSVConnectionFrom(s string) (host string, port int) {
+func parseCSVConnectionFrom(s string) (host string, port uint16) {
 	if strings.HasSuffix(s, ")") {
 		// Also accept the "%r" form.
 		return parseConnectionFrom(s)
 	}
 	if i := strings.LastIndexByte(s, ':'); i > 0 && i < len(s)-1 {
-		if p, err := strconv.Atoi(s[i+1:]); err == nil && p >= 0 && s[i+1] != '+' && s[i+1] != '-' {
+		if p, err := strconv.ParseUint(s[i+1:], 10, 16); err == nil && s[i+1] != '+' {
 			h := s[:i]
 			if strings.ContainsRune(h, ':') {
 				check := h
@@ -275,27 +286,27 @@ func parseCSVConnectionFrom(s string) (host string, port int) {
 					return s, 0
 				}
 			}
-			return h, p
+			return h, uint16(p)
 		}
 	}
 	return s, 0
 }
 
 // Locations have the form "[function, ]file:line".
-func parseLocation(s string) (funcName, fileName string, fileLineNum int) {
+func parseLocation(s string) (funcName, fileName string, fileLineNum int32) {
 	i := strings.LastIndexByte(s, ':')
 	if i < 0 {
 		return "", s, 0
 	}
-	line, err := strconv.Atoi(s[i+1:])
+	line, err := strconv.ParseInt(s[i+1:], 10, 32)
 	if err != nil {
 		return "", s, 0
 	}
 	rest := s[:i]
 	if j := strings.Index(rest, ", "); j >= 0 {
-		return rest[:j], rest[j+2:], line
+		return rest[:j], rest[j+2:], int32(line)
 	}
-	return "", rest, line
+	return "", rest, int32(line)
 }
 
 // Line returns the one-based first physical line of the current entry.

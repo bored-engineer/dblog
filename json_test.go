@@ -82,7 +82,7 @@ func TestJSONScanner(t *testing.T) {
 		if len(entries) != 3 {
 			t.Fatalf("got %d entries, want 3", len(entries))
 		}
-		for i, want := range []int{1, 2, 3} {
+		for i, want := range []int32{1, 2, 3} {
 			if entries[i].Pid != want {
 				t.Errorf("entry %d: got pid %d, want %d", i, entries[i].Pid, want)
 			}

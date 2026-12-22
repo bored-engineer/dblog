@@ -9,37 +9,54 @@ package pglog
 
 import "time"
 
+// PostgreSQL log severity levels, always reported in English.
+const (
+	SeverityDebug   = "DEBUG"
+	SeverityDebug1  = "DEBUG1"
+	SeverityDebug2  = "DEBUG2"
+	SeverityDebug3  = "DEBUG3"
+	SeverityDebug4  = "DEBUG4"
+	SeverityDebug5  = "DEBUG5"
+	SeverityLog     = "LOG"
+	SeverityInfo    = "INFO"
+	SeverityNotice  = "NOTICE"
+	SeverityWarning = "WARNING"
+	SeverityError   = "ERROR"
+	SeverityFatal   = "FATAL"
+	SeverityPanic   = "PANIC"
+)
+
 // Entry holds one log record. Missing fields take their zero values.
 // [Entry.MarshalJSON] writes PostgreSQL's jsonlog format.
 type Entry struct {
 	Timestamp        time.Time
 	User             string
 	Dbname           string
-	Pid              int
+	Pid              int32
 	RemoteHost       string
-	RemotePort       int
+	RemotePort       uint16
 	SessionID        string
 	LineNum          int64  // Session counter. Stderr %l counts prefixed lines, csvlog and jsonlog count entries.
 	PS               string // Process title without the application name.
 	SessionStart     time.Time
 	VXID             string
-	TXID             int64
+	TXID             uint32
 	ErrorSeverity    string
 	StateCode        string // SQLSTATE
 	Message          string
 	Detail           string
 	Hint             string
 	InternalQuery    string
-	InternalPosition int
+	InternalPosition int32
 	Context          string
 	Statement        string
-	CursorPosition   int
+	CursorPosition   int32
 	FuncName         string
 	FileName         string
-	FileLineNum      int
+	FileLineNum      int32
 	ApplicationName  string
 	BackendType      string
-	LeaderPid        int
+	LeaderPid        int32
 	QueryID          int64
 	Backtrace        string // Stderr only.
 }
