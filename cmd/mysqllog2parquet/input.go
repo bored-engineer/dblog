@@ -1,0 +1,81 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+func validateInputs(paths []string, dir string) error {
+	if len(paths) < 2 {
+		return nil
+	}
+	seen := make(map[string]bool)
+	for _, path := range paths {
+		if path == "-" {
+			return fmt.Errorf("stdin must be the only input")
+		}
+		if dir == "" {
+			continue
+		}
+		name := strings.ToLower(filepath.Base(path))
+		if !filepath.IsLocal(name) || name == "." || seen[name] {
+			return fmt.Errorf("-out requires distinct input names: %q", path)
+		}
+		seen[name] = true
+	}
+	return nil
+}
+
+func outputBase(path, relative, dir string) (string, error) {
+	if dir == "" {
+		return path, nil
+	}
+	dst := filepath.Join(dir, relative)
+	if err := os.MkdirAll(filepath.Dir(dst), 0700); err != nil {
+		return "", err
+	}
+	return dst, nil
+}
+
+// Spool stdin so digest checks and publication use the same path as regular files.
+func fromStdin(ctx context.Context, format, dir string, convert func(string) error) error {
+	if format == "auto" {
+		return fmt.Errorf("stdin requires -format")
+	}
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, ".mysqllog2parquet.tmp-stdin-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	stdin := os.Stdin
+	// A blocked read from an inherited pipe can outlive Close.
+	done := make(chan error, 1)
+	go func() {
+		_, err := io.Copy(struct{ io.Writer }{f}, struct{ io.Reader }{stdin})
+		done <- err
+	}()
+	select {
+	case <-ctx.Done():
+		f.Close()
+		return ctx.Err()
+	case err = <-done:
+	}
+	closeErr := f.Close()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return convert(f.Name())
+}

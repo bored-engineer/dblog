@@ -1,0 +1,30 @@
+/usr/sbin/mysqld, Version: 8.4.13 (MySQL Community Server - GPL). started with:
+Tcp port: 0  Unix socket: /var/run/mysqld/mysqld.sock
+Time                 Id Command    Argument
+# Time: 2026-12-22T04:09:12.658888Z
+# User@Host: root[root] @ localhost []  Id:    10
+# Query_time: 0.000073  Lock_time: 0.000000 Rows_sent: 1  Rows_examined: 1
+SET timestamp=1797912552;
+select @@version_comment limit 1;
+# Time: 2026-12-22T04:09:12.658991Z
+# User@Host: root[root] @ localhost []  Id:    10
+# Query_time: 0.000035  Lock_time: 0.000000 Rows_sent: 1  Rows_examined: 1
+SET timestamp=1797912552;
+SELECT DATABASE();
+# Time: 2026-12-22T04:09:12.659042Z
+# User@Host: root[root] @ localhost []  Id:    10
+# Query_time: 0.000024  Lock_time: 0.000000 Rows_sent: 1  Rows_examined: 1
+use mysql;
+SET timestamp=1797912552;
+# administrator command: Init DB;
+# Time: 2026-12-22T04:09:12.659092Z
+# User@Host: root[root] @ localhost []  Id:    10
+# Query_time: 0.000020  Lock_time: 0.000000 Rows_sent: 1  Rows_examined: 1
+SET timestamp=1797912552;
+SELECT 42 AS answer;
+# Time: 2026-12-22T04:09:12.659147Z
+# User@Host: root[root] @ localhost []  Id:    10
+# Query_time: 0.000018  Lock_time: 0.000000 Rows_sent: 1  Rows_examined: 1
+SET timestamp=1797912552;
+SELECT 'first
+second' AS multiline;

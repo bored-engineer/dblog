@@ -64,7 +64,7 @@ type Entry struct {
 const (
 	rfcStamp = `\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)`
 	// Legacy MySQL and MariaDB timestamps lack a UTC offset.
-	legacyStamp = `\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?|\d{6}\s+\d{1,2}:\d\d:\d\d`
+	legacyStamp = `\d{4}-\d\d-\d\d +\d{1,2}:\d\d:\d\d(?:\.\d+)?|\d{6}\s+\d{1,2}:\d\d:\d\d`
 	stamp       = `(` + rfcStamp + `)`
 	anyStamp    = `(` + rfcStamp + `|` + legacyStamp + `)`
 )
@@ -74,9 +74,10 @@ var (
 	errorStart = regexp.MustCompile(`^` + stamp + `\s+(\d+)\s+\[([^\]]+)\]\s+(?:\[(MY-\d+)\]\s+(?:\[([^\]]+)\]\s+)?)?(.*)$`)
 	safeStart  = regexp.MustCompile(`^` + anyStamp + `\s+mysqld_safe\s+(.*)$`)
 	// Empty groups align legacy captures with errorStart. InnoDB thread IDs can be hex.
-	errorLegacy  = regexp.MustCompile(`^(` + legacyStamp + `)\s+(?:(\d+|[0-9a-f]{8,})\s+)?(?:\[([^\]]+)\]\s+)?()()(.*)$`)
-	generalStart = regexp.MustCompile(`^` + stamp + `\s+(\d+)\s+([^\t]+)(?:\t(.*))?$`)
-	slowStart    = regexp.MustCompile(`^# Time:\s+` + anyStamp + `\s*$`)
+	errorLegacy   = regexp.MustCompile(`^(` + legacyStamp + `)\s+(?:(\d+|[0-9a-f]{8,})\s+)?(?:\[([^\]]+)\]\s+)?()()(.*)$`)
+	generalStart  = regexp.MustCompile(`^` + anyStamp + `\s+(\d+)\s+([^\t]+)(?:\t(.*))?$`)
+	generalRepeat = regexp.MustCompile(`^(\t\t)[ ]*(\d+) +([^\t]+)\t(.*)$`)
+	slowStart     = regexp.MustCompile(`^# Time:\s+` + anyStamp + `\s*$`)
 	// The general and slow logs repeat this banner after every server restart.
 	banner   = regexp.MustCompile(`^.+, Version: .+ started with:$`)
 	userHost = regexp.MustCompile(`^# User@Host:\s*(.*?)\s+Id:\s*(\d+)\s*$`)
@@ -219,6 +220,12 @@ func (s *Scanner) head(line string, h *head) (head, bool) {
 		}
 		fallthrough
 	case GeneralLog:
+		if s.stream == GeneralLog {
+			// MariaDB omits timestamps for subsequent commands in the same second.
+			if m := generalRepeat.FindStringSubmatch(line); m != nil {
+				return head{kind: headRecord, line: line, m: m, ts: s.lastTime}, true
+			}
+		}
 		if banner.MatchString(line) {
 			return head{kind: headBanner, line: line}, true
 		}
@@ -281,12 +288,13 @@ func (s *Scanner) Scan() bool {
 	s.matched = h != nil
 	switch {
 	case h == nil || h.kind == headBanner:
+		s.lastTime = time.Time{}
 	case h.kind == headInherit:
 		e.Timestamp = s.lastTime
 		parseSlow(&e, e.Raw)
 	default:
 		e.Timestamp = h.ts
-		if s.stream == SlowLog {
+		if s.stream == SlowLog || s.stream == GeneralLog {
 			s.lastTime = h.ts
 		}
 		_, tail, multi := strings.Cut(e.Raw, "\n")

@@ -1,9 +1,10 @@
-// Command mysqllog2parquet converts local MySQL logs to adjacent Parquet files.
+// Command mysqllog2parquet converts local MySQL logs to Parquet files.
 package main
 
 import (
 	"bufio"
 	"bytes"
+	"compress/bzip2"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -14,14 +15,17 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 	_ "time/tzdata" // -timezone works without a system zone database
 
 	"github.com/bored-engineer/mysqllog"
+	kzstd "github.com/klauspost/compress/zstd"
 	"github.com/parquet-go/parquet-go"
 	"github.com/parquet-go/parquet-go/compress/zstd"
 )
@@ -34,12 +38,13 @@ func realMain(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("mysqllog2parquet", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	var o options
+	flags.StringVar(&o.dir, "out", "", "output directory")
 	flags.StringVar(&o.format, "format", "auto", "input format (auto, error, json, general, slow, audit)")
 	flags.BoolVar(&o.force, "force", false, "replace existing output after successful conversion")
 	flags.BoolVar(&o.skipInvalid, "skip-invalid", false, "skip and count malformed JSON and audit records instead of failing the file")
 	zone := flags.String("timezone", "UTC", "zone for timestamps without an offset (MySQL 5.5/5.6, MariaDB, self-hosted audit): an IANA name, Local or ±HH:MM")
 	flags.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: mysqllog2parquet [options] FILE|DIRECTORY ...")
+		fmt.Fprintln(stderr, "Usage: mysqllog2parquet [options] FILE|DIRECTORY|- ...")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
@@ -65,14 +70,22 @@ func realMain(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	o.location = loc
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	o.ctx = ctx
 	if err := run(flags.Args(), o, stdout); err != nil {
 		fmt.Fprintln(stderr, err)
+		if ctx.Err() != nil {
+			return 130
+		}
 		return 1
 	}
 	return 0
 }
 
 type options struct {
+	ctx         context.Context
+	dir         string
 	format      string
 	force       bool
 	skipInvalid bool
@@ -105,15 +118,41 @@ func parseZone(v string) (*time.Location, error) {
 
 const tmpPrefix = ".mysqllog2parquet.tmp-"
 
+var rotation = regexp.MustCompile(`\.[0-9][-0-9.]*$`)
+var compressionSuffixes = []string{".gz", ".bz2", ".zst"}
+
 func detect(path string) string {
-	name := strings.TrimSuffix(strings.ToLower(filepath.Base(path)), ".gz")
+	name := strings.ToLower(filepath.Base(path))
+	for _, suffix := range compressionSuffixes {
+		if base, ok := strings.CutSuffix(name, suffix); ok {
+			name = base
+			break
+		}
+	}
+	name = rotation.ReplaceAllString(name, "")
 	switch filepath.Ext(name) {
 	case ".json", ".jsonl", ".ndjson":
 		return "json"
+	case ".err":
+		return "error"
 	case ".xz", ".bz2", ".zip", ".zst":
 		return ""
 	}
-	for _, pair := range [][2]string{{"mysql-error.log", "error"}, {"mysql-error-running.log", "error"}, {"mysql-general.log", "general"}, {"mysql-slowquery.log", "slow"}, {"server_audit.log", "audit"}, {"audit.log", "audit"}} {
+	for _, pair := range [][2]string{
+		{"error.log", "error"},
+		{"mysqld.log", "error"},
+		{"mariadb.log", "error"},
+		{"general.log", "general"},
+		{"slow.log", "slow"},
+		{"mysql-slow.log", "slow"},
+		{"slow-query.log", "slow"},
+		{"mysql-error.log", "error"},
+		{"mysql-error-running.log", "error"},
+		{"mysql-general.log", "general"},
+		{"mysql-slowquery.log", "slow"},
+		{"server_audit.log", "audit"},
+		{"audit.log", "audit"},
+	} {
 		if name == pair[0] || strings.HasPrefix(name, pair[0]+".") {
 			return pair[1]
 		}
@@ -128,10 +167,25 @@ var errEmpty = errors.New("empty MySQL log")
 var beforePublish func(tmp, dst string)
 
 func run(paths []string, o options, out io.Writer) error {
+	if o.ctx == nil {
+		o.ctx = context.Background()
+	}
+	if err := validateInputs(paths, o.dir); err != nil {
+		return err
+	}
+	if len(paths) == 1 && paths[0] == "-" {
+		if o.dir == "" {
+			o.dir = "."
+		}
+		return fromStdin(o.ctx, o.format, o.dir, func(path string) error { return process(path, "stdin", o.format, o, out) })
+	}
 	var errs []error
 	matched := 0
 	for _, root := range paths {
 		// Follow explicit symlinks only.
+		if err := o.ctx.Err(); err != nil {
+			return err
+		}
 		info, err := os.Stat(root)
 		if err != nil {
 			errs = append(errs, err)
@@ -157,6 +211,9 @@ func run(paths []string, o options, out io.Writer) error {
 			continue
 		}
 		err = fs.WalkDir(os.DirFS(root), ".", func(rel string, d fs.DirEntry, err error) error {
+			if o.ctx.Err() != nil {
+				return fs.SkipAll
+			}
 			path := filepath.Join(root, filepath.FromSlash(rel))
 			if err != nil {
 				if pe, ok := errors.AsType[*fs.PathError](err); ok {
@@ -175,7 +232,7 @@ func run(paths []string, o options, out io.Writer) error {
 			}
 			if kind == "json" && o.format == "auto" {
 				// Extension matching alone would claim unrelated JSON files.
-				ok, err := sniffJSON(path)
+				ok, err := sniffJSON(path, o)
 				if err != nil {
 					errs = append(errs, fmt.Errorf("%s: %w", path, err))
 					return nil
@@ -186,6 +243,9 @@ func run(paths []string, o options, out io.Writer) error {
 				}
 			}
 			matched++
+			if len(paths) > 1 && o.dir != "" {
+				rel = filepath.Join(filepath.Base(root), rel)
+			}
 			if err := process(path, rel, kind, o, out); err != nil {
 				errs = append(errs, err)
 			}
@@ -194,6 +254,9 @@ func run(paths []string, o options, out io.Writer) error {
 		if err != nil {
 			errs = append(errs, err)
 		}
+	}
+	if o.ctx.Err() != nil {
+		return o.ctx.Err()
 	}
 	if matched == 0 && len(errs) == 0 {
 		return errors.New("no matching MySQL log files")
@@ -206,8 +269,16 @@ func process(path, relative, kind string, o options, out io.Writer) error {
 	if kind == "audit" {
 		suffix = ".mysql_audit.parquet"
 	}
-	dst := path + suffix
-	n, skipped, err := convert(path, dst, kind, filepath.ToSlash(relative), o)
+	base, err := outputBase(path, relative, o.dir)
+	if err != nil {
+		return err
+	}
+	dst := base + suffix
+	var repaired int
+	n, skipped, err := convert(path, dst, kind, filepath.ToSlash(relative), o, &repaired)
+	if repaired > 0 && err == nil {
+		fmt.Fprintf(out, "%s: replaced invalid UTF-8 in %d records\n", relative, repaired)
+	}
 	switch {
 	case errors.Is(err, errCurrent):
 		fmt.Fprintln(out, "skipped", dst)
@@ -225,19 +296,37 @@ func process(path, relative, kind string, o options, out io.Writer) error {
 	return nil
 }
 
-func openInput(src io.Reader, path string) (io.Reader, func() error, error) {
-	if !strings.HasSuffix(strings.ToLower(path), ".gz") {
-		return src, func() error { return nil }, nil
+func openInput(r io.Reader, path string) (io.Reader, func(), error) {
+	br := bufio.NewReader(r)
+	magic, _ := br.Peek(4)
+	nop := func() {}
+	switch {
+	case bytes.HasPrefix(magic, []byte{0x1f, 0x8b}):
+		gz, err := gzip.NewReader(br)
+		if err != nil {
+			return nil, nil, err
+		}
+		return gz, func() { gz.Close() }, nil
+	case bytes.HasPrefix(magic, []byte{0x28, 0xb5, 0x2f, 0xfd}):
+		zr, err := kzstd.NewReader(br, kzstd.WithDecoderConcurrency(1))
+		if err != nil {
+			return nil, nil, err
+		}
+		return zr, zr.Close, nil
+	case bytes.HasPrefix(magic, []byte("BZh")):
+		return bzip2.NewReader(br), nop, nil
 	}
-	gz, err := gzip.NewReader(src)
-	if err != nil {
-		return nil, nil, err
+	lower := strings.ToLower(path)
+	for _, suffix := range compressionSuffixes {
+		if strings.HasSuffix(lower, suffix) {
+			return nil, nil, fmt.Errorf("file name ends in %s but the contents are not %s-compressed", suffix, strings.TrimPrefix(suffix, "."))
+		}
 	}
-	return gz, gz.Close, nil
+	return br, nop, nil
 }
 
-// sniffJSON checks the first nonblank line for a MySQL error event.
-func sniffJSON(path string) (bool, error) {
+// With -skip-invalid, a damaged first line need not hide later events.
+func sniffJSON(path string, o options) (bool, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return false, err
@@ -248,35 +337,38 @@ func sniffJSON(path string) (bool, error) {
 		return false, err
 	}
 	defer closeInput()
-	br := bufio.NewReader(io.LimitReader(r, 1<<20))
-	for first := true; ; first = false {
-		line, err := br.ReadBytes('\n')
-		if first {
-			line = bytes.TrimPrefix(line, []byte("\xef\xbb\xbf"))
-		}
-		if line = bytes.TrimSpace(line); len(line) > 0 {
-			var fields map[string]json.RawMessage
-			if json.Unmarshal(line, &fields) != nil {
-				return false, nil
-			}
-			_, msg := fields["msg"]
-			_, code := fields["err_code"]
-			_, symbol := fields["err_symbol"]
-			return msg || code || symbol, nil
-		}
-		if err == io.EOF {
-			// Empty files are left to convert, which reports them.
-			return true, nil
-		}
-		if err != nil {
+	lines := bufio.NewScanner(r)
+	lines.Buffer(make([]byte, 64<<10), 64<<20)
+	first, empty, malformed := true, true, false
+	for lines.Scan() {
+		if err := o.ctx.Err(); err != nil {
 			return false, err
 		}
+		line := lines.Bytes()
+		if first {
+			line = bytes.TrimPrefix(line, []byte("\xef\xbb\xbf"))
+			first = false
+		}
+		if len(bytes.TrimSpace(line)) == 0 {
+			continue
+		}
+		empty = false
+		var fields map[string]json.RawMessage
+		if !json.Valid(line) {
+			malformed = true
+		} else if json.Unmarshal(line, &fields) == nil && (fields["msg"] != nil || fields["err_code"] != nil || fields["err_symbol"] != nil) {
+			return true, nil
+		}
+		if !o.skipInvalid {
+			return false, nil
+		}
 	}
+	return empty || malformed, lines.Err()
 }
 
 var errCurrent = errors.New("output already current")
 
-func convert(path, dst, kind, relative string, o options) (n int, skipped int64, err error) {
+func convert(path, dst, kind, relative string, o options, repaired *int) (n int, skipped int64, err error) {
 	src, err := os.Open(path)
 	if err != nil {
 		return 0, 0, err
@@ -286,7 +378,7 @@ func convert(path, dst, kind, relative string, o options) (n int, skipped int64,
 	if err != nil {
 		return 0, 0, err
 	}
-	raw := &sourceReader{file: src, ctx: context.Background(), sum: sha256.New()}
+	raw := &sourceReader{file: src, ctx: o.ctx, sum: sha256.New()}
 	meta := provenance(kind)
 	meta["source.path"] = relative
 	zone := o.location
@@ -327,7 +419,7 @@ func convert(path, dst, kind, relative string, o options) (n int, skipped int64,
 		return 0, 0, err
 	}
 	defer closeInput()
-	tmp, err := os.CreateTemp(filepath.Dir(path), tmpPrefix+"*")
+	tmp, err := os.CreateTemp(filepath.Dir(dst), tmpPrefix+"*")
 	if err != nil {
 		return 0, 0, err
 	}
@@ -336,7 +428,12 @@ func convert(path, dst, kind, relative string, o options) (n int, skipped int64,
 		s := mysqllog.NewAuditScanner(input)
 		s.SkipInvalid = o.skipInvalid
 		s.Location = o.location
-		n, err = write(tmp, raw, meta, s, func() auditRecord { return auditRecord{s.Entry(), location{relative, s.Line()}} })
+		n, err = write(tmp, raw, meta, s, func() auditRecord {
+			e := s.Entry()
+			repairUTF8(repaired,
+				&e.ServerHost, &e.Username, &e.Host, &e.Operation, &e.Database, &e.Object, &e.ExtraFields)
+			return auditRecord{e, location{relative, s.Line()}}
+		})
 		skipped = s.Skipped()
 	} else {
 		s := mysqllog.NewScanner(input, "mysql-"+kind)
@@ -347,7 +444,11 @@ func convert(path, dst, kind, relative string, o options) (n int, skipped int64,
 			if s.Matched() {
 				recognized++
 			}
-			return record{s.Entry(), location{relative, s.Line()}}
+			e := s.Entry()
+			repairUTF8(repaired,
+				&e.Stream, &e.ThreadID, &e.Severity, &e.Code, &e.Component, &e.Command, &e.UserHost, &e.Message, &e.Raw,
+				&e.ErrSymbol, &e.SQLState, &e.SourceFile, &e.Function, &e.Database)
+			return record{e, location{relative, s.Line()}}
 		})
 		skipped = s.Skipped()
 		if err == nil && recognized == 0 {
@@ -359,6 +460,9 @@ func convert(path, dst, kind, relative string, o options) (n int, skipped int64,
 		err = tmp.Sync()
 	}
 	closeErr := tmp.Close()
+	if errors.Is(err, errEmpty) && skipped > 0 {
+		return 0, skipped, fmt.Errorf("no valid records (%d invalid skipped)", skipped)
+	}
 	if errors.Is(err, errEmpty) && existing != nil {
 		return 0, skipped, errors.New("input has no records; previous output retained")
 	}
@@ -372,6 +476,9 @@ func convert(path, dst, kind, relative string, o options) (n int, skipped int64,
 		beforePublish(tmp.Name(), dst)
 	}
 	if err := checkInput(path, before); err != nil {
+		return n, skipped, err
+	}
+	if err := o.ctx.Err(); err != nil {
 		return n, skipped, err
 	}
 	if existing != nil && !unchanged(dst, existing) {
@@ -455,4 +562,18 @@ func checkInput(path string, before os.FileInfo) error {
 		return errors.New("input changed during conversion")
 	}
 	return nil
+}
+
+func repairUTF8(count *int, fields ...*string) {
+	changed := false
+	for _, field := range fields {
+		v := strings.ToValidUTF8(*field, "�")
+		if v != *field {
+			*field = v
+			changed = true
+		}
+	}
+	if changed {
+		(*count)++
+	}
 }

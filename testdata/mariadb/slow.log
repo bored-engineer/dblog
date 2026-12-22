@@ -1,0 +1,24 @@
+mariadbd, Version: 11.4.14-MariaDB-ubu2404 (mariadb.org binary distribution). started with:
+Tcp port: 0  Unix socket: /run/mysqld/mysqld.sock
+Time		    Id Command	Argument
+# Time: 261222  4:09:18
+# User@Host: root[root] @ localhost []
+# Thread_id: 5  Schema:   QC_hit: No
+# Query_time: 0.000065  Lock_time: 0.000000  Rows_sent: 1  Rows_examined: 0
+# Rows_affected: 0  Bytes_sent: 66
+SET timestamp=1797912558;
+SELECT DATABASE();
+# User@Host: root[root] @ localhost []
+# Thread_id: 5  Schema: mysql  QC_hit: No
+# Query_time: 0.000034  Lock_time: 0.000000  Rows_sent: 1  Rows_examined: 0
+# Rows_affected: 0  Bytes_sent: 64
+use `mysql`;
+SET timestamp=1797912558;
+SELECT 42 AS answer;
+# User@Host: root[root] @ localhost []
+# Thread_id: 5  Schema: mysql  QC_hit: No
+# Query_time: 0.000020  Lock_time: 0.000000  Rows_sent: 1  Rows_examined: 0
+# Rows_affected: 0  Bytes_sent: 77
+SET timestamp=1797912558;
+SELECT 'first
+second' AS multiline;

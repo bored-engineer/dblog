@@ -24,7 +24,7 @@ Use `NewScanner` with `ErrorLog`, `GeneralLog`, `SlowLog` or `JSONLog`.
 - **Audit** — Each line holds one event. `Object` preserves SQL quoting and `ExtraFields` holds fields after the return code.
 
 Set `Location` for legacy error, slow query or audit timestamps without an offset (default UTC).
-General logs require RFC 3339 timestamps. Aurora records use Unix microseconds.
+Legacy general logs can reuse the previous timestamp within a second. Aurora records use Unix microseconds.
 
 Lines and buffered records are limited to 64 MiB. `Line()` gives the record's first physical line, starting at 1.
 Set `SkipInvalid` to skip malformed JSON or audit events and count them with `Skipped()`.
@@ -37,25 +37,33 @@ Build with Go 1.26.3 or later.
 go build ./cmd/mysqllog2parquet
 ./mysqllog2parquet ./logs
 ./mysqllog2parquet -format slow -timezone America/New_York ./slow.log
+./mysqllog2parquet -format json -out ./parquet - < error.json
 ```
 
-The command scans directories recursively, including rotated and gzip-compressed logs.
-It checks the first nonblank line of JSON files to skip unrelated data.
+The command scans directories recursively, including rotated logs and gzip, Zstandard or bzip2 files.
+It checks JSON files for MySQL error events.
 
 | Format | Filenames | Output suffix |
 | --- | --- | --- |
-| error | `mysql-error.log`, `mysql-error-running.log` | `.mysql.parquet` |
+| error | `mysql-error.log`, `mysql-error-running.log`, `error.log`, `mysqld.log`, `mariadb.log`, `*.err` | `.mysql.parquet` |
 | json | `*.json`, `*.jsonl`, `*.ndjson` | `.mysql.parquet` |
-| general | `mysql-general.log` | `.mysql.parquet` |
-| slow | `mysql-slowquery.log` | `.mysql.parquet` |
+| general | `mysql-general.log`, `general.log` | `.mysql.parquet` |
+| slow | `mysql-slowquery.log`, `mysql-slow.log`, `slow-query.log`, `slow.log` | `.mysql.parquet` |
 | audit | `server_audit.log`, `audit.log` | `.mysql_audit.parquet` |
 
 Use `-format` to filter a directory or specify the format of a file.
-`-skip-invalid` reports how many malformed JSON or audit events were dropped.
+`-skip-invalid` reports how many malformed JSON or audit events were dropped. Files with only invalid records fail.
+The converter replaces invalid UTF-8 with U+FFFD and reports the affected record count.
 
-Outputs sit beside the source file, with the suffix appended to its full name.
+By default, outputs sit beside the source file, with the suffix appended to its full name.
 `log_file` stores the relative path or single file's basename. `log_line` counts decompressed lines, including blanks.
+
+Use `-out DIR` to preserve relative paths under DIR. With multiple inputs, each keeps its top-level name.
+With `-format FORMAT -`, the command buffers stdin in a temporary file and names the output `stdin` plus the usual suffix.
 
 Convert completed logs on a filesystem that supports hard links. Reruns skip outputs when
 the source SHA-256, writer and settings match. Use `-force` to rebuild.
 Empty inputs never overwrite existing outputs.
+
+Run `go test ./...` to test against captured MySQL 8.4 and MariaDB 11.4 logs.
+[Regenerate the fixtures](testdata/generate.sh) with Docker.
