@@ -4,7 +4,7 @@ Convert MySQL, MariaDB, Percona, and Aurora logs to Zstandard-compressed Parquet
 
 ## Install
 
-Requires Go 1.24.9 or later.
+Requires Go 1.26.3 or later.
 
 ```sh
 go install github.com/bored-engineer/mysqllog/cmd/mysqllog2parquet@latest
