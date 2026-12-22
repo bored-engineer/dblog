@@ -94,6 +94,8 @@ type StatementLog struct {
 	PortalName    string           `parquet:"portal_name,optional,dict"`
 	SQL           string           `parquet:"sql,optional"`
 	Parameters    []StatementParam `parquet:"parameters,list,optional"`
+	FunctionName  string           `parquet:"function_name,optional,dict"`
+	FunctionOID   uint32           `parquet:"function_oid,optional"`
 }
 
 // Connection holds parsed log_connections/log_disconnections fields nested under Row.Connection.
@@ -257,6 +259,8 @@ func attachParsed(r *Row, e pglog.Entry, keepMessage bool) {
 				StatementName: st.StatementName,
 				PortalName:    st.PortalName,
 				SQL:           st.SQL,
+				FunctionName:  st.FunctionName,
+				FunctionOID:   st.FunctionOID,
 			}
 			if len(st.Parameters) > 0 {
 				sr.Parameters = make([]StatementParam, len(st.Parameters))

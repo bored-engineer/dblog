@@ -34,7 +34,10 @@ import (
 // extracted from messages, and localized [unknown] placeholders become empty.
 type TextScanner struct {
 	// Location resolves named zone abbreviations.
-	Location               *time.Location
+	Location *time.Location
+	// SkipInvalid skips and counts lines whose timestamp is invalid, and
+	// their continuations, instead of stopping.
+	SkipInvalid            bool
 	prefix                 *compiledPrefix
 	pendingLine, startLine int64
 	reader                 *bufio.Reader
@@ -77,7 +80,8 @@ func (s *TextScanner) Reset(r io.Reader) {
 	s.skipped = 0
 }
 
-// Skipped counts unrecognized lines outside continuations.
+// Skipped counts unrecognized lines outside continuations, and any lines
+// SkipInvalid has dropped.
 func (s *TextScanner) Skipped() int64 {
 	return s.skipped
 }
@@ -112,6 +116,14 @@ func (s *TextScanner) Scan() bool {
 			entry, err = parseTextLine(line, s.Location)
 		}
 		if err != nil {
+			if s.SkipInvalid {
+				s.skipped++
+				// End the pending entry so it does not absorb what follows.
+				if s.emitPending() {
+					return true
+				}
+				continue
+			}
 			s.err = fmt.Errorf("line %d: %w", s.line, err)
 			break
 		}
@@ -154,15 +166,19 @@ func (s *TextScanner) Scan() bool {
 		s.skipped++
 	}
 
-	if s.pending != nil {
-		s.flush()
-		finishTextEntry(s.pending)
-		s.startLine = s.pendingLine
-		s.entry = *s.pending
-		s.pending = nil
-		return true
+	return s.emitPending()
+}
+
+func (s *TextScanner) emitPending() bool {
+	if s.pending == nil {
+		return false
 	}
-	return false
+	s.flush()
+	finishTextEntry(s.pending)
+	s.startLine = s.pendingLine
+	s.entry = *s.pending
+	s.pending = nil
+	return true
 }
 
 const maxRetainedLine = 1 << 20
@@ -224,7 +240,7 @@ func (s *TextScanner) flush() {
 
 func (s *TextScanner) fold(aux *Entry, lineLen int) (bool, error) {
 	p := s.pending
-	if p == nil || p.Pid != aux.Pid {
+	if p == nil || p.Pid != aux.Pid || p.SessionID != aux.SessionID {
 		return false, nil
 	}
 	var field *string
@@ -283,6 +299,18 @@ type auxLabel struct {
 	spaces int
 }
 
+// maxLabel is the length of the longest severity or label with its colon.
+var maxLabel = func() int {
+	n := len("DEBUG1:")
+	for word := range severityWords {
+		n = max(n, len(word)+1)
+	}
+	for label := range auxLabels {
+		n = max(n, len(label))
+	}
+	return n
+}()
+
 // Accept numbered DEBUG levels for compatibility.
 func severityName(word string) (string, bool) {
 	if name, ok := severityWords[word]; ok {
@@ -297,7 +325,8 @@ func severityName(word string) (string, bool) {
 
 // Require spacing after the colon to distinguish severity from application names like LOG.
 func cutSeverity(s string) (severity, message string, ok bool) {
-	i := strings.IndexByte(s, ':')
+	// Bound the search: callers try many positions in lines of any length.
+	i := strings.IndexByte(s[:min(len(s), maxLabel)], ':')
 	if i < 0 {
 		return "", "", false
 	}
@@ -663,6 +692,11 @@ func cutSQLState(message string) (code, rest string, ok bool) {
 func finishTextEntry(e *Entry) {
 	e.Backtrace = strings.TrimPrefix(e.Backtrace, "\n")
 	if isAuxiliary(e.ErrorSeverity) {
+		return
+	}
+	// PostgreSQL adds positions to errors, not to LOG lines, whose statement
+	// text may happen to end like one.
+	if e.ErrorSeverity == SeverityLog {
 		return
 	}
 	message, pos, ok := cutPosition(e.Message)

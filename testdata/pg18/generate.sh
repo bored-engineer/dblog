@@ -76,6 +76,7 @@ capture standard '%m [%p] '
 capture terse '%m:%r:%u@%d:[%p]:%l:%e:%s:%v:%x:%c:%q%a:' '-c log_error_verbosity=default'
 capture edge '%m:%r:%u@%d:[%p]:%l:%e:%s:%v:%x:%c:%q%a:' "-c backtrace_functions=int4div"
 capture localized '%m:%r:%u@%d:[%p]:%l:%e:%s:%v:%x:%c:%q%a:' "-c lc_messages=de_DE.UTF-8"
+capture structured '%m:%r:%u@%d:[%p]:' "-c log_statement=none -c log_min_duration_statement=0 -c shared_preload_libraries=auto_explain -c auto_explain.log_min_duration=0" structured
 
 # pgAudit captures need the extension built for this server.
 if ls "$("${BIN}pg_config" --pkglibdir)"/pgaudit.* >/dev/null 2>&1; then

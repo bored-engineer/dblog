@@ -28,7 +28,9 @@ import (
 	pgparquet "github.com/bored-engineer/pglog/parquet"
 	kzstd "github.com/klauspost/compress/zstd"
 	"github.com/parquet-go/parquet-go"
+	"github.com/pierrec/lz4/v4"
 	"github.com/spf13/pflag"
+	"github.com/ulikunitz/xz"
 )
 
 type options struct {
@@ -48,13 +50,14 @@ func realMain(args []string, stdout, stderr io.Writer) int {
 	var o options
 	flags.StringVarP(&o.dir, "out", "o", "", "output directory")
 	zone := flags.String("timezone", "", "IANA zone for named log abbreviations")
-	flags.BoolVar(&o.skipInvalid, "skip-invalid", false, "skip malformed CSV and JSON records")
+	flags.BoolVar(&o.skipInvalid, "skip-invalid", false, "skip malformed CSV and JSON records and text lines with invalid timestamps")
 	flags.StringVar(&o.format, "format", "auto", "input format (auto, text, csv, json)")
 	flags.StringVar(&o.prefix, "prefix", "", "custom PostgreSQL log_line_prefix for text logs")
 	flags.BoolVar(&o.keepMessage, "keep-message", false, "keep raw message column when parsed into pgaudit, autoexplain, statement_log, or connection")
-	flags.BoolVar(&o.removeSource, "remove-source", false, "remove each source file after successful conversion")
+	flags.BoolVar(&o.removeSource, "remove-source", false, "remove each source file after converting it completely")
 	flags.IntVarP(&o.jobs, "jobs", "j", runtime.GOMAXPROCS(0), "number of parallel workers")
 	flags.BoolVar(&o.force, "force", false, "replace existing output after successful conversion")
+	showVersion := flags.Bool("version", false, "print the version and exit")
 	flags.Usage = func() {
 		fmt.Fprintln(stderr, "Usage: pglog2parquet [options] FILE|DIRECTORY|- ...")
 		flags.PrintDefaults()
@@ -66,6 +69,10 @@ func realMain(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		flags.Usage()
 		return 2
+	}
+	if *showVersion {
+		fmt.Fprintf(stdout, "pglog2parquet %s (%s)\n", version, revision)
+		return 0
 	}
 	if !validFormat(o.format) {
 		fmt.Fprintf(stderr, "unknown --format %q\n", o.format)
@@ -94,6 +101,10 @@ func realMain(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, err)
 			return 2
 		}
+		if !prefixHasTime(o.prefix) {
+			fmt.Fprintf(stderr, "--prefix %q must include %%m, %%t or %%n before any %%q\n", o.prefix)
+			return 2
+		}
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	err := run(ctx, flags.Args(), o, stdout)
@@ -109,13 +120,34 @@ func realMain(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// prefixHasTime reports whether every line written with a valid
+// log_line_prefix carries a timestamp.
+func prefixHasTime(prefix string) bool {
+	for i := 0; i < len(prefix); i++ {
+		if prefix[i] != '%' {
+			continue
+		}
+		// Skip the padding between the percent sign and the escape.
+		for i++; i < len(prefix) && (prefix[i] == '-' || prefix[i] >= '0' && prefix[i] <= '9'); i++ {
+		}
+		if i == len(prefix) || prefix[i] == 'q' {
+			return false
+		}
+		if prefix[i] == 'm' || prefix[i] == 't' || prefix[i] == 'n' {
+			return true
+		}
+	}
+	return false
+}
+
 func validFormat(s string) bool { return s == "auto" || s == "text" || s == "csv" || s == "json" }
 
 // compressionSuffixes are stripped before detecting the format; the
 // compression itself is detected from the file's first bytes.
-var compressionSuffixes = []string{".gz", ".zst", ".bz2"}
+var compressionSuffixes = []string{".gz", ".zst", ".bz2", ".xz", ".lz4"}
 
-var rotation = regexp.MustCompile(`\.[0-9][-0-9.]*$`)
+// rotation matches suffixes such as ".1" and logrotate's "-20260718".
+var rotation = regexp.MustCompile(`[-.][0-9][-0-9.]*$`)
 
 func detect(path string) string {
 	name := strings.ToLower(filepath.Base(path))
@@ -133,7 +165,7 @@ func detect(path string) string {
 		return "json"
 	case ".log", ".txt":
 		return "text"
-	case ".zip", ".bz2", ".xz", ".zst", ".gz", ".parquet":
+	case ".zip", ".bz2", ".xz", ".lz4", ".zst", ".gz", ".parquet":
 		return ""
 	}
 	if strings.HasPrefix(name, "postgresql.log.") {
@@ -189,13 +221,20 @@ func run(ctx context.Context, paths []string, o options, out io.Writer) error {
 			}()
 		}
 	}
-	matched := 0
+	matched, ignored, firstIgnored := 0, 0, ""
+	seen := make(map[string]bool)
 	visit := func(path, relative string, explicit bool) {
 		if strings.HasSuffix(strings.ToLower(path), ".parquet") {
 			return
 		}
 		kind := detect(path)
 		if kind == "" && !explicit {
+			if !strings.HasPrefix(filepath.Base(path), ".") {
+				if ignored == 0 {
+					firstIgnored = path
+				}
+				ignored++
+			}
 			return
 		}
 		if format != "auto" {
@@ -209,6 +248,19 @@ func run(ctx context.Context, paths []string, o options, out io.Writer) error {
 			return
 		}
 		matched++
+		// Overlapping arguments can name the same file more than once.
+		key, err := filepath.Abs(path)
+		if err != nil {
+			addErr(err)
+			return
+		}
+		if o.dir != "" && !o.removeSource {
+			key += "\x00" + relative
+		}
+		if seen[key] {
+			return
+		}
+		seen[key] = true
 		if ch != nil {
 			select {
 			case ch <- fileJob{path: path, relative: relative, kind: kind}:
@@ -273,6 +325,9 @@ func run(ctx context.Context, paths []string, o options, out io.Writer) error {
 		close(ch)
 		wg.Wait()
 	}
+	if ignored > 0 {
+		fmt.Fprintf(out, "ignored %d files with unrecognized names, such as %s\n", ignored, firstIgnored)
+	}
 	if ctx.Err() != nil {
 		errs = append(errs, errors.New("interrupted"))
 	}
@@ -317,7 +372,7 @@ func unwrapPathError(err error) error {
 
 func decompress(path string, r io.Reader) (io.Reader, func(), error) {
 	br := bufio.NewReader(r)
-	magic, _ := br.Peek(4)
+	magic, _ := br.Peek(6)
 	nop := func() {}
 	switch {
 	case bytes.HasPrefix(magic, []byte{0x1f, 0x8b}):
@@ -334,6 +389,14 @@ func decompress(path string, r io.Reader) (io.Reader, func(), error) {
 		return zr, zr.Close, nil
 	case bytes.HasPrefix(magic, []byte("BZh")):
 		return bzip2.NewReader(br), nop, nil
+	case bytes.HasPrefix(magic, []byte{0xfd, '7', 'z', 'X', 'Z', 0}):
+		xr, err := xz.NewReader(br)
+		if err != nil {
+			return nil, nil, err
+		}
+		return xr, nop, nil
+	case bytes.HasPrefix(magic, lz4Magic):
+		return &lz4Reader{src: br}, nop, nil
 	}
 	lower := strings.ToLower(path)
 	for _, suffix := range compressionSuffixes {
@@ -342,6 +405,33 @@ func decompress(path string, r io.Reader) (io.Reader, func(), error) {
 		}
 	}
 	return br, nop, nil
+}
+
+var lz4Magic = []byte{0x04, 0x22, 0x4d, 0x18}
+
+// lz4Reader reads concatenated frames. lz4.Reader stops after the first and
+// must not be read again once it reports io.EOF.
+type lz4Reader struct {
+	src   *bufio.Reader
+	frame *lz4.Reader
+}
+
+func (r *lz4Reader) Read(p []byte) (int, error) {
+	for {
+		if r.frame == nil {
+			if _, err := r.src.Peek(1); err != nil {
+				return 0, err
+			}
+			r.frame = lz4.NewReader(r.src)
+		}
+		n, err := r.frame.Read(p)
+		if err == io.EOF {
+			r.frame, err = nil, nil
+		}
+		if n > 0 || err != nil || len(p) == 0 {
+			return n, err
+		}
+	}
 }
 
 // Rotation can leave empty files, so errEmpty is normally nonfatal.
@@ -384,7 +474,7 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 		if err := raw.preflight(); err != nil {
 			return err
 		}
-		match, err := meta.matches(pg.path, raw.expected)
+		match, complete, err := meta.matches(pg.path, raw.expected)
 		if err != nil {
 			return err
 		}
@@ -395,9 +485,7 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 			fmt.Fprintln(out, "skipped", display)
 			if o.removeSource && display != "stdin" {
 				_ = src.Close()
-				if err := os.Remove(path); err != nil {
-					return err
-				}
+				return removeSource(path, display, before, complete, out)
 			}
 			return nil
 		}
@@ -418,6 +506,7 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 	if err != nil {
 		return err
 	}
+	meta[droppedKey] = strconv.FormatInt(stats.skipped+stats.invalid, 10)
 	if err := pg.finish(meta, raw); err != nil {
 		return err
 	}
@@ -442,18 +531,40 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 	if err := pg.publish(force, out); err != nil {
 		return err
 	}
+	if testHookPublished != nil {
+		testHookPublished(path)
+	}
 	if o.removeSource && display != "stdin" {
 		_ = src.Close()
-		if err := os.Remove(path); err != nil {
-			return err
-		}
+		return removeSource(path, display, before, stats.skipped+stats.invalid == 0, out)
 	}
 	return nil
 }
 
+// removeSource deletes a converted file unless that would lose data: when
+// some of it is not in the output, or it is only a link to the log.
+func removeSource(path, display string, before os.FileInfo, complete bool, out io.Writer) error {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if info.Mode()&fs.ModeSymlink != 0 {
+		fmt.Fprintf(out, "%s: source kept, it is a symbolic link\n", display)
+		return nil
+	}
+	if !complete {
+		fmt.Fprintf(out, "%s: source kept, some lines were not converted\n", display)
+		return nil
+	}
+	if err := checkInput(path, before); err != nil {
+		return fmt.Errorf("source kept: %w", err)
+	}
+	return os.Remove(path)
+}
+
 var flushBytes int64 = 64 << 20
 
-var testHookConverted func(path string)
+var testHookConverted, testHookPublished func(path string)
 
 func checkInput(path string, before os.FileInfo) error {
 	after, err := os.Stat(path)
@@ -556,15 +667,41 @@ func (o *output[T]) publish(force bool, out io.Writer) error {
 		}
 		o.tmp = nil
 	} else {
-		if err := os.Link(o.tmp.Name(), o.path); err != nil {
+		if err := publishNew(o.tmp.Name(), o.path); err != nil {
 			return err
 		}
-		_ = os.Remove(o.tmp.Name())
 		o.tmp = nil
 	}
 	syncDir(filepath.Dir(o.path))
 	fmt.Fprintf(out, "%s (%d records)\n", o.path, o.count)
 	return nil
+}
+
+// link is replaced in tests.
+var link = os.Link
+
+// publishNew moves tmp to path without replacing an existing file.
+func publishNew(tmp, path string) error {
+	err := link(tmp, path)
+	if err == nil {
+		_ = os.Remove(tmp)
+		return nil
+	}
+	if !errors.Is(err, fs.ErrExist) {
+		// Without hard links, as on exFAT, claim the name and rename over it.
+		var claim *os.File
+		if claim, err = os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600); err == nil {
+			claim.Close()
+			if err = os.Rename(tmp, path); err != nil {
+				_ = os.Remove(path)
+			}
+			return err
+		}
+	}
+	if errors.Is(err, fs.ErrExist) {
+		return fmt.Errorf("output was created during conversion: %s", path)
+	}
+	return err
 }
 
 // Some filesystems do not support directory sync.
@@ -596,6 +733,7 @@ func writeParquet(ctx context.Context, src io.Reader, kind, relative string, o o
 			scanner = pglog.NewTextScanner(src)
 		}
 		scanner.Location = o.location
+		scanner.SkipInvalid = o.skipInvalid
 		s = scanner
 	case "csv":
 		scanner := pglog.NewCSVScanner(src)
@@ -624,7 +762,7 @@ func writeParquet(ctx context.Context, src io.Reader, kind, relative string, o o
 			stats.repaired++
 		}
 		if err != nil {
-			if o.skipInvalid && kind != "text" {
+			if o.skipInvalid {
 				stats.invalid++
 				continue
 			}
@@ -647,9 +785,17 @@ func writeParquet(ctx context.Context, src io.Reader, kind, relative string, o o
 			return stats, fmt.Errorf("no valid records (%d invalid skipped)", stats.invalid)
 		}
 		if stats.skipped > 0 {
-			return convertStats{}, fmt.Errorf("no PostgreSQL records recognized in %d lines; check that log_line_prefix is supported", stats.skipped)
+			return convertStats{}, fmt.Errorf("no PostgreSQL records recognized in %d lines; check that log_line_prefix is supported%s", stats.skipped, zoneHint(o))
 		}
 		return convertStats{}, errEmpty
 	}
 	return stats, ctx.Err()
+}
+
+// With --skip-invalid, unresolved time zones look like unrecognized lines.
+func zoneHint(o options) string {
+	if o.skipInvalid && o.location == nil {
+		return " and whether --timezone is needed"
+	}
+	return ""
 }

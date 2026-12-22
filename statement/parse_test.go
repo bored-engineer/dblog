@@ -96,6 +96,25 @@ func TestParse(t *testing.T) {
 	})
 }
 
+func TestParametersAndFastpath(t *testing.T) {
+	// PostgreSQL 17 capitalized the label.
+	for _, label := range []string{"parameters: ", "Parameters: "} {
+		e, ok := Parse(pglog.Entry{Message: "execute <unnamed>: SELECT $1", Detail: label + "$1 = 'x'"})
+		if !ok || e.ParametersRaw != "$1 = 'x'" || len(e.Parameters) != 1 || e.Parameters[0].Value != "x" {
+			t.Errorf("%q: %+v", label, e)
+		}
+	}
+	e, ok := Parse(pglog.Entry{Message: `duration: 1.500 ms  fastpath function call: "odd"" (OID 1" (OID 952)`})
+	if !ok || e.Kind != KindFastpath || e.FunctionName != `odd"" (OID 1` || e.FunctionOID != 952 || e.Duration == nil {
+		t.Errorf("%+v %v", e, ok)
+	}
+	for _, m := range []string{`fastpath function call: "f"`, `fastpath function call: "f" (OID x)`, `fastpath function call: "f" (OID 1`} {
+		if e, ok := Parse(pglog.Entry{Message: m}); ok {
+			t.Errorf("accepted %q: %+v", m, e)
+		}
+	}
+}
+
 func FuzzParse(f *testing.F) {
 	f.Add("duration: 1.234 ms  execute s1/p1: SELECT $1", "parameters: $1 = 'a''b, c', $2 = NULL")
 	f.Add("statement: SELECT 1", "")

@@ -1,0 +1,256 @@
+2026-12-22 08:10:04.679 UTC::@:[28378]:LOG:  00000: starting PostgreSQL 18.7 (Homebrew) on aarch64-apple-darwin27.2.0, compiled by Apple clang version 21.0.0 (clang-2100.4.1.1), 64-bit
+2026-12-22 08:10:04.679 UTC::@:[28378]:LOCATION:  PostmasterMain, postmaster.c:1103
+2026-12-22 08:10:04.679 UTC::@:[28378]:LOG:  00000: listening on IPv4 address "127.0.0.1", port 54329
+2026-12-22 08:10:04.679 UTC::@:[28378]:LOCATION:  ListenServerPort, pqcomm.c:665
+2026-12-22 08:10:04.679 UTC::@:[28378]:LOG:  00000: listening on IPv6 address "::1", port 54329
+2026-12-22 08:10:04.679 UTC::@:[28378]:LOCATION:  ListenServerPort, pqcomm.c:665
+2026-12-22 08:10:04.683 UTC::@:[28385]:LOG:  00000: database system was shut down at 2026-12-22 08:10:04 UTC
+2026-12-22 08:10:04.683 UTC::@:[28385]:LOCATION:  StartupXLOG, xlog.c:5508
+2026-12-22 08:10:04.684 UTC::@:[28378]:LOG:  00000: database system is ready to accept connections
+2026-12-22 08:10:04.684 UTC::@:[28378]:LOCATION:  process_pm_child_exit, postmaster.c:2347
+2026-12-22 08:10:04.790 UTC:127.0.0.1(57206):[unknown]@[unknown]:[28390]:LOG:  00000: connection received: host=127.0.0.1 port=57206
+2026-12-22 08:10:04.790 UTC:127.0.0.1(57206):[unknown]@[unknown]:[28390]:LOCATION:  BackendInitialize, backend_startup.c:243
+2026-12-22 08:10:04.790 UTC:127.0.0.1(57206):postgres@postgres:[28390]:LOG:  00000: connection authenticated: user="postgres" method=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-22 08:10:04.790 UTC:127.0.0.1(57206):postgres@postgres:[28390]:LOCATION:  ClientAuthentication, auth.c:660
+2026-12-22 08:10:04.790 UTC:127.0.0.1(57206):postgres@postgres:[28390]:LOG:  00000: connection authorized: user=postgres database=postgres application_name=psql
+2026-12-22 08:10:04.790 UTC:127.0.0.1(57206):postgres@postgres:[28390]:LOCATION:  PerformAuthentication, postinit.c:309
+2026-12-22 08:10:04.793 UTC:127.0.0.1(57206):postgres@postgres:[28390]:LOG:  00000: duration: 0.293 ms  statement: CREATE ROLE "alice@example.com" LOGIN;
+2026-12-22 08:10:04.793 UTC:127.0.0.1(57206):postgres@postgres:[28390]:LOCATION:  exec_simple_query, postgres.c:1372
+2026-12-22 08:10:04.844 UTC:127.0.0.1(57206):postgres@postgres:[28390]:LOG:  00000: duration: 50.946 ms  statement: CREATE DATABASE "my:db" OWNER "alice@example.com";
+2026-12-22 08:10:04.844 UTC:127.0.0.1(57206):postgres@postgres:[28390]:LOCATION:  exec_simple_query, postgres.c:1372
+2026-12-22 08:10:04.844 UTC:127.0.0.1(57206):postgres@postgres:[28390]:LOG:  00000: disconnection: session time: 0:00:00.054 user=postgres database=postgres host=127.0.0.1 port=57206
+2026-12-22 08:10:04.844 UTC:127.0.0.1(57206):postgres@postgres:[28390]:LOCATION:  log_disconnections, postgres.c:5201
+2026-12-22 08:10:04.866 UTC:127.0.0.1(57207):[unknown]@[unknown]:[28393]:LOG:  00000: connection received: host=127.0.0.1 port=57207
+2026-12-22 08:10:04.866 UTC:127.0.0.1(57207):[unknown]@[unknown]:[28393]:LOCATION:  BackendInitialize, backend_startup.c:243
+2026-12-22 08:10:04.867 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOG:  00000: connection authenticated: user="alice@example.com" method=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-22 08:10:04.867 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOCATION:  ClientAuthentication, auth.c:660
+2026-12-22 08:10:04.867 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOG:  00000: connection authorized: user=alice@example.com database=my:db application_name=my:app
+2026-12-22 08:10:04.867 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOCATION:  PerformAuthentication, postinit.c:309
+2026-12-22 08:10:04.869 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOG:  00000: duration: 0.143 ms  parse <unnamed>: SELECT $1::int + $2::int, $3::text,
+		$4::text 
+2026-12-22 08:10:04.869 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOCATION:  exec_parse_message, postgres.c:1609
+2026-12-22 08:10:04.869 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOG:  00000: duration: 0.055 ms  bind <unnamed>: SELECT $1::int + $2::int, $3::text,
+		$4::text 
+2026-12-22 08:10:04.869 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:DETAIL:  Parameters: $1 = '1', $2 = '2', $3 = 'it''s, a "test"', $4 = 'two
+	lines'
+2026-12-22 08:10:04.869 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOCATION:  exec_bind_message, postgres.c:2094
+2026-12-22 08:10:04.869 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOG:  00000: duration: 0.005 ms  execute <unnamed>: SELECT $1::int + $2::int, $3::text,
+		$4::text 
+2026-12-22 08:10:04.869 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:DETAIL:  Parameters: $1 = '1', $2 = '2', $3 = 'it''s, a "test"', $4 = 'two
+	lines'
+2026-12-22 08:10:04.869 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOCATION:  exec_execute_message, postgres.c:2369
+2026-12-22 08:10:04.869 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOG:  00000: duration: 0.002 ms  plan:
+	Query Text: SELECT $1::int + $2::int, $3::text,
+		$4::text 
+	Query Parameters: $1 = '1', $2 = '2', $3 = 'it''s, a "test"', $4 = 'two
+	lines'
+	Result  (cost=0.00..0.01 rows=1 width=68)
+2026-12-22 08:10:04.869 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOCATION:  explain_ExecutorEnd, auto_explain.c:437
+2026-12-22 08:10:04.870 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOG:  00000: duration: 0.066 ms  parse s1: SELECT count(*) FROM pg_class WHERE relname = $1 
+2026-12-22 08:10:04.870 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOCATION:  exec_parse_message, postgres.c:1609
+2026-12-22 08:10:04.870 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOG:  00000: duration: 0.183 ms  bind s1: SELECT count(*) FROM pg_class WHERE relname = $1 
+2026-12-22 08:10:04.870 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:DETAIL:  Parameters: $1 = 'pg_class'
+2026-12-22 08:10:04.870 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOCATION:  exec_bind_message, postgres.c:2094
+2026-12-22 08:10:04.870 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOG:  00000: duration: 0.026 ms  execute s1: SELECT count(*) FROM pg_class WHERE relname = $1 
+2026-12-22 08:10:04.870 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:DETAIL:  Parameters: $1 = 'pg_class'
+2026-12-22 08:10:04.870 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOCATION:  exec_execute_message, postgres.c:2369
+2026-12-22 08:10:04.870 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOG:  00000: duration: 0.025 ms  plan:
+	Query Text: SELECT count(*) FROM pg_class WHERE relname = $1 
+	Query Parameters: $1 = 'pg_class'
+	Aggregate  (cost=4.29..4.30 rows=1 width=8)
+	  ->  Index Only Scan using pg_class_relname_nsp_index on pg_class  (cost=0.27..4.29 rows=1 width=0)
+	        Index Cond: (relname = 'pg_class'::name)
+2026-12-22 08:10:04.870 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOCATION:  explain_ExecutorEnd, auto_explain.c:437
+2026-12-22 08:10:04.870 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOG:  00000: duration: 0.007 ms  statement: BEGIN
+2026-12-22 08:10:04.870 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOCATION:  exec_simple_query, postgres.c:1372
+2026-12-22 08:10:04.871 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOG:  00000: duration: 0.032 ms  plan:
+	Query Text: select proname, oid from pg_catalog.pg_proc where proname in ('lo_open', 'lo_close', 'lo_creat', 'lo_create', 'lo_unlink', 'lo_lseek', 'lo_lseek64', 'lo_tell', 'lo_tell64', 'lo_truncate', 'lo_truncate64', 'loread', 'lowrite') and pronamespace = (select oid from pg_catalog.pg_namespace where nspname = 'pg_catalog')
+	Bitmap Heap Scan on pg_proc  (cost=44.27..66.90 rows=7 width=68)
+	  Recheck Cond: ((proname = ANY ('{lo_open,lo_close,lo_creat,lo_create,lo_unlink,lo_lseek,lo_lseek64,lo_tell,lo_tell64,lo_truncate,lo_truncate64,loread,lowrite}'::name[])) AND (pronamespace = (InitPlan 1).col1))
+	  InitPlan 1
+	    ->  Seq Scan on pg_namespace  (cost=0.00..1.05 rows=1 width=4)
+	          Filter: (nspname = 'pg_catalog'::name)
+	  ->  Bitmap Index Scan on pg_proc_proname_args_nsp_index  (cost=0.00..43.19 rows=7 width=0)
+	        Index Cond: ((proname = ANY ('{lo_open,lo_close,lo_creat,lo_create,lo_unlink,lo_lseek,lo_lseek64,lo_tell,lo_tell64,lo_truncate,lo_truncate64,loread,lowrite}'::name[])) AND (pronamespace = (InitPlan 1).col1))
+2026-12-22 08:10:04.871 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOCATION:  explain_ExecutorEnd, auto_explain.c:437
+2026-12-22 08:10:04.871 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOG:  00000: duration: 0.406 ms  statement: select proname, oid from pg_catalog.pg_proc where proname in ('lo_open', 'lo_close', 'lo_creat', 'lo_create', 'lo_unlink', 'lo_lseek', 'lo_lseek64', 'lo_tell', 'lo_tell64', 'lo_truncate', 'lo_truncate64', 'loread', 'lowrite') and pronamespace = (select oid from pg_catalog.pg_namespace where nspname = 'pg_catalog')
+2026-12-22 08:10:04.871 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOCATION:  exec_simple_query, postgres.c:1372
+2026-12-22 08:10:04.871 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOG:  00000: duration: 0.171 ms  fastpath function call: "lo_creat" (OID 957)
+2026-12-22 08:10:04.871 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOCATION:  HandleFunctionRequest, fastpath.c:317
+2026-12-22 08:10:04.871 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOG:  00000: duration: 0.007 ms  fastpath function call: "lo_open" (OID 952)
+2026-12-22 08:10:04.871 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOCATION:  HandleFunctionRequest, fastpath.c:317
+2026-12-22 08:10:04.871 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOG:  00000: duration: 0.006 ms  fastpath function call: "lo_close" (OID 953)
+2026-12-22 08:10:04.871 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOCATION:  HandleFunctionRequest, fastpath.c:317
+2026-12-22 08:10:04.871 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOG:  00000: duration: 0.070 ms  statement: COMMIT
+2026-12-22 08:10:04.871 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOCATION:  exec_simple_query, postgres.c:1372
+2026-12-22 08:10:04.871 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOG:  00000: duration: 0.003 ms  statement: BEGIN
+2026-12-22 08:10:04.871 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOCATION:  exec_simple_query, postgres.c:1372
+2026-12-22 08:10:04.871 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOG:  00000: duration: 0.113 ms  fastpath function call: "lo_unlink" (OID 964)
+2026-12-22 08:10:04.871 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOCATION:  HandleFunctionRequest, fastpath.c:317
+2026-12-22 08:10:04.871 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOG:  00000: duration: 0.056 ms  statement: COMMIT
+2026-12-22 08:10:04.871 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOCATION:  exec_simple_query, postgres.c:1372
+2026-12-22 08:10:04.871 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOG:  00000: duration: 0.001 ms  plan:
+	Query Text: SELECT 1 -- look at character 12
+	Result  (cost=0.00..0.01 rows=1 width=4)
+2026-12-22 08:10:04.871 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOCATION:  explain_ExecutorEnd, auto_explain.c:437
+2026-12-22 08:10:04.872 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOG:  00000: duration: 0.023 ms  statement: SELECT 1 -- look at character 12
+2026-12-22 08:10:04.872 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOCATION:  exec_simple_query, postgres.c:1372
+2026-12-22 08:10:04.872 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOG:  00000: disconnection: session time: 0:00:00.005 user=alice@example.com database=my:db host=127.0.0.1 port=57207
+2026-12-22 08:10:04.872 UTC:127.0.0.1(57207):alice@example.com@my:db:[28393]:LOCATION:  log_disconnections, postgres.c:5201
+2026-12-22 08:10:04.891 UTC:127.0.0.1(57208):[unknown]@[unknown]:[28396]:LOG:  00000: connection received: host=127.0.0.1 port=57208
+2026-12-22 08:10:04.891 UTC:127.0.0.1(57208):[unknown]@[unknown]:[28396]:LOCATION:  BackendInitialize, backend_startup.c:243
+2026-12-22 08:10:04.891 UTC:127.0.0.1(57208):postgres@postgres:[28396]:LOG:  00000: connection authenticated: user="postgres" method=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-22 08:10:04.891 UTC:127.0.0.1(57208):postgres@postgres:[28396]:LOCATION:  ClientAuthentication, auth.c:660
+2026-12-22 08:10:04.891 UTC:127.0.0.1(57208):postgres@postgres:[28396]:LOG:  00000: connection authorized: user=postgres database=postgres application_name=psql
+2026-12-22 08:10:04.891 UTC:127.0.0.1(57208):postgres@postgres:[28396]:LOCATION:  PerformAuthentication, postinit.c:309
+2026-12-22 08:10:04.892 UTC:127.0.0.1(57208):postgres@postgres:[28396]:LOG:  00000: duration: 0.182 ms  parse <unnamed>: SELECT $1::text 
+2026-12-22 08:10:04.892 UTC:127.0.0.1(57208):postgres@postgres:[28396]:LOCATION:  exec_parse_message, postgres.c:1609
+2026-12-22 08:10:04.892 UTC:127.0.0.1(57208):postgres@postgres:[28396]:LOG:  00000: duration: 0.037 ms  bind <unnamed>: SELECT $1::text 
+2026-12-22 08:10:04.892 UTC:127.0.0.1(57208):postgres@postgres:[28396]:DETAIL:  Parameters: $1 = 'json'
+2026-12-22 08:10:04.892 UTC:127.0.0.1(57208):postgres@postgres:[28396]:LOCATION:  exec_bind_message, postgres.c:2094
+2026-12-22 08:10:04.892 UTC:127.0.0.1(57208):postgres@postgres:[28396]:LOG:  00000: duration: 0.004 ms  execute <unnamed>: SELECT $1::text 
+2026-12-22 08:10:04.892 UTC:127.0.0.1(57208):postgres@postgres:[28396]:DETAIL:  Parameters: $1 = 'json'
+2026-12-22 08:10:04.892 UTC:127.0.0.1(57208):postgres@postgres:[28396]:LOCATION:  exec_execute_message, postgres.c:2369
+2026-12-22 08:10:04.892 UTC:127.0.0.1(57208):postgres@postgres:[28396]:LOG:  00000: duration: 0.002 ms  plan:
+	{
+	  "Query Text": "SELECT $1::text ",
+	  "Query Parameters": "$1 = 'json'",
+	  "Plan": {
+	    "Node Type": "Result",
+	    "Parallel Aware": false,
+	    "Async Capable": false,
+	    "Startup Cost": 0.00,
+	    "Total Cost": 0.01,
+	    "Plan Rows": 1,
+	    "Plan Width": 32,
+	    "Disabled": false
+	  }
+	}
+2026-12-22 08:10:04.892 UTC:127.0.0.1(57208):postgres@postgres:[28396]:LOCATION:  explain_ExecutorEnd, auto_explain.c:437
+2026-12-22 08:10:04.892 UTC:127.0.0.1(57208):postgres@postgres:[28396]:LOG:  00000: disconnection: session time: 0:00:00.001 user=postgres database=postgres host=127.0.0.1 port=57208
+2026-12-22 08:10:04.892 UTC:127.0.0.1(57208):postgres@postgres:[28396]:LOCATION:  log_disconnections, postgres.c:5201
+2026-12-22 08:10:04.911 UTC:127.0.0.1(57209):[unknown]@[unknown]:[28399]:LOG:  00000: connection received: host=127.0.0.1 port=57209
+2026-12-22 08:10:04.911 UTC:127.0.0.1(57209):[unknown]@[unknown]:[28399]:LOCATION:  BackendInitialize, backend_startup.c:243
+2026-12-22 08:10:04.911 UTC:127.0.0.1(57209):postgres@postgres:[28399]:LOG:  00000: connection authenticated: user="postgres" method=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-22 08:10:04.911 UTC:127.0.0.1(57209):postgres@postgres:[28399]:LOCATION:  ClientAuthentication, auth.c:660
+2026-12-22 08:10:04.911 UTC:127.0.0.1(57209):postgres@postgres:[28399]:LOG:  00000: connection authorized: user=postgres database=postgres application_name=psql
+2026-12-22 08:10:04.911 UTC:127.0.0.1(57209):postgres@postgres:[28399]:LOCATION:  PerformAuthentication, postinit.c:309
+2026-12-22 08:10:04.912 UTC:127.0.0.1(57209):postgres@postgres:[28399]:LOG:  00000: duration: 0.079 ms  parse <unnamed>: SELECT $1::text 
+2026-12-22 08:10:04.912 UTC:127.0.0.1(57209):postgres@postgres:[28399]:LOCATION:  exec_parse_message, postgres.c:1609
+2026-12-22 08:10:04.912 UTC:127.0.0.1(57209):postgres@postgres:[28399]:LOG:  00000: duration: 0.034 ms  bind <unnamed>: SELECT $1::text 
+2026-12-22 08:10:04.912 UTC:127.0.0.1(57209):postgres@postgres:[28399]:DETAIL:  Parameters: $1 = 'yaml'
+2026-12-22 08:10:04.912 UTC:127.0.0.1(57209):postgres@postgres:[28399]:LOCATION:  exec_bind_message, postgres.c:2094
+2026-12-22 08:10:04.912 UTC:127.0.0.1(57209):postgres@postgres:[28399]:LOG:  00000: duration: 0.004 ms  execute <unnamed>: SELECT $1::text 
+2026-12-22 08:10:04.912 UTC:127.0.0.1(57209):postgres@postgres:[28399]:DETAIL:  Parameters: $1 = 'yaml'
+2026-12-22 08:10:04.912 UTC:127.0.0.1(57209):postgres@postgres:[28399]:LOCATION:  exec_execute_message, postgres.c:2369
+2026-12-22 08:10:04.912 UTC:127.0.0.1(57209):postgres@postgres:[28399]:LOG:  00000: duration: 0.002 ms  plan:
+	Query Text: "SELECT $1::text "
+	Query Parameters: "$1 = 'yaml'"
+	Plan: 
+	  Node Type: "Result"
+	  Parallel Aware: false
+	  Async Capable: false
+	  Startup Cost: 0.00
+	  Total Cost: 0.01
+	  Plan Rows: 1
+	  Plan Width: 32
+	  Disabled: false
+2026-12-22 08:10:04.912 UTC:127.0.0.1(57209):postgres@postgres:[28399]:LOCATION:  explain_ExecutorEnd, auto_explain.c:437
+2026-12-22 08:10:04.912 UTC:127.0.0.1(57209):postgres@postgres:[28399]:LOG:  00000: disconnection: session time: 0:00:00.001 user=postgres database=postgres host=127.0.0.1 port=57209
+2026-12-22 08:10:04.912 UTC:127.0.0.1(57209):postgres@postgres:[28399]:LOCATION:  log_disconnections, postgres.c:5201
+2026-12-22 08:10:04.930 UTC:127.0.0.1(57210):[unknown]@[unknown]:[28403]:LOG:  00000: connection received: host=127.0.0.1 port=57210
+2026-12-22 08:10:04.930 UTC:127.0.0.1(57210):[unknown]@[unknown]:[28403]:LOCATION:  BackendInitialize, backend_startup.c:243
+2026-12-22 08:10:04.931 UTC:127.0.0.1(57210):postgres@postgres:[28403]:LOG:  00000: connection authenticated: user="postgres" method=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-22 08:10:04.931 UTC:127.0.0.1(57210):postgres@postgres:[28403]:LOCATION:  ClientAuthentication, auth.c:660
+2026-12-22 08:10:04.931 UTC:127.0.0.1(57210):postgres@postgres:[28403]:LOG:  00000: connection authorized: user=postgres database=postgres application_name=psql
+2026-12-22 08:10:04.931 UTC:127.0.0.1(57210):postgres@postgres:[28403]:LOCATION:  PerformAuthentication, postinit.c:309
+2026-12-22 08:10:04.931 UTC:127.0.0.1(57210):postgres@postgres:[28403]:LOG:  00000: duration: 0.082 ms  parse <unnamed>: SELECT $1::text 
+2026-12-22 08:10:04.931 UTC:127.0.0.1(57210):postgres@postgres:[28403]:LOCATION:  exec_parse_message, postgres.c:1609
+2026-12-22 08:10:04.931 UTC:127.0.0.1(57210):postgres@postgres:[28403]:LOG:  00000: duration: 0.041 ms  bind <unnamed>: SELECT $1::text 
+2026-12-22 08:10:04.931 UTC:127.0.0.1(57210):postgres@postgres:[28403]:DETAIL:  Parameters: $1 = 'xml'
+2026-12-22 08:10:04.931 UTC:127.0.0.1(57210):postgres@postgres:[28403]:LOCATION:  exec_bind_message, postgres.c:2094
+2026-12-22 08:10:04.931 UTC:127.0.0.1(57210):postgres@postgres:[28403]:LOG:  00000: duration: 0.006 ms  execute <unnamed>: SELECT $1::text 
+2026-12-22 08:10:04.931 UTC:127.0.0.1(57210):postgres@postgres:[28403]:DETAIL:  Parameters: $1 = 'xml'
+2026-12-22 08:10:04.931 UTC:127.0.0.1(57210):postgres@postgres:[28403]:LOCATION:  exec_execute_message, postgres.c:2369
+2026-12-22 08:10:04.931 UTC:127.0.0.1(57210):postgres@postgres:[28403]:LOG:  00000: duration: 0.002 ms  plan:
+	<explain xmlns="http://www.postgresql.org/2009/explain">
+	  <Query-Text>SELECT $1::text </Query-Text>
+	  <Query-Parameters>$1 = 'xml'</Query-Parameters>
+	  <Plan>
+	    <Node-Type>Result</Node-Type>
+	    <Parallel-Aware>false</Parallel-Aware>
+	    <Async-Capable>false</Async-Capable>
+	    <Startup-Cost>0.00</Startup-Cost>
+	    <Total-Cost>0.01</Total-Cost>
+	    <Plan-Rows>1</Plan-Rows>
+	    <Plan-Width>32</Plan-Width>
+	    <Disabled>false</Disabled>
+	  </Plan>
+	</explain>
+2026-12-22 08:10:04.931 UTC:127.0.0.1(57210):postgres@postgres:[28403]:LOCATION:  explain_ExecutorEnd, auto_explain.c:437
+2026-12-22 08:10:04.932 UTC:127.0.0.1(57210):postgres@postgres:[28403]:LOG:  00000: disconnection: session time: 0:00:00.001 user=postgres database=postgres host=127.0.0.1 port=57210
+2026-12-22 08:10:04.932 UTC:127.0.0.1(57210):postgres@postgres:[28403]:LOCATION:  log_disconnections, postgres.c:5201
+2026-12-22 08:10:04.950 UTC:::1(57211):[unknown]@[unknown]:[28405]:LOG:  00000: connection received: host=::1 port=57211
+2026-12-22 08:10:04.950 UTC:::1(57211):[unknown]@[unknown]:[28405]:LOCATION:  BackendInitialize, backend_startup.c:243
+2026-12-22 08:10:04.950 UTC:::1(57211):postgres@postgres:[28405]:LOG:  00000: connection authenticated: user="postgres" method=trust (/var/lib/postgresql/18/data/pg_hba.conf:121)
+2026-12-22 08:10:04.950 UTC:::1(57211):postgres@postgres:[28405]:LOCATION:  ClientAuthentication, auth.c:660
+2026-12-22 08:10:04.950 UTC:::1(57211):postgres@postgres:[28405]:LOG:  00000: connection authorized: user=postgres database=postgres application_name=LOG
+2026-12-22 08:10:04.950 UTC:::1(57211):postgres@postgres:[28405]:LOCATION:  PerformAuthentication, postinit.c:309
+2026-12-22 08:10:04.951 UTC:::1(57211):postgres@postgres:[28405]:LOG:  00000: duration: 0.003 ms  plan:
+	Query Text: SELECT 1
+	Result  (cost=0.00..0.01 rows=1 width=4)
+2026-12-22 08:10:04.951 UTC:::1(57211):postgres@postgres:[28405]:LOCATION:  explain_ExecutorEnd, auto_explain.c:437
+2026-12-22 08:10:04.951 UTC:::1(57211):postgres@postgres:[28405]:LOG:  00000: duration: 0.125 ms  statement: SELECT 1
+2026-12-22 08:10:04.951 UTC:::1(57211):postgres@postgres:[28405]:LOCATION:  exec_simple_query, postgres.c:1372
+2026-12-22 08:10:04.951 UTC:::1(57211):postgres@postgres:[28405]:LOG:  00000: disconnection: session time: 0:00:00.001 user=postgres database=postgres host=::1 port=57211
+2026-12-22 08:10:04.951 UTC:::1(57211):postgres@postgres:[28405]:LOCATION:  log_disconnections, postgres.c:5201
+2026-12-22 08:10:04.969 UTC:::1(57212):[unknown]@[unknown]:[28407]:LOG:  00000: connection received: host=::1 port=57212
+2026-12-22 08:10:04.969 UTC:::1(57212):[unknown]@[unknown]:[28407]:LOCATION:  BackendInitialize, backend_startup.c:243
+2026-12-22 08:10:04.969 UTC:::1(57212):postgres@postgres:[28407]:LOG:  00000: connection authenticated: user="postgres" method=trust (/var/lib/postgresql/18/data/pg_hba.conf:121)
+2026-12-22 08:10:04.969 UTC:::1(57212):postgres@postgres:[28407]:LOCATION:  ClientAuthentication, auth.c:660
+2026-12-22 08:10:04.969 UTC:::1(57212):postgres@postgres:[28407]:LOG:  00000: connection authorized: user=postgres database=postgres
+2026-12-22 08:10:04.969 UTC:::1(57212):postgres@postgres:[28407]:LOCATION:  PerformAuthentication, postinit.c:309
+2026-12-22 08:10:04.970 UTC:::1(57212):postgres@postgres:[28407]:LOG:  00000: duration: 0.003 ms  plan:
+	Query Text: SELECT 2
+	Result  (cost=0.00..0.01 rows=1 width=4)
+2026-12-22 08:10:04.970 UTC:::1(57212):postgres@postgres:[28407]:LOCATION:  explain_ExecutorEnd, auto_explain.c:437
+2026-12-22 08:10:04.970 UTC:::1(57212):postgres@postgres:[28407]:LOG:  00000: duration: 0.133 ms  statement: SELECT 2
+2026-12-22 08:10:04.970 UTC:::1(57212):postgres@postgres:[28407]:LOCATION:  exec_simple_query, postgres.c:1372
+2026-12-22 08:10:04.970 UTC:::1(57212):postgres@postgres:[28407]:LOG:  00000: disconnection: session time: 0:00:00.001 user=postgres database=postgres host=::1 port=57212
+2026-12-22 08:10:04.970 UTC:::1(57212):postgres@postgres:[28407]:LOCATION:  log_disconnections, postgres.c:5201
+2026-12-22 08:10:04.988 UTC:127.0.0.1(57213):[unknown]@[unknown]:[28409]:LOG:  00000: connection received: host=127.0.0.1 port=57213
+2026-12-22 08:10:04.988 UTC:127.0.0.1(57213):[unknown]@[unknown]:[28409]:LOCATION:  BackendInitialize, backend_startup.c:243
+2026-12-22 08:10:04.988 UTC:127.0.0.1(57213):postgres@no_such_db:[28409]:LOG:  00000: connection authenticated: user="postgres" method=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-22 08:10:04.988 UTC:127.0.0.1(57213):postgres@no_such_db:[28409]:LOCATION:  ClientAuthentication, auth.c:660
+2026-12-22 08:10:04.988 UTC:127.0.0.1(57213):postgres@no_such_db:[28409]:LOG:  00000: connection authorized: user=postgres database=no_such_db application_name=psql
+2026-12-22 08:10:04.988 UTC:127.0.0.1(57213):postgres@no_such_db:[28409]:LOCATION:  PerformAuthentication, postinit.c:309
+2026-12-22 08:10:04.988 UTC:127.0.0.1(57213):postgres@no_such_db:[28409]:FATAL:  3D000: database "no_such_db" does not exist
+2026-12-22 08:10:04.988 UTC:127.0.0.1(57213):postgres@no_such_db:[28409]:LOCATION:  InitPostgres, postinit.c:1016
+2026-12-22 08:10:05.006 UTC:127.0.0.1(57214):[unknown]@[unknown]:[28411]:LOG:  00000: connection received: host=127.0.0.1 port=57214
+2026-12-22 08:10:05.006 UTC:127.0.0.1(57214):[unknown]@[unknown]:[28411]:LOCATION:  BackendInitialize, backend_startup.c:243
+2026-12-22 08:10:05.006 UTC:127.0.0.1(57214):postgres@postgres:[28411]:LOG:  00000: connection authenticated: user="postgres" method=trust (/var/lib/postgresql/18/data/pg_hba.conf:119)
+2026-12-22 08:10:05.006 UTC:127.0.0.1(57214):postgres@postgres:[28411]:LOCATION:  ClientAuthentication, auth.c:660
+2026-12-22 08:10:05.006 UTC:127.0.0.1(57214):postgres@postgres:[28411]:LOG:  00000: connection authorized: user=postgres database=postgres application_name=psql
+2026-12-22 08:10:05.006 UTC:127.0.0.1(57214):postgres@postgres:[28411]:LOCATION:  PerformAuthentication, postinit.c:309
+2026-12-22 08:10:05.007 UTC::@:[28383]:LOG:  00000: checkpoint starting: immediate force wait
+2026-12-22 08:10:05.007 UTC::@:[28383]:LOCATION:  LogCheckpointStart, xlog.c:6708
+2026-12-22 08:10:05.050 UTC::@:[28383]:LOG:  00000: checkpoint complete: wrote 976 buffers (6.0%), wrote 3 SLRU buffers; 1 WAL file(s) added, 0 removed, 0 recycled; write=0.033 s, sync=0.007 s, total=0.044 s; sync files=310, longest=0.001 s, average=0.001 s; distance=4528 kB, estimate=4528 kB; lsn=0/1C0BAC0, redo lsn=0/1C0BA68
+2026-12-22 08:10:05.050 UTC::@:[28383]:LOCATION:  LogCheckpointEnd, xlog.c:6810
+2026-12-22 08:10:05.051 UTC:127.0.0.1(57214):postgres@postgres:[28411]:LOG:  00000: duration: 44.375 ms  statement: CHECKPOINT
+2026-12-22 08:10:05.051 UTC:127.0.0.1(57214):postgres@postgres:[28411]:LOCATION:  exec_simple_query, postgres.c:1372
+2026-12-22 08:10:05.051 UTC:127.0.0.1(57214):postgres@postgres:[28411]:LOG:  00000: disconnection: session time: 0:00:00.045 user=postgres database=postgres host=127.0.0.1 port=57214
+2026-12-22 08:10:05.051 UTC:127.0.0.1(57214):postgres@postgres:[28411]:LOCATION:  log_disconnections, postgres.c:5201
+2026-12-22 08:10:05.057 UTC::@:[28378]:LOG:  00000: received fast shutdown request
+2026-12-22 08:10:05.057 UTC::@:[28378]:LOCATION:  process_pm_shutdown_request, postmaster.c:2153
+2026-12-22 08:10:05.057 UTC::@:[28378]:LOG:  00000: aborting any active transactions
+2026-12-22 08:10:05.057 UTC::@:[28378]:LOCATION:  process_pm_shutdown_request, postmaster.c:2171
+2026-12-22 08:10:05.058 UTC::@:[28378]:LOG:  00000: background worker "logical replication launcher" (PID 28388) exited with exit code 1
+2026-12-22 08:10:05.058 UTC::@:[28378]:LOCATION:  LogChildExit, postmaster.c:2834
+2026-12-22 08:10:05.058 UTC::@:[28383]:LOG:  00000: shutting down
+2026-12-22 08:10:05.058 UTC::@:[28383]:LOCATION:  ShutdownXLOG, xlog.c:6649
+2026-12-22 08:10:05.058 UTC::@:[28383]:LOG:  00000: checkpoint starting: shutdown immediate
+2026-12-22 08:10:05.058 UTC::@:[28383]:LOCATION:  LogCheckpointStart, xlog.c:6708
+2026-12-22 08:10:05.058 UTC::@:[28383]:LOG:  00000: checkpoint complete: wrote 0 buffers (0.0%), wrote 0 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=0, longest=0.000 s, average=0.000 s; distance=0 kB, estimate=4076 kB; lsn=0/1C0BB38, redo lsn=0/1C0BB38
+2026-12-22 08:10:05.058 UTC::@:[28383]:LOCATION:  LogCheckpointEnd, xlog.c:6810
+2026-12-22 08:10:05.061 UTC::@:[28378]:LOG:  00000: database system is shut down
+2026-12-22 08:10:05.061 UTC::@:[28378]:LOCATION:  UnlinkLockFiles, miscinit.c:1198

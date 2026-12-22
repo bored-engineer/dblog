@@ -167,6 +167,11 @@ func (cp *compiledPrefix) parseLine(line string, loc *time.Location) (*Entry, er
 			return nil, nil
 		}
 		e.Pid = int32(n)
+	} else if _, pid, ok := strings.Cut(e.SessionID, "."); ok {
+		// %c is the session start time and process ID in hexadecimal.
+		if n, err := strconv.ParseInt(pid, 16, 32); err == nil {
+			e.Pid = int32(n)
+		}
 	}
 	if v, ok := m.vals['P']; ok && v != "" {
 		n, err := strconv.ParseInt(v, 10, 32)

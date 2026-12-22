@@ -20,10 +20,11 @@ const (
 	KindExecute      = "execute"
 	KindExecuteFetch = "execute fetch"
 	KindDuration     = "duration"
+	KindFastpath     = "fastpath"
 )
 
 // Parameter is one bound parameter parsed from PostgreSQL's
-// "DETAIL:  parameters: $1 = 'value', $2 = NULL".
+// "DETAIL:  Parameters: $1 = 'value', $2 = NULL".
 type Parameter struct {
 	Name  string
 	Value string
@@ -41,7 +42,8 @@ type Entry struct {
 	SessionID       string
 	ApplicationName string
 	QueryID         int64
-	// Kind is "statement", "parse", "bind", "execute", "execute fetch", or "duration".
+	// Kind is "statement", "parse", "bind", "execute", "execute fetch",
+	// "fastpath", or "duration".
 	Kind          string
 	Duration      *time.Duration
 	StatementName string
@@ -49,6 +51,9 @@ type Entry struct {
 	SQL           string
 	Parameters    []Parameter
 	ParametersRaw string
+	// FunctionName and FunctionOID are set for fastpath function calls.
+	FunctionName string
+	FunctionOID  uint32
 }
 
 // Parse extracts a statement or duration event from a PostgreSQL log record.
@@ -96,7 +101,12 @@ func Parse(pg pglog.Entry) (Entry, bool) {
 	if !parseBody(&e, msg) {
 		return Entry{}, false
 	}
-	if raw, ok := strings.CutPrefix(pg.Detail, "parameters: "); ok {
+	raw, ok := strings.CutPrefix(pg.Detail, "Parameters: ")
+	if !ok {
+		// Before PostgreSQL 17.
+		raw, ok = strings.CutPrefix(pg.Detail, "parameters: ")
+	}
+	if ok {
 		e.ParametersRaw = raw
 		e.Parameters = parseParameters(raw)
 	}
@@ -105,6 +115,22 @@ func Parse(pg pglog.Entry) (Entry, bool) {
 
 func parseBody(e *Entry, msg string) bool {
 	switch {
+	case strings.HasPrefix(msg, `fastpath function call: "`):
+		call := msg[len(`fastpath function call: "`):]
+		// Function names may contain quotes, so split at the last OID.
+		i := strings.LastIndex(call, `" (OID `)
+		if i < 0 {
+			return false
+		}
+		digits, ok := strings.CutSuffix(call[i+len(`" (OID `):], ")")
+		oid, err := strconv.ParseUint(digits, 10, 32)
+		if !ok || err != nil {
+			return false
+		}
+		e.Kind = KindFastpath
+		e.FunctionName = call[:i]
+		e.FunctionOID = uint32(oid)
+		return true
 	case strings.HasPrefix(msg, "statement: "):
 		e.Kind = KindStatement
 		e.SQL = msg[len("statement: "):]

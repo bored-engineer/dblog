@@ -149,9 +149,15 @@ func parseXMLMeta(s string) (queryText, queryParams string) {
 	}
 }
 
+// PostgreSQL writes a space after the colon.
+func isYAMLPlanKey(line string) bool {
+	line = strings.TrimSuffix(line, " ")
+	return line == "Plan:" || line == "- Plan:"
+}
+
 func isYAMLPlan(plan string) bool {
 	for _, line := range strings.Split(plan, "\n") {
-		if line == "Plan:" || line == "- Plan:" {
+		if isYAMLPlanKey(line) {
 			return true
 		}
 	}
@@ -160,7 +166,7 @@ func isYAMLPlan(plan string) bool {
 
 func parseYAMLMeta(plan string) (queryText, queryParams string) {
 	for _, line := range strings.Split(plan, "\n") {
-		if line == "Plan:" || line == "- Plan:" {
+		if isYAMLPlanKey(line) {
 			break
 		}
 		if v, ok := strings.CutPrefix(line, "Query Text: "); ok {
@@ -190,8 +196,7 @@ func parseTextMeta(plan string) (queryText, queryParams string) {
 	}
 	if before, after, found := strings.Cut(rest, "\nQuery Parameters: "); found {
 		queryText = before
-		queryParams, _, _ = strings.Cut(after, "\n")
-		return queryText, queryParams
+		return queryText, after[:parametersEnd(after)]
 	}
 	lines := strings.Split(rest, "\n")
 	end := 1
@@ -206,4 +211,28 @@ func parseTextMeta(plan string) (queryText, queryParams string) {
 		end = 1
 	}
 	return strings.Join(lines[:end], "\n"), ""
+}
+
+// parametersEnd returns the length of the parameter list that starts s. The
+// list ends at the first newline outside a quoted value.
+func parametersEnd(s string) int {
+	quoted := false
+	for i := range len(s) {
+		switch s[i] {
+		case '\'':
+			// A doubled quote toggles twice.
+			quoted = !quoted
+		case '\n':
+			if !quoted {
+				return i
+			}
+		}
+	}
+	if quoted {
+		// Unbalanced: fall back to the first line.
+		if i := strings.IndexByte(s, '\n'); i >= 0 {
+			return i
+		}
+	}
+	return len(s)
 }

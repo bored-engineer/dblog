@@ -4,7 +4,7 @@ Convert PostgreSQL logs (`stderr`, `csvlog`, `jsonlog`) to Zstandard-compressed 
 
 ## Install
 
-Requires Go 1.24.9 or later.
+Requires Go 1.25 or later.
 
 ```sh
 go install github.com/bored-engineer/pglog/cmd/pglog2parquet@latest
@@ -19,7 +19,7 @@ pglog2parquet --format json -o ./parquet - < db.json
 pglog2parquet --prefix '%t [%p]: [%l-1] user=%u,db=%d ' ./postgresql.log
 ```
 
-`pglog2parquet` walks directories recursively, handles rotated filenames (e.g. `db.csv.1.gz`), and detects gzip, Zstandard, and bzip2 by content (`.gz`, `.zst`, `.bz2`).
+`pglog2parquet` walks directories recursively, handles rotated filenames (e.g. `db.csv.1.gz`, `postgresql.log-20260718`), and detects gzip, Zstandard, bzip2, xz, and LZ4 by content (`.gz`, `.zst`, `.bz2`, `.xz`, `.lz4`). Files in a directory with unrecognized names are counted and reported.
 
 | Format | Recognized filenames |
 | --- | --- |
@@ -35,8 +35,10 @@ Every row carries `log_file`, `log_line` (1-based physical line in the decompres
 
 - `pgaudit` — pgAudit `SESSION` and `OBJECT` events
 - `autoexplain` — `contrib/auto_explain` plans and durations
-- `statement_log` — `log_statement`, `log_duration`, `log_min_duration_statement`, and `DETAIL: parameters:`
+- `statement_log` — `log_statement`, `log_duration`, `log_min_duration_statement`, bound parameters in `DETAIL`, and fastpath function calls
 - `connection` — `log_connections` and `log_disconnections` lifecycle events
+
+These columns are parsed from English messages only. Logs written with another `lc_messages` keep their translated text in `message`, although severities and field labels are still recognized. Set `lc_messages = 'C'` to populate them. Syslog output (`log_destination = 'syslog'`) is not supported.
 
 When a message is parsed into one of these structs, `message` is set to `NULL` by default to avoid duplicating the payload; pass `--keep-message` to retain it.
 
@@ -58,12 +60,13 @@ ORDER BY statement_log.duration_us DESC;
 - `--format` — `auto` (default), `text`, `csv`, `json`
 - `-o`, `--out` — output directory
 - `-j`, `--jobs` — number of parallel workers (default: `GOMAXPROCS`)
-- `--prefix` — custom PostgreSQL `log_line_prefix` for `stderr` logs
+- `--prefix` — custom PostgreSQL `log_line_prefix` for `stderr` logs; must include `%m`, `%t`, or `%n` before any `%q`
 - `--timezone` — IANA time zone (e.g. `America/Los_Angeles`) for named abbreviations; UTC and numeric offsets need no flag
 - `--keep-message` — keep raw `message` when a structured struct is populated
-- `--skip-invalid` — skip and count malformed CSV or JSON records
-- `--remove-source` — remove each source file after successful conversion
+- `--skip-invalid` — skip and count malformed CSV or JSON records, and text lines with invalid timestamps
+- `--remove-source` — remove each source file after successful conversion; a source is kept if any of its lines were skipped, if it changed, or if it is a symbolic link
 - `--force` — rebuild existing outputs
+- `--version` — print the version
 
 Reruns skip files whose SHA-256 digest and conversion flags match the existing Parquet footer. Empty inputs are skipped and never overwrite existing outputs. Invalid UTF-8 bytes are replaced with U+FFFD.
 

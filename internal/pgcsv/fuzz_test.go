@@ -1,11 +1,13 @@
 package pgcsv
 
 import (
+	"bufio"
 	"encoding/csv"
 	"io"
 	"reflect"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 // Without carriage returns, Reader agrees with encoding/csv.
@@ -52,11 +54,46 @@ func FuzzNormalizeNewlines(f *testing.F) {
 			t.Fatal(err)
 		}
 		want := in
-		if isCRLF([]byte(in)) {
+		if isCRLF(bufio.NewReaderSize(strings.NewReader(in), detectWindow)) {
 			want = strings.ReplaceAll(in, "\r\n", "\n")
 		}
 		if string(b) != want {
 			t.Fatalf("%q: got %q, want %q", in, b, want)
+		}
+	})
+}
+
+// Skipping bad records never loses a line that parses on its own after a
+// stray quote, and always terminates.
+func FuzzRewind(f *testing.F) {
+	for _, s := range []string{"\"open\na,b\nc,d\n", "a\"b\n\"x\ny\"z\n1,2\n", "\"", "\n\"a\n\n\"b\"c\nd"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, in string) {
+		r := NewReader(iotest.HalfReader(strings.NewReader(in)))
+		r.KeepRecord = true
+		lines := strings.SplitAfter(in, "\n")
+		var last int64
+		for {
+			got, err := r.Read()
+			if err == io.EOF {
+				return
+			}
+			if r.Line() <= last {
+				t.Fatalf("%q: line %d after %d", in, r.Line(), last)
+			}
+			last = r.Line()
+			if err != nil {
+				if err := r.Rewind(); err != nil {
+					t.Fatal(err)
+				}
+				continue
+			}
+			// Reading from the record's first line on must give the same record.
+			want, err := NewReader(strings.NewReader(strings.Join(lines[last-1:], ""))).Read()
+			if err != nil || !reflect.DeepEqual(got, want) {
+				t.Fatalf("%q: line %d: got %q, want %q, %v", in, last, got, want, err)
+			}
 		}
 	})
 }

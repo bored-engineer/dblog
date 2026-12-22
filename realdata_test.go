@@ -36,6 +36,8 @@ var realCaptures = []struct {
 	{"edge", time.Millisecond, true, true, true},
 	// lc_messages in German, French, Turkish, Japanese, Korean and Russian
 	{"localized", time.Millisecond, true, true, true},
+	// auto_explain plans, bound parameters and fastpath calls
+	{"structured", time.Millisecond, true, false, true},
 }
 
 func loadReal[S Scanner](t *testing.T, path string, newScanner func(io.Reader) S) ([]Entry, S) {

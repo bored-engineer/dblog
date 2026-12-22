@@ -105,32 +105,37 @@ func (m metadata) stamp(w interface{ SetKeyValueMetadata(string, string) }, src 
 	return nil
 }
 
+// droppedKey records how many lines or records are missing from the output.
+const droppedKey = "source.dropped"
+
 // Only replace files identified as our own. Legacy files need explicit --force.
-func (m metadata) matches(path, digest string) (bool, error) {
+// complete reports whether the existing output holds the whole source.
+func (m metadata) matches(path, digest string) (match, complete bool, err error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	pf, err := parquet.OpenFile(f, info.Size(), parquet.SkipPageIndex(true), parquet.SkipBloomFilters(true))
 	if err != nil {
-		return false, fmt.Errorf("%s: cannot read Parquet footer (use --force to replace): %w", path, err)
+		return false, false, fmt.Errorf("%s: cannot read Parquet footer (use --force to replace): %w", path, err)
 	}
 	name, _ := pf.Lookup("writer.name")
 	stored, _ := pf.Lookup("source.sha256")
 	if _, err := hex.DecodeString(stored); name != repository || len(stored) != sha256.Size*2 || err != nil {
-		return false, fmt.Errorf("%s: unrecognized output or missing SHA-256 (use --force to replace)", path)
+		return false, false, fmt.Errorf("%s: unrecognized output or missing SHA-256 (use --force to replace)", path)
 	}
 	for k, v := range m {
 		if got, ok := pf.Lookup(k); !ok || got != v {
-			return false, nil
+			return false, false, nil
 		}
 	}
-	return stored == digest, nil
+	dropped, _ := pf.Lookup(droppedKey)
+	return stored == digest, dropped == "0", nil
 }
 
 func unchanged(path string, before os.FileInfo) bool {

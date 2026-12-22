@@ -50,6 +50,7 @@ type CSVScanner struct {
 	// Location resolves named zone abbreviations.
 	Location *time.Location
 	// SkipInvalid skips and counts malformed CSV records instead of stopping.
+	// After a quoting error it resumes at the next physical line.
 	SkipInvalid        bool
 	skipped, startLine int64
 	reader             *pgcsv.Reader
@@ -81,14 +82,15 @@ func (s *CSVScanner) Scan() bool {
 	if s.err != nil {
 		return false
 	}
+	s.reader.KeepRecord = s.SkipInvalid
 	for {
 		record, err := s.reader.Read()
 		if err == io.EOF {
 			return false
 		} else if err != nil {
-			if s.SkipInvalid && (errors.Is(err, pgcsv.ErrQuote) || errors.Is(err, pgcsv.ErrUnterminated)) {
+			if s.SkipInvalid && (errors.Is(err, pgcsv.ErrQuote) || errors.Is(err, pgcsv.ErrUnterminated) || errors.Is(err, pgcsv.ErrRecordTooLong)) {
 				s.skipped++
-				if err := s.reader.DiscardLine(); err != nil {
+				if err := s.reader.Rewind(); err != nil {
 					s.err = err
 					return false
 				}

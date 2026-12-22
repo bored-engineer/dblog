@@ -14,23 +14,33 @@ const detectWindow = 64 * 1024
 
 // NormalizeNewlines converts CRLF to LF only if every newline in the
 // first 64 KiB is CRLF, as in PostgreSQL logs written on Windows.
-// Detection runs lazily on the first Read so constructors do not block.
+// Detection runs lazily on the first Read so constructors do not block, and
+// stops at the first bare LF so live LF input is not held back.
 func NormalizeNewlines(r io.Reader) io.Reader {
 	return &crlfReader{r: bufio.NewReaderSize(r, detectWindow)}
 }
 
-func isCRLF(data []byte) bool {
-	n := 0
-	for i, c := range data {
-		if c != '\n' {
-			continue
+func isCRLF(r *bufio.Reader) bool {
+	found := false
+	for off := 0; off < detectWindow; {
+		// Peeking one byte past the buffered data performs a single fill.
+		if r.Buffered() <= off {
+			if _, err := r.Peek(off + 1); err != nil {
+				break
+			}
 		}
-		if i == 0 || data[i-1] != '\r' {
-			return false
+		data, _ := r.Peek(r.Buffered())
+		for ; off < len(data); off++ {
+			if data[off] != '\n' {
+				continue
+			}
+			if off == 0 || data[off-1] != '\r' {
+				return false
+			}
+			found = true
 		}
-		n++
 	}
-	return n > 0
+	return found
 }
 
 type crlfReader struct {
@@ -42,8 +52,7 @@ type crlfReader struct {
 func (c *crlfReader) Read(p []byte) (int, error) {
 	if !c.checked {
 		c.checked = true
-		head, _ := c.r.Peek(detectWindow)
-		c.crlf = isCRLF(head)
+		c.crlf = isCRLF(c.r)
 	}
 	if !c.crlf {
 		return c.r.Read(p)
@@ -86,8 +95,10 @@ var ErrRecordTooLong = errors.New("CSV record exceeds maximum size")
 type Reader struct {
 	// MaxRecordSize limits the total bytes buffered for a single record when > 0.
 	MaxRecordSize int
-	r             *bufio.Reader
-	line          int64
+	// KeepRecord buffers the raw bytes of each record so Rewind can be used.
+	KeepRecord bool
+	r          source
+	line       int64
 	// start is the line the last record started on.
 	start int64
 	field bytes.Buffer
@@ -95,7 +106,7 @@ type Reader struct {
 
 // NewReader returns a Reader reading from r.
 func NewReader(r io.Reader) *Reader {
-	return &Reader{r: bufio.NewReader(r), line: 1}
+	return &Reader{r: source{r: bufio.NewReader(r)}, line: 1}
 }
 
 // Line returns the first physical line of the last record, starting at 1.
@@ -118,6 +129,7 @@ func (r *Reader) Read() ([]string, error) {
 		r.line++
 	}
 	r.start = r.line
+	r.r.startRecord(r.KeepRecord)
 	var record []string
 	recBytes := 0
 	for {
@@ -235,19 +247,102 @@ func Split(s string) ([]string, error) {
 	return record, nil
 }
 
-// DiscardLine resynchronizes after a misplaced quote.
-func (r *Reader) DiscardLine() error {
+// Rewind resumes reading at the line after the one the last record started
+// on, so an unbalanced quote costs only its own line. It requires KeepRecord.
+func (r *Reader) Rewind() error {
+	r.r.rewind()
 	for {
 		_, err := r.r.ReadSlice('\n')
-		if err == bufio.ErrBufferFull {
+		switch err {
+		case bufio.ErrBufferFull:
 			continue
-		}
-		if err == nil {
-			r.line++
-		}
-		if err == io.EOF {
+		case nil:
+			r.line = r.start + 1
+			return nil
+		case io.EOF:
 			return nil
 		}
 		return err
 	}
+}
+
+// source is a buffered reader that can return to the start of a record.
+type source struct {
+	r *bufio.Reader
+	// replay holds rewound bytes, which are read before r.
+	replay []byte
+	pos    int
+	// start is the position in replay of the current record, and raw holds
+	// its bytes read from r while keep is set.
+	start int
+	raw   []byte
+	keep  bool
+	// fromReplay reports where the last ReadByte came from.
+	fromReplay bool
+}
+
+const maxRetainedRecord = 1 << 20
+
+func (s *source) startRecord(keep bool) {
+	s.keep = keep
+	if cap(s.raw) > maxRetainedRecord {
+		s.raw = nil
+	}
+	s.raw = s.raw[:0]
+	if s.pos == len(s.replay) {
+		s.replay, s.pos = nil, 0
+	}
+	s.start = s.pos
+}
+
+func (s *source) rewind() {
+	if len(s.raw) > 0 {
+		s.replay = append(s.replay, s.raw...)
+		s.raw = s.raw[:0]
+	}
+	s.pos = s.start
+	s.keep = false
+}
+
+func (s *source) ReadByte() (byte, error) {
+	if s.fromReplay = s.pos < len(s.replay); s.fromReplay {
+		s.pos++
+		return s.replay[s.pos-1], nil
+	}
+	b, err := s.r.ReadByte()
+	if err == nil && s.keep {
+		s.raw = append(s.raw, b)
+	}
+	return b, err
+}
+
+// UnreadByte undoes the successful ReadByte immediately before it.
+func (s *source) UnreadByte() error {
+	if s.fromReplay {
+		s.pos--
+		return nil
+	}
+	if s.keep {
+		s.raw = s.raw[:len(s.raw)-1]
+	}
+	return s.r.UnreadByte()
+}
+
+// ReadSlice is like [bufio.Reader.ReadSlice]. It returns bufio.ErrBufferFull
+// when delim is not in the bytes at hand and more may follow.
+func (s *source) ReadSlice(delim byte) ([]byte, error) {
+	if s.pos < len(s.replay) {
+		chunk := s.replay[s.pos:]
+		if i := bytes.IndexByte(chunk, delim); i >= 0 {
+			s.pos += i + 1
+			return chunk[:i+1], nil
+		}
+		s.pos = len(s.replay)
+		return chunk, bufio.ErrBufferFull
+	}
+	chunk, err := s.r.ReadSlice(delim)
+	if s.keep {
+		s.raw = append(s.raw, chunk...)
+	}
+	return chunk, err
 }

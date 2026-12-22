@@ -77,3 +77,43 @@ func TestRoundTripWriterOptions(t *testing.T) {
 		t.Fatalf("%+v", got[0])
 	}
 }
+
+func TestNewRowStructured(t *testing.T) {
+	newRow := func(t *testing.T, message, detail string, keep bool) Row {
+		t.Helper()
+		r, _, err := NewRow(pglog.Entry{Timestamp: time.Unix(1784344256, 0).UTC(), ErrorSeverity: "LOG", Message: message, Detail: detail}, "db.log", 1, Options{KeepMessage: keep})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (r.Message != "") != keep {
+			t.Errorf("message %q with KeepMessage=%v", r.Message, keep)
+		}
+		return r
+	}
+
+	s := newRow(t, "duration: 1.250 ms  execute s1/p1: SELECT $1, $2", "Parameters: $1 = 'hi', $2 = NULL", false).StatementLog
+	if s == nil || s.Kind != "execute" || *s.DurationUS != 1250 || s.StatementName != "s1" || s.PortalName != "p1" || s.SQL != "SELECT $1, $2" ||
+		len(s.Parameters) != 2 || s.Parameters[0] != (StatementParam{Name: "$1", Value: "hi"}) || s.Parameters[1] != (StatementParam{Name: "$2", Null: true}) {
+		t.Errorf("%+v", s)
+	}
+	s = newRow(t, `fastpath function call: "lo_open" (OID 952)`, "", true).StatementLog
+	if s == nil || s.Kind != "fastpath" || s.DurationUS != nil || s.FunctionName != "lo_open" || s.FunctionOID != 952 {
+		t.Errorf("%+v", s)
+	}
+	a := newRow(t, "duration: 2.000 ms  plan:\nQuery Text: SELECT 1\nResult  (cost=0.00..0.01 rows=1 width=4)", "", false).AutoExplain
+	if a == nil || a.DurationUS != 2000 || a.Format != "text" || a.QueryText != "SELECT 1" || a.Plan == "" {
+		t.Errorf("%+v", a)
+	}
+	c := newRow(t, "connection authorized: user=u database=d application_name=a GSS (authenticated=yes, encrypted=no, delegated_credentials=no, principal=u@R)", "", false).Connection
+	if c == nil || c.User != "u" || *c.SSL || !*c.GSS || !*c.GSSAuthenticated || *c.GSSEncrypted || c.GSSPrincipal != "u@R" {
+		t.Errorf("%+v", c)
+	}
+	c = newRow(t, `connection authenticated: user="u" method=trust (/pg_hba.conf:7)`, "", false).Connection
+	if c == nil || c.HBALine != 7 || c.SSL != nil || c.GSS != nil {
+		t.Errorf("%+v", c)
+	}
+	c = newRow(t, "disconnection: session time: 0:00:01.500 user=u database=d host=h port=5", "", false).Connection
+	if c == nil || *c.SessionTimeUS != 1500000 || c.RemotePort != 5 {
+		t.Errorf("%+v", c)
+	}
+}
