@@ -15,7 +15,20 @@ import (
 
 const repository = "pglog"
 
-var version, revision = buildVersion()
+var (
+	version  string
+	revision string
+)
+
+func init() {
+	v, rev := buildVersion()
+	if version == "" {
+		version = v
+	}
+	if revision == "" {
+		revision = rev
+	}
+}
 
 func buildVersion() (string, string) {
 	v, rev := "devel", "unknown"
