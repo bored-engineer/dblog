@@ -448,6 +448,7 @@ func TestForceReplaces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	_ = os.SameFile(before, before)
 	if err := run([]string{dir}, options{format: "auto", force: true}, io.Discard); err != nil {
 		t.Fatal(err)
 	}

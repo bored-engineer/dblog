@@ -509,6 +509,8 @@ func convert(path, display, dst, kind, relative string, o options, repaired *int
 		if !existing.Mode().IsRegular() {
 			return 0, 0, fmt.Errorf("destination is not a regular file: %s", dst)
 		}
+		// Populate the file ID eagerly on Windows before dst can be replaced.
+		_ = os.SameFile(existing, existing)
 		if !o.force {
 			if err := raw.preflight(); err != nil {
 				return 0, 0, err

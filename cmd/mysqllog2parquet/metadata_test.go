@@ -67,6 +67,7 @@ func TestRerunDigest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	_ = os.SameFile(old, old)
 	convertFile()
 	if current, err := os.Stat(dst); err != nil || !os.SameFile(old, current) {
 		t.Fatal("unchanged output rewritten", err)
@@ -158,14 +159,15 @@ func TestKeepRawFlagAndProvenance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	_ = os.SameFile(firstStat, firstStat)
 	stdout.Reset()
 	stderr.Reset()
 	if code := realMain([]string{"--keep-raw", path}, &stdout, &stderr); code != 0 {
 		t.Fatalf("keep-raw exit %d: %s", code, stderr.String())
 	}
 	secondStat, err := os.Stat(dst)
-	if err != nil || os.SameFile(firstStat, secondStat) {
-		t.Fatal("keep-raw change did not rebuild output")
+	if err != nil || os.SameFile(firstStat, secondStat) || strings.HasPrefix(stdout.String(), "skipped ") {
+		t.Fatalf("keep-raw change did not rebuild output: %q", stdout.String())
 	}
 	rows, err = parquet.ReadFile[errorRecord](dst)
 	if err != nil || len(rows) != 1 || rows[0].Raw != strings.TrimSpace(errorLine) {
