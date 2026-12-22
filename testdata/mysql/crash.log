@@ -1,0 +1,78 @@
+2026-12-22T22:55:53.656609Z 0 [System] [MY-015017] [Server] MySQL Server Initialization - start.
+2026-12-22T22:55:53.657393Z 0 [System] [MY-013169] [Server] /usr/sbin/mysqld (mysqld 8.4.13) initializing of server in progress as process 87
+2026-12-22T22:55:53.657394Z 0 [System] [MY-015150] [Server] Server version with update: '8.4.13.1'
+2026-12-22T22:55:53.660854Z 1 [System] [MY-013576] [InnoDB] InnoDB initialization has started.
+2026-12-22T22:55:53.818962Z 1 [System] [MY-013577] [InnoDB] InnoDB initialization has ended.
+2026-12-22T22:55:54.215588Z 6 [Warning] [MY-010453] [Server] root@localhost is created with an empty password ! Please consider switching off the --initialize-insecure option.
+2026-12-22T22:55:55.586003Z 0 [System] [MY-015018] [Server] MySQL Server Initialization - end.
+2026-12-22T22:55:55.620882Z 0 [System] [MY-015015] [Server] MySQL Server - start.
+2026-12-22T22:55:55.785896Z 0 [System] [MY-010116] [Server] /usr/sbin/mysqld (mysqld 8.4.13) starting as process 137
+2026-12-22T22:55:55.785898Z 0 [System] [MY-015150] [Server] Server version with update: '8.4.13.1'
+2026-12-22T22:55:55.792670Z 1 [System] [MY-013576] [InnoDB] InnoDB initialization has started.
+2026-12-22T22:55:55.874520Z 1 [System] [MY-013577] [InnoDB] InnoDB initialization has ended.
+2026-12-22T22:55:56.002479Z 0 [Warning] [MY-010068] [Server] CA certificate ca.pem is self signed.
+2026-12-22T22:55:56.002497Z 0 [System] [MY-013602] [Server] Channel mysql_main configured to support TLS. Encrypted connections are now supported for this channel.
+2026-12-22T22:55:56.003627Z 0 [Warning] [MY-011810] [Server] Insecure configuration for --pid-file: Location '/var/run/mysqld' in the path is accessible to all OS users. Consider choosing a different directory.
+2026-12-22T22:55:56.011716Z 0 [System] [MY-011323] [Server] X Plugin ready for connections. Socket: /var/run/mysqld/mysqlx.sock
+2026-12-22T22:55:56.011762Z 0 [System] [MY-010931] [Server] /usr/sbin/mysqld: ready for connections. Version: '8.4.13'  socket: '/var/run/mysqld/mysqld.sock'  port: 0  MySQL Community Server - GPL.
+2026-12-22T22:55:56.644401Z 10 [System] [MY-013172] [Server] Received SHUTDOWN from user root. Shutting down mysqld (Version: 8.4.13).
+2026-12-22T22:55:57.492275Z 0 [System] [MY-010910] [Server] /usr/sbin/mysqld: Shutdown complete (mysqld 8.4.13)  MySQL Community Server - GPL.
+2026-12-22T22:55:57.492294Z 0 [System] [MY-015016] [Server] MySQL Server - end.
+2026-12-22T22:55:57.663380Z 0 [System] [MY-015015] [Server] MySQL Server - start.
+2026-12-22T22:55:57.817269Z 0 [System] [MY-010116] [Server] /usr/sbin/mysqld (mysqld 8.4.13) starting as process 1
+2026-12-22T22:55:57.817271Z 0 [System] [MY-015150] [Server] Server version with update: '8.4.13.1'
+2026-12-22T22:55:57.820432Z 1 [System] [MY-013576] [InnoDB] InnoDB initialization has started.
+2026-12-22T22:55:57.882831Z 1 [System] [MY-013577] [InnoDB] InnoDB initialization has ended.
+2026-12-22T22:55:57.998067Z 0 [Warning] [MY-010068] [Server] CA certificate ca.pem is self signed.
+2026-12-22T22:55:57.998083Z 0 [System] [MY-013602] [Server] Channel mysql_main configured to support TLS. Encrypted connections are now supported for this channel.
+2026-12-22T22:55:57.999108Z 0 [Warning] [MY-011810] [Server] Insecure configuration for --pid-file: Location '/var/run/mysqld' in the path is accessible to all OS users. Consider choosing a different directory.
+2026-12-22T22:55:58.007510Z 0 [System] [MY-011323] [Server] X Plugin ready for connections. Socket: /var/run/mysqld/mysqlx.sock
+2026-12-22T22:55:58.007570Z 0 [System] [MY-010931] [Server] /usr/sbin/mysqld: ready for connections. Version: '8.4.13'  socket: '/var/run/mysqld/mysqld.sock'  port: 0  MySQL Community Server - GPL.
+2026-12-22T22:55:59.675971Z 9 [Note] [MY-012398] [InnoDB] Requested to resize buffer pool. (new size: 268435456 bytes)
+2026-12-22T22:55:59.676070Z 0 [Note] [MY-013954] [InnoDB] Status code 1: Resizing buffer pool from 134217728 to 268435456 (unit=134217728).
+2026-12-22T22:55:59.676083Z 9 [System] [MY-010035] [Server] Changed GTID_MODE from OFF to OFF_PERMISSIVE.
+2026-12-22T22:55:59.676117Z 0 [Note] [MY-013953] [InnoDB] Status code 1: 100% complete
+2026-12-22T22:55:59.676130Z 0 [Note] [MY-013952] [InnoDB] Status code 1: Completed
+2026-12-22T22:55:59.676138Z 0 [Note] [MY-013954] [InnoDB] Status code 2: Disabling adaptive hash index.
+2026-12-22T22:55:59.676144Z 0 [Note] [MY-013953] [InnoDB] Status code 2: 100% complete
+2026-12-22T22:55:59.676148Z 0 [Note] [MY-013952] [InnoDB] Status code 2: Completed
+2026-12-22T22:55:59.676152Z 0 [Note] [MY-013954] [InnoDB] Status code 3: Withdrawing blocks to be shrunken.
+2026-12-22T22:55:59.676157Z 0 [Note] [MY-013953] [InnoDB] Status code 3: 100% complete
+2026-12-22T22:55:59.676162Z 0 [Note] [MY-013952] [InnoDB] Status code 3: Completed
+2026-12-22T22:55:59.676166Z 0 [Note] [MY-013954] [InnoDB] Status code 4: Latching whole of buffer pool.
+2026-12-22T22:55:59.676171Z 0 [Note] [MY-013953] [InnoDB] Status code 4: 14% complete
+2026-12-22T22:55:59.676175Z 0 [Note] [MY-013953] [InnoDB] Status code 4: 28% complete
+2026-12-22T22:55:59.676180Z 0 [Note] [MY-013953] [InnoDB] Status code 4: 42% complete
+2026-12-22T22:55:59.676186Z 0 [Note] [MY-013953] [InnoDB] Status code 4: 57% complete
+2026-12-22T22:55:59.676191Z 0 [Note] [MY-013953] [InnoDB] Status code 4: 71% complete
+2026-12-22T22:55:59.676195Z 0 [Note] [MY-013953] [InnoDB] Status code 4: 85% complete
+2026-12-22T22:55:59.676199Z 0 [Note] [MY-013953] [InnoDB] Status code 4: 100% complete
+2026-12-22T22:55:59.676206Z 0 [Note] [MY-013952] [InnoDB] Status code 4: Completed
+2026-12-22T22:55:59.676210Z 0 [Note] [MY-013954] [InnoDB] Status code 5: Starting pool resize
+2026-12-22T22:55:59.676215Z 0 [Note] [MY-013954] [InnoDB] Status code 5: buffer pool 0 : resizing with chunks 1 to 2.
+2026-12-22T22:55:59.679277Z 0 [Note] [MY-011891] [InnoDB] buffer pool 0 : 1 chunks (8192 blocks) were added.
+2026-12-22T22:55:59.679313Z 0 [Note] [MY-013953] [InnoDB] Status code 5: 100% complete
+2026-12-22T22:55:59.679322Z 0 [Note] [MY-011894] [InnoDB] Completed to resize buffer pool from 134217728 to 268435456.
+2026-12-22T22:55:59.679329Z 0 [Note] [MY-013952] [InnoDB] Status code 5: Completed
+2026-12-22T22:55:59.679334Z 0 [Note] [MY-013954] [InnoDB] Status code 0: Completed resizing buffer pool at 261222 22:55:59.
+2026-12-22T22:55:59.679339Z 0 [Note] [MY-013953] [InnoDB] Status code 0: 100% complete
+2026-12-22T22:56:02Z UTC - mysqld got signal 11 ;
+Signal SIGSEGV (unknown siginfo_t::si_code) at address 0x113
+Most likely, you have hit a bug, but this error can also be caused by malfunctioning hardware.
+BuildID[sha1]=8f7b5f24517bbc74a4df8b956f55c6d3f2285495
+Thread pointer: 0x0
+Attempting backtrace. You can use the following information to find out
+where mysqld died. If you see no messages after this, something went
+terribly wrong...
+stack_bottom = 0 thread_stack 0x100000
+ #0 0x164d137 <unknown>
+ #1 0xffffbbf9d7ff <unknown>
+ #2 0xffffbac4b6a4 <unknown>
+ #3 0xfe2087 <unknown>
+ #4 0xdc5bdf <unknown>
+ #5 0xffffbab9153f <unknown>
+ #6 0xffffbab91617 <unknown>
+ #7 0xd4a4ef <unknown>
+ #8 0xffffffffffffffff <unknown>
+The manual page at http://dev.mysql.com/doc/mysql/en/crashing.html contains
+information that should help you find out what is causing the crash.

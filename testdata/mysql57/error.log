@@ -1,0 +1,141 @@
+2026-12-22T23:09:58.216390Z 0 [Warning] TIMESTAMP with implicit DEFAULT value is deprecated. Please use --explicit_defaults_for_timestamp server option (see documentation for more details).
+2026-12-22T23:09:58.479059Z 0 [Warning] InnoDB: New log files created, LSN=45790
+2026-12-22T23:09:58.500470Z 0 [Warning] InnoDB: Creating foreign key constraint system tables.
+2026-12-22T23:09:58.582885Z 0 [Warning] No existing UUID has been found, so we assume that this is the first time that this server has been started. Generating a new UUID: ced6d0bc-fe5c-11f1-b4f1-c8917ec55e88.
+2026-12-22T23:09:58.588638Z 0 [Warning] Gtid table is not ready to be used. Table 'mysql.gtid_executed' cannot be opened.
+2026-12-22T23:09:58.884904Z 0 [Warning] A deprecated TLS version TLSv1 is enabled. Please use TLSv1.2 or higher.
+2026-12-22T23:09:58.884927Z 0 [Warning] A deprecated TLS version TLSv1.1 is enabled. Please use TLSv1.2 or higher.
+2026-12-22T23:09:58.888368Z 0 [Warning] CA certificate ca.pem is self signed.
+2026-12-22T23:09:58.931250Z 1 [Warning] root@localhost is created with an empty password ! Please consider switching off the --initialize-insecure option.
+2026-12-22T23:10:00.700690Z 0 [Warning] TIMESTAMP with implicit DEFAULT value is deprecated. Please use --explicit_defaults_for_timestamp server option (see documentation for more details).
+2026-12-22T23:10:00.705154Z 0 [Note] mysqld (mysqld 5.7.44) starting as process 142 ...
+2026-12-22T23:10:00.724306Z 0 [Note] InnoDB: PUNCH HOLE support available
+2026-12-22T23:10:00.724945Z 0 [Note] InnoDB: Mutexes and rw_locks use GCC atomic builtins
+2026-12-22T23:10:00.724952Z 0 [Note] InnoDB: Uses event mutexes
+2026-12-22T23:10:00.724957Z 0 [Note] InnoDB: GCC builtin __atomic_thread_fence() is used for memory barrier
+2026-12-22T23:10:00.724967Z 0 [Note] InnoDB: Compressed tables use zlib 1.2.13
+2026-12-22T23:10:00.724973Z 0 [Note] InnoDB: Using Linux native AIO
+2026-12-22T23:10:00.729634Z 0 [Note] InnoDB: Number of pools: 1
+2026-12-22T23:10:00.731157Z 0 [Note] InnoDB: Using CPU crc32 instructions
+2026-12-22T23:10:00.736583Z 0 [Note] InnoDB: Initializing buffer pool, total size = 128M, instances = 1, chunk size = 128M
+2026-12-22T23:10:00.856379Z 0 [Note] InnoDB: Completed initialization of buffer pool
+2026-12-22T23:10:00.864856Z 0 [Note] InnoDB: If the mysqld execution user is authorized, page cleaner thread priority can be changed. See the man page of setpriority().
+2026-12-22T23:10:00.890251Z 0 [Note] InnoDB: Highest supported file format is Barracuda.
+2026-12-22T23:10:00.936529Z 0 [Note] InnoDB: Creating shared tablespace for temporary tables
+2026-12-22T23:10:00.937342Z 0 [Note] InnoDB: Setting file './ibtmp1' size to 12 MB. Physically writing the file full; Please wait ...
+2026-12-22T23:10:00.947367Z 0 [Note] InnoDB: File './ibtmp1' size is now 12 MB.
+2026-12-22T23:10:00.951307Z 0 [Note] InnoDB: 96 redo rollback segment(s) found. 96 redo rollback segment(s) are active.
+2026-12-22T23:10:00.951318Z 0 [Note] InnoDB: 32 non-redo rollback segment(s) are active.
+2026-12-22T23:10:00.953708Z 0 [Note] InnoDB: Waiting for purge to start
+2026-12-22T23:10:01.014823Z 0 [Note] InnoDB: 5.7.44 started; log sequence number 2768291
+2026-12-22T23:10:01.017881Z 0 [Note] InnoDB: Loading buffer pool(s) from /var/lib/mysql/ib_buffer_pool
+2026-12-22T23:10:01.020432Z 0 [Note] Plugin 'FEDERATED' is disabled.
+2026-12-22T23:10:01.022172Z 0 [Note] InnoDB: Buffer pool(s) load completed at 261222 23:10:01
+2026-12-22T23:10:01.049547Z 0 [Note] Found ca.pem, server-cert.pem and server-key.pem in data directory. Trying to enable SSL support using them.
+2026-12-22T23:10:01.049742Z 0 [Note] Skipping generation of SSL certificates as certificate files are present in data directory.
+2026-12-22T23:10:01.049793Z 0 [Warning] A deprecated TLS version TLSv1 is enabled. Please use TLSv1.2 or higher.
+2026-12-22T23:10:01.049799Z 0 [Warning] A deprecated TLS version TLSv1.1 is enabled. Please use TLSv1.2 or higher.
+2026-12-22T23:10:01.058427Z 0 [Warning] CA certificate ca.pem is self signed.
+2026-12-22T23:10:01.059066Z 0 [Note] Skipping generation of RSA key pair as key files are present in data directory.
+2026-12-22T23:10:01.062002Z 0 [Warning] Insecure configuration for --pid-file: Location '/var/run/mysqld' in the path is accessible to all OS users. Consider choosing a different directory.
+2026-12-22T23:10:01.082625Z 0 [Note] Event Scheduler: Loaded 0 events
+2026-12-22T23:10:01.083438Z 0 [Note] mysqld: ready for connections.
+Version: '5.7.44'  socket: '/var/run/mysqld/mysqld.sock'  port: 0  MySQL Community Server (GPL)
+2026-12-22T23:10:01.791272Z 3 [Note] InnoDB: Stopping purge
+2026-12-22T23:10:01.810351Z 3 [Note] InnoDB: Resuming purge
+2026-12-22T23:10:01.813945Z 3 [Note] InnoDB: Stopping purge
+2026-12-22T23:10:01.834149Z 3 [Note] InnoDB: Resuming purge
+2026-12-22T23:10:01.835083Z 3 [Note] InnoDB: Stopping purge
+2026-12-22T23:10:01.836156Z 3 [Note] InnoDB: Resuming purge
+2026-12-22T23:10:01.836692Z 3 [Note] InnoDB: Stopping purge
+2026-12-22T23:10:01.837657Z 3 [Note] InnoDB: Resuming purge
+2026-12-22T23:10:03.167772Z 0 [Note] Giving 0 client threads a chance to die gracefully
+2026-12-22T23:10:03.167828Z 0 [Note] Shutting down slave threads
+2026-12-22T23:10:03.167958Z 0 [Note] Forcefully disconnecting 0 remaining clients
+2026-12-22T23:10:03.168082Z 0 [Note] Event Scheduler: Purging the queue. 0 events
+2026-12-22T23:10:03.168699Z 0 [Note] Binlog end
+2026-12-22T23:10:03.170304Z 0 [Note] Shutting down plugin 'ngram'
+2026-12-22T23:10:03.170384Z 0 [Note] Shutting down plugin 'partition'
+2026-12-22T23:10:03.170406Z 0 [Note] Shutting down plugin 'BLACKHOLE'
+2026-12-22T23:10:03.170418Z 0 [Note] Shutting down plugin 'ARCHIVE'
+2026-12-22T23:10:03.170422Z 0 [Note] Shutting down plugin 'PERFORMANCE_SCHEMA'
+2026-12-22T23:10:03.170601Z 0 [Note] Shutting down plugin 'MRG_MYISAM'
+2026-12-22T23:10:03.170627Z 0 [Note] Shutting down plugin 'MyISAM'
+2026-12-22T23:10:03.170857Z 0 [Note] Shutting down plugin 'INNODB_SYS_VIRTUAL'
+2026-12-22T23:10:03.170874Z 0 [Note] Shutting down plugin 'INNODB_SYS_DATAFILES'
+2026-12-22T23:10:03.170878Z 0 [Note] Shutting down plugin 'INNODB_SYS_TABLESPACES'
+2026-12-22T23:10:03.170881Z 0 [Note] Shutting down plugin 'INNODB_SYS_FOREIGN_COLS'
+2026-12-22T23:10:03.170884Z 0 [Note] Shutting down plugin 'INNODB_SYS_FOREIGN'
+2026-12-22T23:10:03.170887Z 0 [Note] Shutting down plugin 'INNODB_SYS_FIELDS'
+2026-12-22T23:10:03.170890Z 0 [Note] Shutting down plugin 'INNODB_SYS_COLUMNS'
+2026-12-22T23:10:03.170893Z 0 [Note] Shutting down plugin 'INNODB_SYS_INDEXES'
+2026-12-22T23:10:03.170899Z 0 [Note] Shutting down plugin 'INNODB_SYS_TABLESTATS'
+2026-12-22T23:10:03.170902Z 0 [Note] Shutting down plugin 'INNODB_SYS_TABLES'
+2026-12-22T23:10:03.170905Z 0 [Note] Shutting down plugin 'INNODB_FT_INDEX_TABLE'
+2026-12-22T23:10:03.170908Z 0 [Note] Shutting down plugin 'INNODB_FT_INDEX_CACHE'
+2026-12-22T23:10:03.170911Z 0 [Note] Shutting down plugin 'INNODB_FT_CONFIG'
+2026-12-22T23:10:03.170914Z 0 [Note] Shutting down plugin 'INNODB_FT_BEING_DELETED'
+2026-12-22T23:10:03.170917Z 0 [Note] Shutting down plugin 'INNODB_FT_DELETED'
+2026-12-22T23:10:03.170922Z 0 [Note] Shutting down plugin 'INNODB_FT_DEFAULT_STOPWORD'
+2026-12-22T23:10:03.170925Z 0 [Note] Shutting down plugin 'INNODB_METRICS'
+2026-12-22T23:10:03.170928Z 0 [Note] Shutting down plugin 'INNODB_TEMP_TABLE_INFO'
+2026-12-22T23:10:03.170931Z 0 [Note] Shutting down plugin 'INNODB_BUFFER_POOL_STATS'
+2026-12-22T23:10:03.170935Z 0 [Note] Shutting down plugin 'INNODB_BUFFER_PAGE_LRU'
+2026-12-22T23:10:03.170938Z 0 [Note] Shutting down plugin 'INNODB_BUFFER_PAGE'
+2026-12-22T23:10:03.170941Z 0 [Note] Shutting down plugin 'INNODB_CMP_PER_INDEX_RESET'
+2026-12-22T23:10:03.170944Z 0 [Note] Shutting down plugin 'INNODB_CMP_PER_INDEX'
+2026-12-22T23:10:03.170947Z 0 [Note] Shutting down plugin 'INNODB_CMPMEM_RESET'
+2026-12-22T23:10:03.170951Z 0 [Note] Shutting down plugin 'INNODB_CMPMEM'
+2026-12-22T23:10:03.170954Z 0 [Note] Shutting down plugin 'INNODB_CMP_RESET'
+2026-12-22T23:10:03.170957Z 0 [Note] Shutting down plugin 'INNODB_CMP'
+2026-12-22T23:10:03.170960Z 0 [Note] Shutting down plugin 'INNODB_LOCK_WAITS'
+2026-12-22T23:10:03.170962Z 0 [Note] Shutting down plugin 'INNODB_LOCKS'
+2026-12-22T23:10:03.170973Z 0 [Note] Shutting down plugin 'INNODB_TRX'
+2026-12-22T23:10:03.170976Z 0 [Note] Shutting down plugin 'InnoDB'
+2026-12-22T23:10:03.171784Z 0 [Note] InnoDB: FTS optimize thread exiting.
+2026-12-22T23:10:03.172538Z 0 [Note] InnoDB: Starting shutdown...
+2026-12-22T23:10:03.283447Z 0 [Note] InnoDB: Dumping buffer pool(s) to /var/lib/mysql/ib_buffer_pool
+2026-12-22T23:10:03.284149Z 0 [Note] InnoDB: Buffer pool(s) dump completed at 261222 23:10:03
+2026-12-22T23:10:04.874612Z 0 [Note] InnoDB: Shutdown completed; log sequence number 12219253
+2026-12-22T23:10:04.875170Z 0 [Note] InnoDB: Removed temporary tablespace data file: "ibtmp1"
+2026-12-22T23:10:04.875232Z 0 [Note] Shutting down plugin 'MEMORY'
+2026-12-22T23:10:04.875329Z 0 [Note] Shutting down plugin 'CSV'
+2026-12-22T23:10:04.875351Z 0 [Note] Shutting down plugin 'sha256_password'
+2026-12-22T23:10:04.875355Z 0 [Note] Shutting down plugin 'mysql_native_password'
+2026-12-22T23:10:04.875782Z 0 [Note] Shutting down plugin 'binlog'
+2026-12-22T23:10:04.877972Z 0 [Note] mysqld: Shutdown complete
+
+2026-12-22T23:10:05.370629Z 0 [Warning] TIMESTAMP with implicit DEFAULT value is deprecated. Please use --explicit_defaults_for_timestamp server option (see documentation for more details).
+2026-12-22T23:10:05.374816Z 0 [Note] mysqld (mysqld 5.7.44) starting as process 1 ...
+2026-12-22T23:10:05.394270Z 0 [Note] InnoDB: PUNCH HOLE support available
+2026-12-22T23:10:05.394908Z 0 [Note] InnoDB: Mutexes and rw_locks use GCC atomic builtins
+2026-12-22T23:10:05.394915Z 0 [Note] InnoDB: Uses event mutexes
+2026-12-22T23:10:05.394920Z 0 [Note] InnoDB: GCC builtin __atomic_thread_fence() is used for memory barrier
+2026-12-22T23:10:05.394925Z 0 [Note] InnoDB: Compressed tables use zlib 1.2.13
+2026-12-22T23:10:05.394930Z 0 [Note] InnoDB: Using Linux native AIO
+2026-12-22T23:10:05.399581Z 0 [Note] InnoDB: Number of pools: 1
+2026-12-22T23:10:05.401092Z 0 [Note] InnoDB: Using CPU crc32 instructions
+2026-12-22T23:10:05.406503Z 0 [Note] InnoDB: Initializing buffer pool, total size = 128M, instances = 1, chunk size = 128M
+2026-12-22T23:10:05.525505Z 0 [Note] InnoDB: Completed initialization of buffer pool
+2026-12-22T23:10:05.534088Z 0 [Note] InnoDB: If the mysqld execution user is authorized, page cleaner thread priority can be changed. See the man page of setpriority().
+2026-12-22T23:10:05.562323Z 0 [Note] InnoDB: Highest supported file format is Barracuda.
+2026-12-22T23:10:05.600364Z 0 [Note] InnoDB: Creating shared tablespace for temporary tables
+2026-12-22T23:10:05.601176Z 0 [Note] InnoDB: Setting file './ibtmp1' size to 12 MB. Physically writing the file full; Please wait ...
+2026-12-22T23:10:05.608122Z 0 [Note] InnoDB: File './ibtmp1' size is now 12 MB.
+2026-12-22T23:10:05.612033Z 0 [Note] InnoDB: 96 redo rollback segment(s) found. 96 redo rollback segment(s) are active.
+2026-12-22T23:10:05.612044Z 0 [Note] InnoDB: 32 non-redo rollback segment(s) are active.
+2026-12-22T23:10:05.614320Z 0 [Note] InnoDB: Waiting for purge to start
+2026-12-22T23:10:05.675377Z 0 [Note] InnoDB: 5.7.44 started; log sequence number 12219253
+2026-12-22T23:10:05.678331Z 0 [Note] InnoDB: Loading buffer pool(s) from /var/lib/mysql/ib_buffer_pool
+2026-12-22T23:10:05.680832Z 0 [Note] Plugin 'FEDERATED' is disabled.
+2026-12-22T23:10:05.683076Z 0 [Note] InnoDB: Buffer pool(s) load completed at 261222 23:10:05
+2026-12-22T23:10:05.709782Z 0 [Note] Found ca.pem, server-cert.pem and server-key.pem in data directory. Trying to enable SSL support using them.
+2026-12-22T23:10:05.709983Z 0 [Note] Skipping generation of SSL certificates as certificate files are present in data directory.
+2026-12-22T23:10:05.710034Z 0 [Warning] A deprecated TLS version TLSv1 is enabled. Please use TLSv1.2 or higher.
+2026-12-22T23:10:05.710039Z 0 [Warning] A deprecated TLS version TLSv1.1 is enabled. Please use TLSv1.2 or higher.
+2026-12-22T23:10:05.718674Z 0 [Warning] CA certificate ca.pem is self signed.
+2026-12-22T23:10:05.719314Z 0 [Note] Skipping generation of RSA key pair as key files are present in data directory.
+2026-12-22T23:10:05.721593Z 0 [Warning] Insecure configuration for --pid-file: Location '/var/run/mysqld' in the path is accessible to all OS users. Consider choosing a different directory.
+2026-12-22T23:10:05.743244Z 0 [Note] Event Scheduler: Loaded 0 events
+2026-12-22T23:10:05.744064Z 0 [Note] mysqld: ready for connections.
+Version: '5.7.44'  socket: '/var/run/mysqld/mysqld.sock'  port: 0  MySQL Community Server (GPL)

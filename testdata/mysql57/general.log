@@ -1,0 +1,12 @@
+mysqld, Version: 5.7.44 (MySQL Community Server (GPL)). started with:
+Tcp port: 0  Unix socket: /var/run/mysqld/mysqld.sock
+Time                 Id Command    Argument
+2026-12-22T23:10:07.452377Z	    3 Quit	
+2026-12-22T23:10:07.529758Z	    4 Connect	root@localhost on  using Socket
+2026-12-22T23:10:07.530274Z	    4 Query	select @@version_comment limit 1
+2026-12-22T23:10:07.532056Z	    4 Query	SELECT DATABASE()
+2026-12-22T23:10:07.533102Z	    4 Init DB	mysql
+2026-12-22T23:10:07.533608Z	    4 Query	SELECT 42 AS answer
+2026-12-22T23:10:07.534348Z	    4 Query	SELECT 'first
+second' AS multiline
+2026-12-22T23:10:07.534602Z	    4 Query	SET GLOBAL slow_query_log=OFF, general_log=OFF

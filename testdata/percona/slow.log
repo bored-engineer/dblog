@@ -1,0 +1,55 @@
+/usr/sbin/mysqld, Version: 8.0.46-37 (Percona Server (GPL), Release 37, Revision 39e2b60e), Time: 2026-12-22T23:09:06.620780Z. started with:
+Tcp port: 0  Unix socket: /var/lib/mysql/mysql.sock
+Time                 Id Command    Argument
+# Time: 2026-12-22T23:09:06.659604Z
+# User@Host: root[root] @ localhost []  Id:    11
+# Schema:   Last_errno: 0  Killed: 0
+# Query_time: 0.000084  Lock_time: 0.000000  Rows_sent: 1  Rows_examined: 1  Rows_affected: 0  Bytes_sent: 115
+# Tmp_tables: 0  Tmp_disk_tables: 0  Tmp_table_sizes: 0
+# Full_scan: No  Full_join: No  Tmp_table: No  Tmp_table_on_disk: No
+# Filesort: No  Filesort_on_disk: No  Merge_passes: 0
+# No InnoDB statistics available for this query
+SET timestamp=1797980946;
+select @@version_comment limit 1;
+# Time: 2026-12-22T23:09:06.659666Z
+# User@Host: root[root] @ localhost []  Id:    11
+# Schema:   Last_errno: 0  Killed: 0
+# Query_time: 0.000029  Lock_time: 0.000000  Rows_sent: 1  Rows_examined: 1  Rows_affected: 0  Bytes_sent: 57
+# Tmp_tables: 0  Tmp_disk_tables: 0  Tmp_table_sizes: 0
+# Full_scan: No  Full_join: No  Tmp_table: No  Tmp_table_on_disk: No
+# Filesort: No  Filesort_on_disk: No  Merge_passes: 0
+# No InnoDB statistics available for this query
+SET timestamp=1797980946;
+SELECT DATABASE();
+# Time: 2026-12-22T23:09:06.659740Z
+# User@Host: root[root] @ localhost []  Id:    11
+# Schema: mysql  Last_errno: 0  Killed: 0
+# Query_time: 0.000035  Lock_time: 0.000000  Rows_sent: 0  Rows_examined: 0  Rows_affected: 0  Bytes_sent: 21
+# Tmp_tables: 0  Tmp_disk_tables: 0  Tmp_table_sizes: 0
+# Full_scan: No  Full_join: No  Tmp_table: No  Tmp_table_on_disk: No
+# Filesort: No  Filesort_on_disk: No  Merge_passes: 0
+# No InnoDB statistics available for this query
+use mysql;
+SET timestamp=1797980946;
+# administrator command: Init DB;
+# Time: 2026-12-22T23:09:06.659792Z
+# User@Host: root[root] @ localhost []  Id:    11
+# Schema: mysql  Last_errno: 0  Killed: 0
+# Query_time: 0.000028  Lock_time: 0.000000  Rows_sent: 1  Rows_examined: 1  Rows_affected: 0  Bytes_sent: 55
+# Tmp_tables: 0  Tmp_disk_tables: 0  Tmp_table_sizes: 0
+# Full_scan: No  Full_join: No  Tmp_table: No  Tmp_table_on_disk: No
+# Filesort: No  Filesort_on_disk: No  Merge_passes: 0
+# No InnoDB statistics available for this query
+SET timestamp=1797980946;
+SELECT 42 AS answer;
+# Time: 2026-12-22T23:09:06.659857Z
+# User@Host: root[root] @ localhost []  Id:    11
+# Schema: mysql  Last_errno: 0  Killed: 0
+# Query_time: 0.000022  Lock_time: 0.000000  Rows_sent: 1  Rows_examined: 1  Rows_affected: 0  Bytes_sent: 78
+# Tmp_tables: 0  Tmp_disk_tables: 0  Tmp_table_sizes: 0
+# Full_scan: No  Full_join: No  Tmp_table: No  Tmp_table_on_disk: No
+# Filesort: No  Filesort_on_disk: No  Merge_passes: 0
+# No InnoDB statistics available for this query
+SET timestamp=1797980946;
+SELECT 'first
+second, "quoted"' AS multiline;
