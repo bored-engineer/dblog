@@ -78,17 +78,32 @@ func TestJSONSniffing(t *testing.T) {
 	if err := run([]string{dir}, options{format: "auto"}, io.Discard); err == nil || !strings.Contains(err.Error(), "line 1") {
 		t.Fatal(err)
 	}
-	// Unrelated documents are still skipped, including single-line files exceeding sniffLimit.
+	// Unrelated documents are still skipped, including null-valued keys and single-line files exceeding sniffLimit.
 	dir = t.TempDir()
 	writeFile(t, filepath.Join(dir, "a.json"), "{\n \"items\": [\n  {\"msg\": \"x\"}\n ]\n}\n")
 	writeFile(t, filepath.Join(dir, "b.json"), "[\n {\n  \"timestamp\": \"2026-01-01 00:00:00\",\n  \"event\": \"x\"\n }\n]\n")
+	writeFile(t, filepath.Join(dir, "null_msg.json"), `{"msg": null, "audit_record": null}`+"\n")
 	writeFile(t, filepath.Join(dir, "huge.json"), `{"blob":"`+strings.Repeat("x", 2048)+`"}`)
 	writeFile(t, filepath.Join(dir, "error.log"), errorLine)
 	defer func(v int) { sniffLimit = v }(sniffLimit)
 	sniffLimit = 1024
 	var out bytes.Buffer
-	if err := run([]string{dir}, options{format: "auto"}, &out); err != nil || strings.Count(out.String(), "not a MySQL JSON log") != 3 {
+	if err := run([]string{dir}, options{format: "auto"}, &out); err != nil || strings.Count(out.String(), "not a MySQL JSON log") != 4 {
 		t.Fatal(err, out.String())
+	}
+	// --format json on a directory must sniff so JSON audit and unrelated JSON files are skipped.
+	dir = t.TempDir()
+	writeFile(t, filepath.Join(dir, "error.json"), `{"time":"2026-01-01T00:00:00.000000Z","prio":2,"msg":"ok"}`+"\n")
+	writeFile(t, filepath.Join(dir, "audit.json"), "[\n"+auditEvent+"\n]\n")
+	writeFile(t, filepath.Join(dir, "other.json"), `{"msg": null}`+"\n")
+	if err := run([]string{dir}, options{format: "json"}, io.Discard); err != nil {
+		t.Fatalf("--format json directory walk: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "error.json.mysql_error.parquet")); err != nil {
+		t.Fatalf("missing error.json output: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "audit.json.mysql_error.parquet")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("audit.json should not be converted as error log: %v", err)
 	}
 	// A single-line audit array longer than sniffLimit still falls back to AuditScanner.
 	dir = t.TempDir()

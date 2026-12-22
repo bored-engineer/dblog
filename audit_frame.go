@@ -23,17 +23,26 @@ var (
 	errAuditSize   = errors.New("audit record too large")
 )
 
+const maxRetainedAuditBuf = 1 << 20
+
 // scanFramed parses the records found by next. On errAuditRecord, next has
 // already advanced to where the following record can start.
 func (s *AuditScanner) scanFramed(kind string, next func() (int64, error), parse func([]byte, *time.Location) (AuditEntry, bool)) bool {
 	for {
-		s.buf = s.buf[:0]
+		if cap(s.buf) > maxRetainedAuditBuf {
+			s.buf = nil
+		} else {
+			s.buf = s.buf[:0]
+		}
 		line, err := next()
 		switch {
 		case err == nil:
 			if e, ok := parse(s.buf, s.Location); ok {
 				if s.KeepRaw {
 					e.Raw = string(s.buf)
+				}
+				if cap(s.buf) > maxRetainedAuditBuf {
+					s.buf = nil
 				}
 				s.line, s.entry = line, e
 				return true

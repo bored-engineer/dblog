@@ -346,7 +346,7 @@ func run(paths []string, o options, out io.Writer) error {
 				}
 				return nil
 			}
-			if kind == "json" && (o.format == "auto" || o.format == "audit") {
+			if kind == "json" && (o.format == "auto" || o.format == "audit" || o.format == "json") {
 				sniffed, err := sniffJSON(path, o)
 				if err != nil {
 					addErr(fmt.Errorf("%s: %w", path, err))
@@ -620,12 +620,12 @@ func sniffJSONLines(path string, o options) (string, error) {
 		}
 		var fields map[string]json.RawMessage
 		if json.Valid(candidate) && json.Unmarshal(candidate, &fields) == nil {
-			if fields["audit_record"] != nil ||
-				(fields["class"] != nil && fields["event"] != nil && fields["timestamp"] != nil) ||
-				(fields["operation"] != nil && fields["connectionid"] != nil && fields["timestamp"] != nil) {
+			if hasJSONField(fields, "audit_record") ||
+				(hasJSONField(fields, "class") && hasJSONField(fields, "event") && hasJSONField(fields, "timestamp")) ||
+				(hasJSONField(fields, "operation") && hasJSONField(fields, "connectionid") && hasJSONField(fields, "timestamp")) {
 				return "audit", nil
 			}
-			if !sawArray && (fields["msg"] != nil || fields["err_code"] != nil || fields["err_symbol"] != nil) {
+			if !sawArray && (hasJSONField(fields, "msg") || hasJSONField(fields, "err_code") || hasJSONField(fields, "err_symbol")) {
 				return "json", nil
 			}
 		}
@@ -643,6 +643,11 @@ func sniffJSONLines(path string, o options) (string, error) {
 		return "", nil
 	}
 	return "", cr.err
+}
+
+func hasJSONField(fields map[string]json.RawMessage, key string) bool {
+	v := bytes.TrimSpace(fields[key])
+	return len(v) > 0 && !bytes.Equal(v, []byte("null"))
 }
 
 var (

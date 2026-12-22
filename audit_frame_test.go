@@ -235,12 +235,28 @@ func TestMariaDBEnterpriseAuditJSON(t *testing.T) {
 	if s.Err() != nil || len(entries) != 1 {
 		t.Fatalf("entries=%+v err=%v", entries, s.Err())
 	}
-	e := entries[0]
-	if !e.Timestamp.Equal(time.Date(2026, 6, 6, 10, 0, 0, 0, time.UTC)) ||
+	if e := entries[0]; !e.Timestamp.Equal(time.Date(2026, 6, 6, 10, 0, 0, 0, time.UTC)) ||
 		e.ServerHost != "db-01" || e.Username != "root" || e.Host != "192.168.1.50:54321" ||
 		e.ConnectionID != 42 || e.QueryID != 105 || e.Operation != "QUERY" ||
 		e.Database != "employees" || e.Object != "SELECT * FROM t1" || e.ReturnCode != 0 {
 		t.Fatalf("%+v", e)
+	}
+}
+
+func TestAuditScannerReleasesLargeBuffer(t *testing.T) {
+	big := `{"timestamp":"2026-01-01 03:04:05","id":1,"class":"general","event":"status","general_data":{"query":"` + strings.Repeat("q", maxRetainedAuditBuf+1024) + `","status":0}}` + "\n"
+	s := NewAuditScanner(strings.NewReader(big + jsonRecord + "\n"))
+	if !s.Scan() || len(s.Entry().Object) != maxRetainedAuditBuf+1024 {
+		t.Fatalf("first scan failed: err=%v", s.Err())
+	}
+	if cap(s.buf) > maxRetainedAuditBuf {
+		t.Fatalf("audit buffer retained %d bytes after large record, want <= %d", cap(s.buf), maxRetainedAuditBuf)
+	}
+	if !s.Scan() || s.Entry().Object != `SELECT '{"[<'` {
+		t.Fatalf("second scan failed: err=%v", s.Err())
+	}
+	if s.Scan() || s.Err() != nil {
+		t.Fatalf("expected clean EOF, err=%v", s.Err())
 	}
 }
 
