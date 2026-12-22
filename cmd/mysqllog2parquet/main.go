@@ -296,6 +296,9 @@ func run(paths []string, o options, out io.Writer) error {
 				addErr(fmt.Errorf("%s: not a regular file", root))
 				continue
 			}
+			if seen[sourceKey(root)] {
+				continue
+			}
 			kind := o.format
 			if kind == "auto" {
 				kind = detect(root)
@@ -333,7 +336,7 @@ func run(paths []string, o options, out io.Writer) error {
 				return nil
 			}
 			name := d.Name()
-			if !d.Type().IsRegular() || strings.HasSuffix(strings.ToLower(name), ".parquet") || strings.HasPrefix(name, tmpPrefix) {
+			if !d.Type().IsRegular() || strings.HasSuffix(strings.ToLower(name), ".parquet") || strings.HasPrefix(name, tmpPrefix) || seen[sourceKey(path)] {
 				return nil
 			}
 			kind := detect(path)

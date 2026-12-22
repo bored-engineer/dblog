@@ -165,12 +165,14 @@ func TestOverlappingInputs(t *testing.T) {
 	for _, jobs := range []int{1, 4} {
 		dir := t.TempDir()
 		path := filepath.Join(dir, "error.log")
+		audit := filepath.Join(dir, "audit.json")
 		writeFile(t, path, errorLine)
+		writeFile(t, audit, "[\n"+auditEvent+"\n]\n")
 		var out bytes.Buffer
-		if err := run([]string{dir, path, path}, options{format: "auto", jobs: jobs, removeSource: true}, &out); err != nil {
+		if err := run([]string{dir, path, path, audit, audit}, options{format: "auto", jobs: jobs, removeSource: true}, &out); err != nil {
 			t.Fatal(err)
 		}
-		if strings.Count(out.String(), "(1 records)") != 1 {
+		if strings.Count(out.String(), "(1 records)") != 2 {
 			t.Fatal(out.String())
 		}
 	}
