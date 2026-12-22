@@ -296,6 +296,15 @@ func (s *source) startRecord(keep bool) {
 	s.raw = s.raw[:0]
 	if s.pos == len(s.replay) {
 		s.replay, s.pos = nil, 0
+	} else if s.pos > 0 && (s.pos >= len(s.replay)/2 || s.pos > maxRetainedRecord) {
+		rem := len(s.replay) - s.pos
+		if cap(s.replay) > maxRetainedRecord && rem <= maxRetainedRecord {
+			s.replay = append([]byte(nil), s.replay[s.pos:]...)
+		} else {
+			copy(s.replay, s.replay[s.pos:])
+			s.replay = s.replay[:rem]
+		}
+		s.pos = 0
 	}
 	s.start = s.pos
 }

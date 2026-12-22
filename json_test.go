@@ -149,3 +149,21 @@ not valid json
 		}
 	})
 }
+
+func TestJSONScannerReleasesConsumedBuffer(t *testing.T) {
+	big := `{"timestamp":"2026-07-18 03:10:56.000 UTC","pid":1,"message":"` + strings.Repeat("a", maxRetainedLine+1024) + `"}` + "\n"
+	small := `{"timestamp":"2026-07-18 03:10:57.000 UTC","pid":2,"message":"ok"}` + "\n"
+	s := NewJSONScanner(strings.NewReader(big + small))
+	if !s.Scan() || len(s.Entry().Message) != maxRetainedLine+1024 {
+		t.Fatalf("first scan failed: err=%v", s.Err())
+	}
+	if !s.Scan() || s.Entry().Message != "ok" {
+		t.Fatalf("second scan failed: err=%v", s.Err())
+	}
+	if s.consumed.Cap() > maxRetainedLine {
+		t.Fatalf("consumed buffer retained %d bytes, want <= %d", s.consumed.Cap(), maxRetainedLine)
+	}
+	if s.Scan() || s.Err() != nil {
+		t.Fatalf("expected clean EOF, err=%v", s.Err())
+	}
+}

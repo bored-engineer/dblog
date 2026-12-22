@@ -136,3 +136,27 @@ func TestKeepMessageProvenance(t *testing.T) {
 	}
 	verifyFooter(t, dst, []byte(data))
 }
+
+func TestPrefixRemovalProvenance(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db.log")
+	data := "2026-07-18 03:10:56.123 UTC [12] alice@shop LOG:  hello\n"
+	put(t, path, data)
+	dst := path + ".postgres.parquet"
+	var out bytes.Buffer
+	if err := run(t.Context(), []string{path}, options{format: "auto", prefix: "%m [%p] %q%u@%d "}, &out); err != nil {
+		t.Fatal(err)
+	}
+	firstStat, err := os.Stat(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = os.SameFile(firstStat, firstStat)
+	out.Reset()
+	if err := run(t.Context(), []string{path}, options{format: "auto"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	secondStat, err := os.Stat(dst)
+	if err != nil || os.SameFile(firstStat, secondStat) || strings.HasPrefix(out.String(), "skipped ") {
+		t.Fatalf("removing --prefix did not rebuild output: %q", out.String())
+	}
+}

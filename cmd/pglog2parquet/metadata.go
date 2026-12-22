@@ -134,6 +134,9 @@ func (m metadata) matches(path, digest string) (match, complete bool, err error)
 			return false, false, nil
 		}
 	}
+	if got, _ := pf.Lookup("source.prefix"); got != m["source.prefix"] {
+		return false, false, nil
+	}
 	dropped, _ := pf.Lookup(droppedKey)
 	return stored == digest, dropped == "0", nil
 }

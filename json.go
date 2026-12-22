@@ -40,7 +40,11 @@ func NewJSONScanner(r io.Reader) *JSONScanner {
 func (s *JSONScanner) Reset(r io.Reader) {
 	s.input = bufio.NewReader(stripBOM(r))
 	s.dec = nil
-	s.consumed.Reset()
+	if s.consumed.Cap() > maxRetainedLine {
+		s.consumed.Buffer = bytes.Buffer{}
+	} else {
+		s.consumed.Reset()
+	}
 	if cap(s.lineBuf) > maxRetainedLine {
 		s.lineBuf = nil
 	} else {
@@ -108,6 +112,13 @@ func (s *JSONScanner) Scan() bool {
 	consumed := s.consumed.Next(int(s.dec.InputOffset() - offset))
 	s.startLine = s.line + int64(bytes.Count(consumed[:len(consumed)-value.size], []byte{'\n'}))
 	s.line += int64(bytes.Count(consumed, []byte{'\n'}))
+	if s.consumed.Cap() > maxRetainedLine && s.consumed.Len() <= maxRetainedLine {
+		var next bytes.Buffer
+		if s.consumed.Len() > 0 {
+			next.Write(s.consumed.Bytes())
+		}
+		s.consumed.Buffer = next
+	}
 	if entry.Timestamp.IsZero() {
 		s.err = fmt.Errorf("JSON log entry at byte offset %d has no timestamp", offset)
 		return false

@@ -307,29 +307,41 @@ func (st *matchState) match(ti, pos int) bool {
 		}
 	}
 
-	nextPos := func(end int) int {
-		if tok.padded {
-			for end < len(st.line) && st.line[end] == ' ' {
-				end++
+	matchAfter := func(end int) bool {
+		if !tok.padded {
+			return st.match(ti+1, end)
+		}
+		maxEnd := end
+		for maxEnd < len(st.line) && st.line[maxEnd] == ' ' {
+			maxEnd++
+		}
+		for cur := maxEnd; cur >= end; cur-- {
+			if st.match(ti+1, cur) {
+				return true
 			}
 		}
-		return end
+		return false
+	}
+
+	matchEmpty := func() bool {
+		for cur := p; cur >= pos; cur-- {
+			if st.match(ti+1, cur) {
+				st.vals[tok.spec] = ""
+				return true
+			}
+		}
+		return false
 	}
 
 	switch tok.spec {
 	case 'm', 't', 's':
 		// %s may be empty in some synthetic or early logs.
-		if tok.spec == 's' {
-			for end := p; end >= pos; end-- {
-				if st.match(ti+1, end) {
-					st.vals[tok.spec] = ""
-					return true
-				}
-			}
+		if tok.spec == 's' && matchEmpty() {
+			return true
 		}
 		if local, zone, end, ok := scanPrefixTimestamp(st.line[p:], tok.spec == 'm', st.nextLit(ti)); ok {
 			st.vals[tok.spec] = local + " " + zone
-			if st.match(ti+1, nextPos(p+end)) {
+			if matchAfter(p + end) {
 				return true
 			}
 			delete(st.vals, tok.spec)
@@ -337,7 +349,7 @@ func (st *matchState) match(ti, pos int) bool {
 	case 'n':
 		if end, ok := scanEpochMillis(st.line[p:]); ok {
 			st.vals[tok.spec] = st.line[p : p+end]
-			if st.match(ti+1, nextPos(p+end)) {
+			if matchAfter(p + end) {
 				return true
 			}
 			delete(st.vals, tok.spec)
@@ -345,61 +357,56 @@ func (st *matchState) match(ti, pos int) bool {
 	case 'p', 'P', 'l', 'x':
 		if end := scanDigits(st.line[p:], 20); end > 0 {
 			st.vals[tok.spec] = st.line[p : p+end]
-			if st.match(ti+1, nextPos(p+end)) {
+			if matchAfter(p + end) {
 				return true
 			}
 			delete(st.vals, tok.spec)
 		}
-		if tok.spec != 'p' && st.match(ti+1, nextPos(p)) {
-			st.vals[tok.spec] = ""
+		if tok.spec != 'p' && matchEmpty() {
 			return true
 		}
 	case 'Q':
 		if end := scanSignedDigits(st.line[p:]); end > 0 {
 			st.vals[tok.spec] = st.line[p : p+end]
-			if st.match(ti+1, nextPos(p+end)) {
+			if matchAfter(p + end) {
 				return true
 			}
 			delete(st.vals, tok.spec)
 		}
-		if st.match(ti+1, nextPos(p)) {
-			st.vals[tok.spec] = ""
+		if matchEmpty() {
 			return true
 		}
 	case 'e':
 		if len(st.line)-p >= 5 && isSQLState(st.line[p:p+5]) {
 			st.vals[tok.spec] = st.line[p : p+5]
-			if st.match(ti+1, nextPos(p+5)) {
+			if matchAfter(p + 5) {
 				return true
 			}
 			delete(st.vals, tok.spec)
 		}
-		if st.match(ti+1, nextPos(p)) {
-			st.vals[tok.spec] = ""
+		if matchEmpty() {
 			return true
 		}
 	case 'c':
 		if end, ok := scanSessionID(st.line[p:]); ok {
 			st.vals[tok.spec] = st.line[p : p+end]
-			if st.match(ti+1, nextPos(p+end)) {
+			if matchAfter(p + end) {
 				return true
 			}
 			delete(st.vals, tok.spec)
 		}
-		if st.match(ti+1, nextPos(p)) {
-			st.vals[tok.spec] = ""
+		if matchEmpty() {
 			return true
 		}
 	case 'v':
 		if end, ok := scanVXID(st.line[p:]); ok {
 			st.vals[tok.spec] = st.line[p : p+end]
-			if st.match(ti+1, nextPos(p+end)) {
+			if matchAfter(p + end) {
 				return true
 			}
 			delete(st.vals, tok.spec)
 		}
-		if st.match(ti+1, nextPos(p)) {
-			st.vals[tok.spec] = ""
+		if matchEmpty() {
 			return true
 		}
 	case 'r':

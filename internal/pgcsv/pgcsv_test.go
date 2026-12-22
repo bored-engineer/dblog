@@ -152,3 +152,32 @@ func TestReaderMaxRecordSize(t *testing.T) {
 		}
 	}
 }
+
+func TestReaderReplayCompaction(t *testing.T) {
+	bad := `"` + strings.Repeat("x", 1024) + "\n"
+	in := strings.Repeat(bad, 2500) + "ok,1\n"
+	r := NewReader(strings.NewReader(in))
+	r.KeepRecord = true
+	var got []string
+	rewinds := 0
+	for {
+		rec, err := r.Read()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			rewinds++
+			if err := r.Rewind(); err != nil {
+				t.Fatal(err)
+			}
+			if cap(r.r.replay) > 2*maxRetainedRecord {
+				t.Fatalf("replay buffer grew unbounded: cap=%d len=%d pos=%d", cap(r.r.replay), len(r.r.replay), r.r.pos)
+			}
+			continue
+		}
+		got = rec
+	}
+	if rewinds != 2500 || !reflect.DeepEqual(got, []string{"ok", "1"}) {
+		t.Fatalf("rewinds=%d got=%q", rewinds, got)
+	}
+}
