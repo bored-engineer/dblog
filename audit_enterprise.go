@@ -4,10 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
-	"encoding/xml"
 	"errors"
-	"fmt"
-	"io"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -18,8 +16,7 @@ type auditFormat uint8
 const (
 	auditFormatAuto auditFormat = iota
 	auditFormatCSV
-	auditFormatJSONArray
-	auditFormatJSONLines
+	auditFormatJSON
 	auditFormatXML
 )
 
@@ -58,6 +55,21 @@ func (f *flexInt64) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// flexInt32 is flexInt64 limited to the range of a return code.
+type flexInt32 int32
+
+func (f *flexInt32) UnmarshalJSON(b []byte) error {
+	var v flexInt64
+	if err := v.UnmarshalJSON(b); err != nil {
+		return err
+	}
+	if v.val < math.MinInt32 || v.val > math.MaxInt32 {
+		return errors.New("status out of range")
+	}
+	*f = flexInt32(v.val)
+	return nil
+}
+
 type enterpriseAuditEnvelope struct {
 	AuditRecord  *perconaAuditRecord `json:"audit_record"`
 	Timestamp    string              `json:"timestamp"`
@@ -76,17 +88,18 @@ type enterpriseAuditEnvelope struct {
 		Proxy string `json:"proxy"`
 	} `json:"login"`
 	ConnectionData *struct {
-		ConnectionType string `json:"connection_type"`
-		Status         int32  `json:"status"`
-		DB             string `json:"db"`
-		Command        string `json:"command"`
+		ConnectionType string          `json:"connection_type"`
+		Status         flexInt32       `json:"status"`
+		DB             string          `json:"db"`
+		Command        string          `json:"command"`
+		Attributes     json.RawMessage `json:"connection_attributes"`
 	} `json:"connection_data"`
 	GeneralData *struct {
-		Command    string `json:"command"`
-		SQLCommand string `json:"sql_command"`
-		Query      string `json:"query"`
-		Status     int32  `json:"status"`
-		DB         string `json:"db"`
+		Command    string    `json:"command"`
+		SQLCommand string    `json:"sql_command"`
+		Query      string    `json:"query"`
+		Status     flexInt32 `json:"status"`
+		DB         string    `json:"db"`
 	} `json:"general_data"`
 	TableAccessData *struct {
 		DB         string `json:"db"`
@@ -95,13 +108,13 @@ type enterpriseAuditEnvelope struct {
 		SQLCommand string `json:"sql_command"`
 	} `json:"table_access_data"`
 	QueryData *struct {
-		Query      string `json:"query"`
-		SQLCommand string `json:"sql_command"`
-		Status     int32  `json:"status"`
+		Query      string    `json:"query"`
+		SQLCommand string    `json:"sql_command"`
+		Status     flexInt32 `json:"status"`
 	} `json:"query_data"`
 	CommandData *struct {
-		Name   string `json:"name"`
-		Status int32  `json:"status"`
+		Name   string    `json:"name"`
+		Status flexInt32 `json:"status"`
 	} `json:"command_data"`
 	StoredProgramData *struct {
 		DB   string `json:"db"`
@@ -117,8 +130,26 @@ type enterpriseAuditEnvelope struct {
 		Message   string `json:"message"`
 	} `json:"message_data"`
 	AuthenticationData *struct {
-		Status int32 `json:"status"`
+		Status flexInt32 `json:"status"`
 	} `json:"authentication_data"`
+	QueryStatistics *struct {
+		QueryTime     json.Number `json:"query_time"`
+		BytesSent     *int64      `json:"bytes_sent"`
+		BytesReceived *int64      `json:"bytes_received"`
+		RowsSent      *int64      `json:"rows_sent"`
+		RowsExamined  *int64      `json:"rows_examined"`
+	} `json:"query_statistics"`
+	StartupData *struct {
+		ServerID     flexInt64 `json:"server_id"`
+		OSVersion    string    `json:"os_version"`
+		MySQLVersion string    `json:"mysql_version"`
+		Args         []string  `json:"args"`
+	} `json:"startup_data"`
+	ShutdownData *struct {
+		ServerID flexInt64 `json:"server_id"`
+	} `json:"shutdown_data"`
+	// Percona releases before 8.4.10 write server_id at the top level.
+	ServerID flexInt64 `json:"server_id"`
 }
 
 type perconaAuditRecord struct {
@@ -127,7 +158,7 @@ type perconaAuditRecord struct {
 	Timestamp      string    `json:"timestamp"`
 	CommandClass   string    `json:"command_class"`
 	ConnectionID   flexInt64 `json:"connection_id"`
-	Status         int32     `json:"status"`
+	Status         flexInt32 `json:"status"`
 	SQLText        string    `json:"sqltext"`
 	User           string    `json:"user"`
 	Host           string    `json:"host"`
@@ -136,6 +167,33 @@ type perconaAuditRecord struct {
 	DB             string    `json:"db"`
 	ProxyUser      string    `json:"proxy_user"`
 	ConnectionType string    `json:"connection_type"`
+	ServerID       flexInt64 `json:"server_id"`
+	MySQLVersion   string    `json:"mysql_version"`
+	OSVersion      string    `json:"os_version"`
+	StartupOptions string    `json:"startup_options"`
+	// Percona audit_log misspells the startup options key.
+	StartupOptionsTypo string `json:"startup_optionsi"`
+}
+
+func (f flexInt64) ptr() *int64 {
+	if !f.set {
+		return nil
+	}
+	return &f.val
+}
+
+// queryTimeMicros converts query_time, which MySQL writes either as integer
+// microseconds or as floating-point seconds depending on the filter service.
+func queryTimeMicros(v json.Number) *int64 {
+	if n, err := v.Int64(); err == nil {
+		return &n
+	}
+	f, err := v.Float64()
+	if err != nil || math.Abs(f) > math.MaxInt64/1e7 {
+		return nil
+	}
+	us := int64(math.Round(f * 1e6))
+	return &us
 }
 
 func parseAuditTimestamp(s string, loc *time.Location) (time.Time, error) {
@@ -191,28 +249,35 @@ func parseEnterpriseAuditJSON(raw []byte, loc *time.Location) (AuditEntry, bool)
 		if err != nil || r.Name == "" {
 			return AuditEntry{}, false
 		}
+		if r.SQLText == "" {
+			r.SQLText = r.StartupOptions + r.StartupOptionsTypo
+		}
 		return AuditEntry{
-			Timestamp:    ts,
-			Username:     r.User,
-			Host:         r.Host,
-			ConnectionID: r.ConnectionID.val,
-			QueryID:      parseRecordSeq(r.Record),
-			Operation:    r.Name,
-			Database:     r.DB,
-			Object:       r.SQLText,
-			ExtraFields:  r.ConnectionType,
-			ReturnCode:   r.Status,
-			SQLCommand:   r.CommandClass,
-			IP:           r.IP,
-			OSUser:       r.OSUser,
-			ProxyUser:    r.ProxyUser,
+			ServerID:      r.ServerID.ptr(),
+			ServerVersion: r.MySQLVersion,
+			OSVersion:     r.OSVersion,
+			Timestamp:     ts,
+			Username:      r.User,
+			Host:          r.Host,
+			ConnectionID:  r.ConnectionID.val,
+			QueryID:       parseRecordSeq(r.Record),
+			Operation:     r.Name,
+			Database:      r.DB,
+			Object:        r.SQLText,
+			ExtraFields:   r.ConnectionType,
+			ReturnCode:    int32(r.Status),
+			SQLCommand:    r.CommandClass,
+			IP:            r.IP,
+			OSUser:        r.OSUser,
+			ProxyUser:     r.ProxyUser,
 		}, true
 	}
 
 	if env.Class == "" && env.Event == "" {
 		return AuditEntry{}, false
 	}
-	ts, err := parseAuditTimestamp(env.Timestamp, loc)
+	// These timestamps are documented as UTC but carry no suffix.
+	ts, err := parseAuditTimestamp(env.Timestamp, time.UTC)
 	if err != nil {
 		return AuditEntry{}, false
 	}
@@ -233,8 +298,12 @@ func parseEnterpriseAuditJSON(raw []byte, loc *time.Location) (AuditEntry, bool)
 	}
 	if d := env.ConnectionData; d != nil {
 		e.Database = d.DB
-		e.ReturnCode = d.Status
+		e.ReturnCode = int32(d.Status)
 		e.ExtraFields = d.ConnectionType
+		var attrs bytes.Buffer
+		if len(d.Attributes) > 0 && d.Attributes[0] == '{' && json.Compact(&attrs, d.Attributes) == nil {
+			e.ConnectionAttributes = attrs.String()
+		}
 		if e.Operation == "" {
 			e.Operation = d.Command
 		}
@@ -245,7 +314,7 @@ func parseEnterpriseAuditJSON(raw []byte, loc *time.Location) (AuditEntry, bool)
 		}
 		e.Object = d.Query
 		e.SQLCommand = d.SQLCommand
-		e.ReturnCode = d.Status
+		e.ReturnCode = int32(d.Status)
 		if e.ExtraFields == "" && d.Command != "" {
 			e.ExtraFields = d.Command
 		}
@@ -255,7 +324,7 @@ func parseEnterpriseAuditJSON(raw []byte, loc *time.Location) (AuditEntry, bool)
 			e.Database = d.DB
 		}
 		if d.Table != "" {
-			e.Object = d.Table
+			e.Object, e.Query = d.Table, d.Query
 		} else if d.Query != "" {
 			e.Object = d.Query
 		}
@@ -270,13 +339,13 @@ func parseEnterpriseAuditJSON(raw []byte, loc *time.Location) (AuditEntry, bool)
 		if d.SQLCommand != "" {
 			e.SQLCommand = d.SQLCommand
 		}
-		e.ReturnCode = d.Status
+		e.ReturnCode = int32(d.Status)
 	}
 	if d := env.CommandData; d != nil {
 		if e.ExtraFields == "" && d.Name != "" {
 			e.ExtraFields = d.Name
 		}
-		e.ReturnCode = d.Status
+		e.ReturnCode = int32(d.Status)
 	}
 	if d := env.StoredProgramData; d != nil {
 		if d.DB != "" {
@@ -293,7 +362,23 @@ func parseEnterpriseAuditJSON(raw []byte, loc *time.Location) (AuditEntry, bool)
 		e.Object = d.Message
 	}
 	if d := env.AuthenticationData; d != nil {
-		e.ReturnCode = d.Status
+		e.ReturnCode = int32(d.Status)
+	}
+	if d := env.QueryStatistics; d != nil {
+		e.QueryTimeUS = queryTimeMicros(d.QueryTime)
+		e.BytesSent, e.BytesReceived = d.BytesSent, d.BytesReceived
+		e.RowsSent, e.RowsExamined = d.RowsSent, d.RowsExamined
+	}
+	e.ServerID = env.ServerID.ptr()
+	if d := env.StartupData; d != nil {
+		if d.ServerID.set {
+			e.ServerID = d.ServerID.ptr()
+		}
+		e.ServerVersion, e.OSVersion = d.MySQLVersion, d.OSVersion
+		e.Object = strings.Join(d.Args, " ")
+	}
+	if d := env.ShutdownData; d != nil && d.ServerID.set {
+		e.ServerID = d.ServerID.ptr()
 	}
 	return e, e.Operation != ""
 }
@@ -314,12 +399,9 @@ func detectAuditFormat(br *bufio.Reader) (auditFormat, int64, error) {
 			continue
 		case ' ', '\t', '\r':
 			continue
-		case '[':
+		case '[', '{':
 			_ = br.UnreadByte()
-			return auditFormatJSONArray, skippedLines, nil
-		case '{':
-			_ = br.UnreadByte()
-			return auditFormatJSONLines, skippedLines, nil
+			return auditFormatJSON, skippedLines, nil
 		case '<':
 			_ = br.UnreadByte()
 			return auditFormatXML, skippedLines, nil
@@ -328,250 +410,4 @@ func detectAuditFormat(br *bufio.Reader) (auditFormat, int64, error) {
 			return auditFormatCSV, skippedLines, nil
 		}
 	}
-}
-
-type limitedTee struct {
-	bytes.Buffer
-	limit int
-}
-
-func (b *limitedTee) Write(p []byte) (int, error) {
-	if b.limit > 0 && b.Len()+len(p) > b.limit {
-		return 0, fmt.Errorf("MySQL audit record exceeds %d MiB", maxRecord>>20)
-	}
-	return b.Buffer.Write(p)
-}
-
-func (s *AuditScanner) scanJSONArray() bool {
-	if s.SkipInvalid {
-		return s.scanJSONLines()
-	}
-	if s.jsonDec == nil {
-		s.jsonBuf.Reset()
-		s.jsonBuf.limit = maxRecord + 64<<10
-		s.jsonDec = json.NewDecoder(io.TeeReader(s.br, &s.jsonBuf))
-		s.jsonLine = 1 + s.lineOffset
-		s.jsonOff = 0
-		tok, err := s.jsonDec.Token()
-		if err != nil {
-			if err != io.EOF {
-				s.err = fmt.Errorf("invalid MySQL JSON audit log at line %d", s.jsonLine)
-			}
-			return false
-		}
-		if d, ok := tok.(json.Delim); !ok || d != '[' {
-			s.err = fmt.Errorf("invalid MySQL JSON audit log at line %d", s.jsonLine)
-			return false
-		}
-		end := s.jsonDec.InputOffset()
-		consumed := s.jsonBuf.Next(int(end - s.jsonOff))
-		s.jsonOff = end
-		s.jsonLine += int64(bytes.Count(consumed, []byte{'\n'}))
-	}
-	for s.jsonDec.More() {
-		var raw json.RawMessage
-		if err := s.jsonDec.Decode(&raw); err != nil {
-			// Active MySQL Enterprise JSON audit logs often lack a closing ']'
-			// (ending right after an object or its trailing comma). Accept EOF
-			// between elements, but reject truncation inside an object.
-			if len(bytes.Trim(s.jsonBuf.Bytes(), " \t\r\n,")) == 0 {
-				if _, peekErr := s.br.Peek(1); peekErr == io.EOF {
-					return false
-				}
-			}
-			s.err = fmt.Errorf("invalid MySQL JSON audit record at line %d", s.jsonLine)
-			return false
-		}
-		if len(raw) > maxRecord {
-			s.err = fmt.Errorf("line %d: MySQL audit record exceeds %d MiB", s.jsonLine, maxRecord>>20)
-			return false
-		}
-		end := s.jsonDec.InputOffset()
-		consumed := s.jsonBuf.Next(int(end - s.jsonOff))
-		s.jsonOff = end
-		startLine := s.jsonLine + int64(bytes.Count(consumed[:len(consumed)-len(raw)], []byte{'\n'}))
-		s.jsonLine += int64(bytes.Count(consumed, []byte{'\n'}))
-		e, ok := parseEnterpriseAuditJSON(raw, s.Location)
-		if !ok {
-			s.err = fmt.Errorf("invalid MySQL JSON audit record at line %d", startLine)
-			return false
-		}
-		s.line = startLine
-		s.entry = e
-		return true
-	}
-	tok, err := s.jsonDec.Token()
-	if err != nil && err != io.EOF {
-		s.err = fmt.Errorf("invalid MySQL JSON audit log at line %d", s.jsonLine)
-	} else if err == nil {
-		if d, ok := tok.(json.Delim); !ok || d != ']' {
-			s.err = fmt.Errorf("invalid MySQL JSON audit log at line %d", s.jsonLine)
-		}
-	}
-	return false
-}
-
-func (s *AuditScanner) scanJSONLines() bool {
-	if s.lines == nil {
-		s.lines = newLineScanner(s.br)
-	}
-	for s.lines.Scan() {
-		s.line++
-		raw := bytes.TrimSpace(s.lines.Bytes())
-		if len(raw) == 0 {
-			continue
-		}
-		if s.format == auditFormatJSONArray {
-			if bytes.Equal(raw, []byte("[")) || bytes.Equal(raw, []byte("]")) {
-				continue
-			}
-			raw = bytes.TrimPrefix(raw, []byte("["))
-			raw = bytes.TrimSuffix(raw, []byte("]"))
-			raw = bytes.TrimSuffix(bytes.TrimSpace(raw), []byte(","))
-			raw = bytes.TrimSpace(raw)
-			if len(raw) == 0 {
-				continue
-			}
-		}
-		e, ok := parseEnterpriseAuditJSON(raw, s.Location)
-		if ok {
-			s.entry = e
-			return true
-		}
-		if s.SkipInvalid {
-			s.skipped++
-			continue
-		}
-		s.err = fmt.Errorf("invalid MySQL JSON audit record at line %d", s.line)
-		return false
-	}
-	s.err = lineError(s.lines.Err(), s.line+1)
-	return false
-}
-
-func (s *AuditScanner) scanXML() bool {
-	if s.xmlDec == nil {
-		s.xmlDec = xml.NewDecoder(s.br)
-		s.xmlDec.Strict = false
-	}
-	for {
-		tok, err := s.xmlDec.Token()
-		if err == io.EOF {
-			return false
-		}
-		if err != nil {
-			line, _ := s.xmlDec.InputPos()
-			s.err = fmt.Errorf("invalid MySQL XML audit log at line %d", int64(max(1, line))+s.lineOffset)
-			return false
-		}
-		se, ok := tok.(xml.StartElement)
-		if !ok || !strings.EqualFold(se.Name.Local, "AUDIT_RECORD") {
-			continue
-		}
-		line, _ := s.xmlDec.InputPos()
-		physLine := int64(max(1, line)) + s.lineOffset
-		e, valid, parseErr := decodeXMLAuditRecord(s.xmlDec, se, s.Location)
-		if parseErr != nil {
-			if parseErr == io.EOF {
-				return false
-			}
-			if s.SkipInvalid {
-				s.skipped++
-				continue
-			}
-			s.err = fmt.Errorf("invalid MySQL XML audit record at line %d", physLine)
-			return false
-		}
-		if !valid {
-			if s.SkipInvalid {
-				s.skipped++
-				continue
-			}
-			s.err = fmt.Errorf("invalid MySQL XML audit record at line %d", physLine)
-			return false
-		}
-		s.line = physLine
-		s.entry = e
-		return true
-	}
-}
-
-func decodeXMLAuditRecord(dec *xml.Decoder, start xml.StartElement, loc *time.Location) (AuditEntry, bool, error) {
-	fields := make(map[string]string, len(start.Attr)+8)
-	total := 0
-	for _, attr := range start.Attr {
-		total += len(attr.Value)
-		if total > maxRecord {
-			return AuditEntry{}, false, fmt.Errorf("record too large")
-		}
-		fields[strings.ToUpper(attr.Name.Local)] = attr.Value
-	}
-	depth := 1
-	var curKey string
-	var curVal strings.Builder
-	for depth > 0 {
-		tok, err := dec.Token()
-		if err != nil {
-			return AuditEntry{}, false, err
-		}
-		switch t := tok.(type) {
-		case xml.StartElement:
-			depth++
-			if depth == 2 {
-				curKey = strings.ToUpper(t.Name.Local)
-				curVal.Reset()
-			}
-		case xml.CharData:
-			if depth == 2 && curKey != "" {
-				total += len(t)
-				if total > maxRecord {
-					return AuditEntry{}, false, fmt.Errorf("record too large")
-				}
-				curVal.Write(t)
-			}
-		case xml.EndElement:
-			if depth == 2 && curKey != "" {
-				fields[curKey] = curVal.String()
-				curKey = ""
-			}
-			depth--
-		}
-	}
-
-	ts, err := parseAuditTimestamp(fields["TIMESTAMP"], loc)
-	if err != nil || fields["NAME"] == "" {
-		return AuditEntry{}, false, nil
-	}
-	var connID int64
-	if v := fields["CONNECTION_ID"]; v != "" {
-		if n, err := strconv.ParseInt(v, 10, 64); err == nil {
-			connID = n
-		}
-	}
-	var status int32
-	if v := fields["STATUS"]; v != "" {
-		if n, err := strconv.ParseInt(v, 10, 32); err == nil {
-			status = int32(n)
-		}
-	}
-	rec := fields["RECORD"]
-	if rec == "" {
-		rec = fields["RECORD_ID"]
-	}
-	return AuditEntry{
-		Timestamp:    ts,
-		Username:     fields["USER"],
-		Host:         fields["HOST"],
-		ConnectionID: connID,
-		QueryID:      parseRecordSeq(rec),
-		Operation:    fields["NAME"],
-		Database:     fields["DB"],
-		Object:       fields["SQLTEXT"],
-		ExtraFields:  fields["CONNECTION_TYPE"],
-		ReturnCode:   status,
-		SQLCommand:   fields["COMMAND_CLASS"],
-		IP:           fields["IP"],
-		OSUser:       fields["OS_USER"],
-		ProxyUser:    fields["PROXY_USER"],
-	}, true, nil
 }

@@ -16,6 +16,9 @@ SET GLOBAL general_log_file='/tmp/general.log', slow_query_log_file='/tmp/slow.l
 SET GLOBAL long_query_time=0;
 SET GLOBAL general_log=ON, slow_query_log=ON;
 SQL
+    if [ "$db" = mariadb ]; then
+        query -e "INSTALL SONAME 'server_audit'; SET GLOBAL server_audit_file_path='/tmp/audit.log', server_audit_logging=ON"
+    fi
     query <<'SQL'
 USE mysql;
 SELECT 42 AS answer;
@@ -26,6 +29,9 @@ SQL
     for kind in general slow error; do
         docker exec "$id" cat "/tmp/$kind.log" > "$db/$kind.log"
     done
+    if [ "$db" = mariadb ]; then
+        docker exec "$id" cat /tmp/audit.log > "$db/audit.log"
+    fi
     docker stop "$id" >/dev/null
     trap - EXIT
 done

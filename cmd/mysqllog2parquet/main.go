@@ -45,7 +45,9 @@ func realMain(args []string, stdout, stderr io.Writer) int {
 	flags.BoolVar(&o.force, "force", false, "replace existing output after successful conversion")
 	flags.BoolVar(&o.skipInvalid, "skip-invalid", false, "skip and count malformed JSON and audit records instead of failing the file")
 	flags.BoolVar(&o.keepRaw, "keep-raw", false, "keep raw record text in Parquet output")
-	flags.BoolVar(&o.removeSource, "remove-source", false, "remove each source file after successful conversion")
+	flags.BoolVar(&o.removeSource, "remove-source", false, "remove each source file after conversion, unless lines or records were skipped")
+	flags.BoolVar(&o.dryRun, "dry-run", false, "list planned outputs and ignored files without converting")
+	showVersion := flags.Bool("version", false, "print the version and exit")
 	flags.IntVarP(&o.jobs, "jobs", "j", runtime.GOMAXPROCS(0), "number of parallel workers")
 	zone := flags.String("timezone", "UTC", "zone for timestamps without an offset (MySQL 5.5/5.6, MariaDB, self-hosted audit): an IANA name, Local or ±HH:MM")
 	flags.Usage = func() {
@@ -59,6 +61,10 @@ func realMain(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		flags.Usage()
 		return 2
+	}
+	if *showVersion {
+		fmt.Fprintf(stdout, "mysqllog2parquet %s (%s)\n", version, revision)
+		return 0
 	}
 	switch o.format {
 	case "auto", "error", "json", "general", "slow", "audit":
@@ -103,6 +109,7 @@ type options struct {
 	skipInvalid  bool
 	keepRaw      bool
 	removeSource bool
+	dryRun       bool
 	jobs         int
 	location     *time.Location
 }
@@ -132,7 +139,12 @@ func parseZone(v string) (*time.Location, error) {
 
 const tmpPrefix = ".mysqllog2parquet.tmp-"
 
-var rotation = regexp.MustCompile(`\.[0-9][-0-9.]*$`)
+// Rotated names end in a number, a date (logrotate's dateext) or "old".
+var rotation = regexp.MustCompile(`(?:[.-][0-9][-0-9.]*|[.-]old)$`)
+
+// Audit plugins insert the rotation time after the base name.
+var auditRotation = regexp.MustCompile(`^(audit[^.]*)\.[0-9]{8}t[0-9]{6}(?:-[0-9]+)?\.`)
+
 var compressionSuffixes = []string{".gz", ".bz2", ".zst"}
 
 func detect(path string) string {
@@ -144,12 +156,13 @@ func detect(path string) string {
 		}
 	}
 	name = rotation.ReplaceAllString(name, "")
+	name = auditRotation.ReplaceAllString(name, "$1.")
 	switch filepath.Ext(name) {
 	case ".json", ".jsonl", ".ndjson":
 		return "json"
 	case ".err":
 		return "error"
-	case ".xz", ".bz2", ".zip", ".zst", ".gz", ".parquet":
+	case ".xz", ".bz2", ".zip", ".zst", ".gz", ".enc", ".parquet":
 		return ""
 	}
 	if strings.HasSuffix(name, "-slow.log") {
@@ -169,6 +182,7 @@ func detect(path string) string {
 		{"mysql-slowquery.log", "slow"},
 		{"server_audit.log", "audit"},
 		{"audit.log", "audit"},
+		{"audit_filter.log", "audit"},
 		{"audit_log.xml", "audit"},
 		{"audit.xml", "audit"},
 		{"mysql-audit.log", "audit"},
@@ -196,6 +210,9 @@ func run(paths []string, o options, out io.Writer) error {
 	if len(paths) == 1 && paths[0] == "-" {
 		if o.dir == "" {
 			o.dir = "."
+		}
+		if o.dryRun {
+			return errors.New("--dry-run does not support stdin")
 		}
 		return fromStdin(o.ctx, o.format, o.dir, func(path string) error { return process(path, "stdin", "stdin", o.format, o, out) })
 	}
@@ -235,7 +252,18 @@ func run(paths []string, o options, out io.Writer) error {
 			}()
 		}
 	}
+	seen := make(map[string]bool)
 	dispatch := func(path, relative, kind string) {
+		// Overlapping arguments name the same file more than once.
+		key := sourceKey(path)
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		if o.dryRun {
+			fmt.Fprintf(out, "%s -> %s\n", path, outputPath(path, relative, o.dir)+outputSuffix(kind))
+			return
+		}
 		if ch != nil {
 			select {
 			case ch <- fileJob{path: path, relative: relative, kind: kind}:
@@ -247,7 +275,7 @@ func run(paths []string, o options, out io.Writer) error {
 			addErr(err)
 		}
 	}
-	matched := 0
+	matched, ignored := 0, 0
 	for _, root := range paths {
 		// Follow explicit symlinks only.
 		if o.ctx.Err() != nil {
@@ -255,7 +283,10 @@ func run(paths []string, o options, out io.Writer) error {
 		}
 		info, err := os.Stat(root)
 		if err != nil {
-			addErr(err)
+			// --remove-source may already have converted and removed it.
+			if !o.removeSource || !seen[sourceKey(root)] || !errors.Is(err, fs.ErrNotExist) {
+				addErr(err)
+			}
 			continue
 		}
 		if !info.IsDir() {
@@ -266,6 +297,17 @@ func run(paths []string, o options, out io.Writer) error {
 			kind := o.format
 			if kind == "auto" {
 				kind = detect(root)
+				if kind == "json" {
+					sniffed, err := sniffJSON(root, o)
+					if err != nil {
+						addErr(fmt.Errorf("%s: %w", root, err))
+						continue
+					}
+					// Convert unrecognized contents anyway to report the bad line.
+					if sniffed != "" {
+						kind = sniffed
+					}
+				}
 			}
 			if kind == "" {
 				addErr(fmt.Errorf("%s: unrecognized filename, specify --format", root))
@@ -294,6 +336,10 @@ func run(paths []string, o options, out io.Writer) error {
 			}
 			kind := detect(path)
 			if kind == "" {
+				ignored++
+				if o.dryRun {
+					fmt.Fprintln(out, "ignored", path, "(unrecognized filename)")
+				}
 				return nil
 			}
 			if kind == "json" && (o.format == "auto" || o.format == "audit") {
@@ -333,10 +379,26 @@ func run(paths []string, o options, out io.Writer) error {
 	if o.ctx.Err() != nil {
 		return o.ctx.Err()
 	}
+	if ignored > 0 && !o.dryRun {
+		fmt.Fprintf(out, "ignored %d files with unrecognized names (list them with --dry-run)\n", ignored)
+	}
 	if matched == 0 && len(errs) == 0 {
 		return errors.New("no matching MySQL log files")
 	}
 	return errors.Join(errs...)
+}
+
+// sourceKey resolves symlinked directories but keeps the file's own name,
+// which determines the output name.
+func sourceKey(path string) string {
+	dir, err := filepath.EvalSymlinks(filepath.Dir(path))
+	if err == nil {
+		dir, err = filepath.Abs(dir)
+	}
+	if err != nil {
+		return path
+	}
+	return filepath.Join(dir, filepath.Base(path))
 }
 
 func outputSuffix(kind string) string {
@@ -360,6 +422,9 @@ func process(path, display, relative, kind string, o options, out io.Writer) err
 	dst := base + outputSuffix(kind)
 	var repaired int
 	n, skipped, err := convert(path, display, dst, kind, filepath.ToSlash(relative), o, &repaired)
+	if o.removeSource && display != "stdin" && skipped > 0 && (err == nil || errors.Is(err, errCurrent)) {
+		defer fmt.Fprintf(out, "kept %s (%d skipped lines or records are not in the output)\n", display, skipped)
+	}
 	if repaired > 0 && err == nil {
 		fmt.Fprintf(out, "%s: replaced invalid UTF-8 in %d records\n", display, repaired)
 	}
@@ -416,6 +481,54 @@ func openInput(r io.Reader, path string) (io.Reader, func(), error) {
 // a MySQL Enterprise / Percona JSON audit log ("audit"), or unrelated ("").
 // Empty files return "json" so convert handles them as nonfatal empty logs.
 func sniffJSON(path string, o options) (string, error) {
+	kind, err := sniffJSONLines(path, o)
+	if err != nil || kind != "" {
+		return kind, err
+	}
+	// Percona writes each audit event across several lines.
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	r, closeInput, err := openInput(f, path)
+	if err != nil {
+		return "", err
+	}
+	defer closeInput()
+	cr := &contextReader{ctx: o.ctx, r: r}
+	s := mysqllog.NewAuditScanner(cr)
+	s.SkipInvalid = true
+	for s.Scan() {
+		if s.Entry().Class != "" {
+			return "audit", nil
+		}
+	}
+	// Report read errors, but not the size limit, which unrelated files can hit.
+	return "", cr.err
+}
+
+// contextReader stops at cancellation and remembers the error it returned.
+type contextReader struct {
+	ctx context.Context
+	r   io.Reader
+	err error
+}
+
+func (r *contextReader) Read(p []byte) (int, error) {
+	if r.err = r.ctx.Err(); r.err != nil {
+		return 0, r.err
+	}
+	n, err := r.r.Read(p)
+	if err != io.EOF {
+		r.err = err
+	}
+	return n, err
+}
+
+// sniffJSONLines recognizes logs with one event per line. A first line cut
+// short by rotation does not hide the events after it.
+func sniffJSONLines(path string, o options) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err
@@ -428,7 +541,7 @@ func sniffJSON(path string, o options) (string, error) {
 	defer closeInput()
 	lines := bufio.NewScanner(r)
 	lines.Buffer(make([]byte, 64<<10), 64<<20)
-	first, empty, sawArray := true, true, false
+	first, empty, sawArray, partial := true, true, false, false
 	for lines.Scan() {
 		if err := o.ctx.Err(); err != nil {
 			return "", err
@@ -468,7 +581,10 @@ func sniffJSON(path string, o options) (string, error) {
 			}
 		}
 		if !o.skipInvalid {
-			return "", nil
+			if partial || sawArray || line[0] == '{' {
+				return "", nil
+			}
+			partial = true
 		}
 	}
 	if empty {
@@ -498,9 +614,7 @@ func convert(path, display, dst, kind, relative string, o options, repaired *int
 	}
 	meta["source.timezone"] = zone.String()
 	meta["source.skip_invalid"] = strconv.FormatBool(o.skipInvalid)
-	if kind != "audit" {
-		meta["source.keep_raw"] = strconv.FormatBool(o.keepRaw)
-	}
+	meta["source.keep_raw"] = strconv.FormatBool(o.keepRaw)
 	existing, err := os.Lstat(dst)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return 0, 0, err
@@ -515,7 +629,7 @@ func convert(path, display, dst, kind, relative string, o options, repaired *int
 			if err := raw.preflight(); err != nil {
 				return 0, 0, err
 			}
-			current, err := meta.matches(dst, raw.expected)
+			current, skipped, err := meta.matches(dst, raw.expected)
 			if err != nil {
 				return 0, 0, err
 			}
@@ -526,13 +640,12 @@ func convert(path, display, dst, kind, relative string, o options, repaired *int
 				if !unchanged(dst, existing) {
 					return 0, 0, errors.New("output changed during conversion")
 				}
-				if o.removeSource && display != "stdin" {
-					_ = src.Close()
-					if err := os.Remove(path); err != nil {
+				if o.removeSource && display != "stdin" && skipped == 0 {
+					if err := removeSource(src, before); err != nil {
 						return 0, 0, err
 					}
 				}
-				return 0, 0, errCurrent
+				return 0, skipped, errCurrent
 			}
 		}
 	}
@@ -548,6 +661,7 @@ func convert(path, display, dst, kind, relative string, o options, repaired *int
 	defer os.Remove(tmp.Name())
 	if kind == "audit" {
 		s := mysqllog.NewAuditScanner(input)
+		s.KeepRaw = o.keepRaw
 		s.SkipInvalid = o.skipInvalid
 		s.Location = o.location
 		n, err = write(tmp, raw, meta, s, mysqlparquet.AuditWriterOptions(), func() mysqlparquet.AuditRow {
@@ -607,22 +721,53 @@ func convert(path, display, dst, kind, relative string, o options, repaired *int
 	if existing != nil || o.force {
 		err = os.Rename(tmp.Name(), dst)
 	} else {
-		err = os.Link(tmp.Name(), dst)
-		if err == nil {
-			_ = os.Remove(tmp.Name())
-		}
+		err = publish(tmp.Name(), dst)
 	}
 	if err != nil {
 		return n, skipped, err
 	}
 	syncDir(filepath.Dir(dst))
-	if o.removeSource && display != "stdin" {
-		_ = src.Close()
-		if err := os.Remove(path); err != nil {
+	if o.removeSource && display != "stdin" && skipped == 0 {
+		if err := removeSource(src, before); err != nil {
 			return n, skipped, err
 		}
 	}
 	return n, skipped, nil
+}
+
+// Lines appended since the conversion are not in the output, so check again.
+func removeSource(src *os.File, before os.FileInfo) error {
+	_ = src.Close()
+	if err := checkInput(src.Name(), before); err != nil {
+		return fmt.Errorf("source kept: %w", err)
+	}
+	return os.Remove(src.Name())
+}
+
+// link lets tests simulate filesystems without hard links.
+var link = os.Link
+
+// publish moves tmp to dst without replacing a file another writer created.
+func publish(tmp, dst string) error {
+	err := link(tmp, dst)
+	if err == nil {
+		_ = os.Remove(tmp)
+		return nil
+	}
+	if errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	// Without hard links, reserve the name before renaming over it.
+	f, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	f.Close()
+	if err := os.Rename(tmp, dst); err != nil {
+		_ = os.Remove(dst)
+		return err
+	}
+	return nil
 }
 
 // Some filesystems do not support directory sync.
@@ -636,6 +781,7 @@ func syncDir(dir string) {
 type scanner interface {
 	Scan() bool
 	Err() error
+	Skipped() int64
 }
 
 func writeEntries[T any](dst io.Writer, raw *sourceReader, meta metadata, s *mysqllog.Scanner, relative string, opts mysqlparquet.Options, repaired *int, writerOpts []parquet.WriterOption, makeRow func(mysqllog.Entry, string, int64, mysqlparquet.Options) (T, bool)) (int, error) {
@@ -676,6 +822,7 @@ func write[T any](dst io.Writer, raw *sourceReader, meta metadata, s scanner, wr
 	if err := meta.stamp(w, raw); err != nil {
 		return n, err
 	}
+	w.SetKeyValueMetadata(skippedKey, strconv.FormatInt(s.Skipped(), 10))
 	return n, w.Close()
 }
 

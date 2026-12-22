@@ -27,14 +27,25 @@ func FuzzAuditScanner(f *testing.F) {
 	f.Add("[\n{\"timestamp\":\"2026-01-01 03:04:05\",\"id\":0,\"class\":\"connection\",\"event\":\"connect\",\"connection_id\":1}\n]\n")
 	f.Add("{\"audit_record\":{\"name\":\"Query\",\"record\":\"1_2026\",\"timestamp\":\"2026-01-01T00:00:00 UTC\",\"connection_id\":\"1\",\"status\":0,\"sqltext\":\"SELECT 1\"}}\n")
 	f.Add("<AUDIT><AUDIT_RECORD NAME=\"Query\" TIMESTAMP=\"2026-01-01T00:00:00Z\" SQLTEXT=\"SELECT 1\"/></AUDIT>\n")
+	f.Add("[\n{\"timestamp\":\"2026-01-01 03:04:05\",\n\"class\":\"a\",\n\"event\":\"b\"},{\"timestamp\":\n]\n[]")
+	f.Add("<AUDIT>\n<AUDIT_RECORD><NAME>Q</NAME><TIMESTAMP>2026-01-01T00:00:00Z</TIMESTAMP></AUDIT_RECORD>\n<AUDIT_RECORD NAME=\"")
 	f.Fuzz(func(t *testing.T, in string) {
+		strict := 0
 		for _, skip := range []bool{false, true} {
+			n := 0
 			s := NewAuditScanner(strings.NewReader(in))
 			s.SkipInvalid = skip
 			for s.Scan() {
+				n++
 				if s.Line() < 1 || s.Entry().Operation == "" {
 					t.Fatalf("bad entry line=%d %+v", s.Line(), s.Entry())
 				}
+			}
+			// Skipping must not lose records that strict mode returns.
+			if !skip {
+				strict = n
+			} else if n < strict || s.Err() != nil {
+				t.Fatalf("%d records with SkipInvalid, %d without, err=%v", n, strict, s.Err())
 			}
 		}
 	})

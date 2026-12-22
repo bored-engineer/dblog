@@ -3,8 +3,6 @@ package mysqllog
 import (
 	"bufio"
 	"bytes"
-	"encoding/json"
-	"encoding/xml"
 	"fmt"
 	"io"
 	"strconv"
@@ -39,6 +37,23 @@ type AuditEntry struct {
 	IP         string
 	OSUser     string
 	ProxyUser  string
+	// Query is the SQL text of table access events, whose Object is the table.
+	Query string
+	// Query statistics are optional in MySQL Enterprise JSON logs.
+	QueryTimeUS   *int64
+	BytesSent     *int64
+	BytesReceived *int64
+	RowsSent      *int64
+	RowsExamined  *int64
+	// ConnectionAttributes is a JSON object of client connection attributes.
+	ConnectionAttributes string
+	// Server fields are set on startup and shutdown events. Object holds the
+	// startup arguments.
+	ServerID      *int64
+	ServerVersion string
+	OSVersion     string
+	// Raw is the original record text, set only with AuditScanner.KeepRaw.
+	Raw string
 }
 
 // AuditScanner reads MariaDB server_audit CSV, RDS/Aurora audit CSV,
@@ -46,23 +61,23 @@ type AuditEntry struct {
 type AuditScanner struct {
 	// SkipInvalid counts and skips malformed records instead of stopping.
 	SkipInvalid bool
+	// KeepRaw retains the original record text in AuditEntry.Raw.
+	KeepRaw bool
 	// Location defaults to UTC. Set it to the server zone for timestamps
-	// without an offset. Aurora timestamps are absolute Unix microseconds.
+	// without an offset. Aurora timestamps are absolute Unix microseconds and
+	// MySQL Enterprise JSON timestamps are always UTC.
 	Location *time.Location
 
-	br         *bufio.Reader
-	format     auditFormat
-	lineOffset int64
-	lines      *bufio.Scanner
-	jsonDec    *json.Decoder
-	jsonBuf    limitedTee
-	jsonLine   int64
-	jsonOff    int64
-	xmlDec     *xml.Decoder
-	entry      AuditEntry
-	line       int64
-	skipped    int64
-	err        error
+	br      *bufio.Reader
+	format  auditFormat
+	lines   *bufio.Scanner
+	pos     int64  // physical line of the next JSON or XML byte
+	buf     []byte // current JSON or XML record
+	held    byte   // byte pushed back by the JSON and XML readers, or 0
+	entry   AuditEntry
+	line    int64
+	skipped int64
+	err     error
 }
 
 // NewAuditScanner reads MariaDB, RDS, Aurora, MySQL Enterprise, and Percona audit logs.
@@ -76,13 +91,10 @@ func NewAuditScanner(r io.Reader) *AuditScanner {
 func (s *AuditScanner) Reset(r io.Reader) {
 	s.br = bufio.NewReaderSize(r, 64<<10)
 	s.format = auditFormatAuto
-	s.lineOffset = 0
 	s.lines = nil
-	s.jsonDec = nil
-	s.jsonBuf.Reset()
-	s.jsonLine = 0
-	s.jsonOff = 0
-	s.xmlDec = nil
+	s.pos = 0
+	s.buf = nil
+	s.held = 0
 	s.entry = AuditEntry{}
 	s.line = 0
 	s.skipped = 0
@@ -98,7 +110,7 @@ func (s *AuditScanner) Err() error { return s.err }
 // Line returns the one-based physical line of the current audit record.
 func (s *AuditScanner) Line() int64 { return s.line }
 
-// Skipped returns how many malformed lines SkipInvalid has dropped.
+// Skipped returns how many malformed records SkipInvalid has dropped.
 func (s *AuditScanner) Skipped() int64 { return s.skipped }
 
 // Scan advances to the next event and reports whether one was read.
@@ -116,16 +128,14 @@ func (s *AuditScanner) Scan() bool {
 			return false
 		}
 		s.format = format
-		s.lineOffset = skipped
+		s.pos = skipped + 1
 		s.line = skipped
 	}
 	switch s.format {
-	case auditFormatJSONArray:
-		return s.scanJSONArray()
-	case auditFormatJSONLines:
-		return s.scanJSONLines()
+	case auditFormatJSON:
+		return s.scanFramed("JSON", s.nextJSON, parseEnterpriseAuditJSON)
 	case auditFormatXML:
-		return s.scanXML()
+		return s.scanFramed("XML", s.nextXML, parseAuditXML)
 	}
 	if s.lines == nil {
 		s.lines = newLineScanner(s.br)
@@ -141,6 +151,9 @@ func (s *AuditScanner) Scan() bool {
 		}
 		e, ok := parseAudit(string(raw), s.Location)
 		if ok {
+			if s.KeepRaw {
+				e.Raw = string(raw)
+			}
 			s.entry = e
 			return true
 		}

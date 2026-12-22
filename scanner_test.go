@@ -357,3 +357,54 @@ func TestSlowLogExtraSetHeaders(t *testing.T) {
 		t.Fatalf("%+v", entries)
 	}
 }
+
+func TestGeneralLogRepeatedTimes(t *testing.T) {
+	const in = "\t\t    1 Connect\tbefore any time\n" +
+		"261222  4:09:18\t    4 Query\tA\n261222  4:09:20\t    4 Query\tB\n\t\t    5 Query\tC\nmore\n\t\t    5 Quit\t\n" +
+		restartBanner + "\n\t\t    6 Query\tafter restart\n"
+	entries, _, _ := scanIn(t, GeneralLog, nil, in)
+	at := func(sec int) time.Time { return time.Date(2026, 12, 22, 4, 9, sec, 0, time.UTC) }
+	want := []Entry{
+		{ThreadID: "1", Command: "Connect", Message: "before any time"},
+		{ThreadID: "4", Command: "Query", Message: "A", Timestamp: at(18)},
+		{ThreadID: "4", Command: "Query", Message: "B", Timestamp: at(20)},
+		{ThreadID: "5", Command: "Query", Message: "C\nmore", Timestamp: at(20)},
+		{ThreadID: "5", Command: "Quit", Timestamp: at(20)},
+		{ThreadID: "6", Command: "Query", Message: "after restart"},
+	}
+	if len(entries) != len(want) {
+		t.Fatalf("%+v", entries)
+	}
+	for i, e := range entries {
+		w := want[i]
+		if e.ThreadID != w.ThreadID || e.Command != w.Command || e.Message != w.Message || !e.Timestamp.Equal(w.Timestamp) {
+			t.Errorf("%d: got %+v, want %+v", i, e, w)
+		}
+	}
+}
+
+func TestSlowLogManyHeadersIsLinear(t *testing.T) {
+	// Quadratic lookahead took minutes on this input.
+	in := "# User@Host: a[a] @ h []\n" + strings.Repeat("SET insert_id=1;\n", 200000) + "SET timestamp=1;\nSELECT 1;\n"
+	start := time.Now()
+	entries, _, _ := scanIn(t, SlowLog, nil, in)
+	if len(entries) != 1 || entries[0].Message != "SELECT 1;" {
+		t.Fatalf("%d entries", len(entries))
+	}
+	if d := time.Since(start); d > 20*time.Second {
+		t.Fatalf("took %v", d)
+	}
+}
+
+func TestSlowLogQueryPlan(t *testing.T) {
+	entries, _, _ := scanIn(t, SlowLog, nil, "# Time: 260101 12:00:00\n# User@Host: a[a] @ h []\n"+
+		"# Thread_id: 4  Schema: test  QC_hit: No\n# Rows_affected: 12  Bytes_sent: 66\n"+
+		"# Full_scan: Yes  Full_join: No  Tmp_table: No  Tmp_table_on_disk: No\n"+
+		"# Filesort: Yes  Filesort_on_disk: maybe  Merge_passes: 0  Priority_queue: No\nSET timestamp=1;\nSELECT 1;\n")
+	if len(entries) != 1 {
+		t.Fatal(entries)
+	}
+	if e := entries[0]; *e.RowsAffected != 12 || *e.BytesSent != 66 || *e.QCHit || !*e.FullScan || *e.FullJoin || !*e.Filesort || e.FilesortOnDisk != nil {
+		t.Fatalf("%+v", e)
+	}
+}

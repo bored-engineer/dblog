@@ -2,6 +2,8 @@ package parquet
 
 import (
 	"bytes"
+	"reflect"
+	"strconv"
 	"testing"
 	"time"
 
@@ -60,4 +62,71 @@ func TestRoundTripRows(t *testing.T) {
 	if ar.Username != "app" || ar.ConnectionID != 9 {
 		t.Fatalf("%+v", ar)
 	}
+}
+
+func roundTrip[T any](t *testing.T, row T, opts []goparquet.WriterOption) {
+	t.Helper()
+	var buf bytes.Buffer
+	w := goparquet.NewGenericWriter[T](&buf, opts...)
+	if _, err := w.Write([]T{row}); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := goparquet.Read[T](bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	if err != nil || len(got) != 1 || !reflect.DeepEqual(got[0], row) {
+		t.Fatalf("got %+v, want %+v, err=%v", got, row, err)
+	}
+}
+
+// fill sets every field of an entry, so columns dropped by a constructor fail.
+func fill(v reflect.Value) {
+	for i := range v.NumField() {
+		f := v.Field(i)
+		switch f.Interface().(type) {
+		case time.Time:
+			f.Set(reflect.ValueOf(time.Date(2026, 1, 1, 0, 0, i, 0, time.UTC)))
+			continue
+		case string:
+			f.SetString(strconv.Itoa(100 + i))
+			continue
+		}
+		if f.Kind() == reflect.Pointer {
+			f.Set(reflect.New(f.Type().Elem()))
+			f = f.Elem()
+		}
+		if f.Kind() == reflect.Bool {
+			f.SetBool(true)
+		} else {
+			f.SetInt(int64(100 + i))
+		}
+	}
+}
+
+func TestRoundTripEveryColumn(t *testing.T) {
+	var e mysqllog.Entry
+	var a mysqllog.AuditEntry
+	fill(reflect.ValueOf(&e).Elem())
+	fill(reflect.ValueOf(&a).Elem())
+	opts := Options{KeepRaw: true}
+	er, _ := NewErrorRow(e, "f", 1, opts)
+	gr, _ := NewGeneralRow(e, "f", 1, opts)
+	sr, _ := NewSlowRow(e, "f", 1, opts)
+	ar, _ := NewAuditRow(a, "f", 1)
+	for _, row := range []any{er, gr, sr, ar} {
+		v := reflect.ValueOf(row)
+		for i := range v.NumField() {
+			if v.Field(i).IsZero() {
+				t.Errorf("%T.%s is not set", row, v.Type().Field(i).Name)
+			}
+		}
+	}
+	roundTrip(t, er, ErrorWriterOptions())
+	roundTrip(t, gr, GeneralWriterOptions())
+	roundTrip(t, sr, SlowWriterOptions())
+	roundTrip(t, ar, AuditWriterOptions())
+	// Missing values must survive as nulls.
+	roundTrip(t, SlowRow{}, SlowWriterOptions())
+	roundTrip(t, AuditRow{}, AuditWriterOptions())
 }

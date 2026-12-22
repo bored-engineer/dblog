@@ -74,6 +74,12 @@ type Entry struct {
 	BytesSent            *int64
 	CreatedTmpTables     *int64
 	CreatedTmpDiskTables *int64
+	RowsAffected         *int64
+	QCHit                *bool
+	FullScan             *bool
+	FullJoin             *bool
+	Filesort             *bool
+	FilesortOnDisk       *bool
 	StartTime            time.Time
 	EndTime              time.Time
 }
@@ -107,7 +113,8 @@ const (
 	headRecord headKind = iota
 	headSafe
 	headBanner
-	// MySQL 5.6 and MariaDB omit "# Time:" until the second changes.
+	// MySQL 5.6 and MariaDB omit the time until the second changes. The time is
+	// resolved in Scan, after the preceding record has updated lastTime.
 	headInherit
 )
 
@@ -260,7 +267,7 @@ func (s *Scanner) head(line string, h *head) (head, bool) {
 		if s.stream == GeneralLog {
 			// MariaDB omits timestamps for subsequent commands in the same second.
 			if m := generalRepeat.FindStringSubmatch(line); m != nil {
-				return head{kind: headRecord, line: line, m: m, ts: s.lastTime}, true
+				return head{kind: headInherit, line: line, m: m}, true
 			}
 		}
 		if banner.MatchString(line) {
@@ -353,12 +360,14 @@ func (s *Scanner) Scan() bool {
 		return false
 	}
 	e := Entry{Stream: s.stream, Raw: raw.String()}
+	if h.kind == headInherit {
+		h.ts = s.lastTime
+	}
+	e.Timestamp = h.ts
 	switch {
-	case h.kind == headInherit:
-		e.Timestamp = s.lastTime
+	case h.kind == headInherit && s.stream == SlowLog:
 		parseSlow(&e, e.Raw)
 	default:
-		e.Timestamp = h.ts
 		if s.stream == SlowLog || s.stream == GeneralLog {
 			s.lastTime = h.ts
 		}
@@ -399,6 +408,18 @@ func number32(v string) *int32 {
 	return &n32
 }
 
+func yesNo(v string) *bool {
+	var b bool
+	switch v {
+	case "Yes":
+		b = true
+	case "No":
+	default:
+		return nil
+	}
+	return &b
+}
+
 func micros(v string) *int64 {
 	// ParseDuration would accept units, signs and exponents MySQL never writes.
 	if v == "" || strings.Trim(v, "0123456789.") != "" {
@@ -413,6 +434,13 @@ func micros(v string) *int64 {
 }
 
 func parseSlow(e *Entry, tail string) {
+	// Once a "SET timestamp=" is known to follow, the SET lines before it need
+	// no further lookahead, which keeps parsing linear.
+	inHeader := false
+	header := func(rest string) bool {
+		inHeader = inHeader || hasSlowTimestamp(rest)
+		return inHeader
+	}
 	for tail != "" {
 		line, rest, _ := strings.Cut(tail, "\n")
 		switch {
@@ -428,7 +456,7 @@ func parseSlow(e *Entry, tail string) {
 			parseSlowStats(e, line)
 		case strings.HasPrefix(line, "use ") && strings.HasSuffix(line, ";") && hasSlowTimestamp(rest):
 			e.Database = unquoteIdent(strings.TrimSuffix(strings.TrimPrefix(line, "use "), ";"))
-		case isSlowExtraSet(line) && hasSlowTimestamp(rest):
+		case isSlowExtraSet(line) && header(rest):
 			// Server-injected SET last_insert_id/insert_id/pseudo_thread_id precedes SET timestamp.
 		case strings.HasPrefix(line, "SET timestamp="):
 			// Before the first "# Time:", fall back to the statement start time.
@@ -528,6 +556,18 @@ func parseSlowStats(e *Entry, line string) {
 			e.CreatedTmpTables = number(v)
 		case "Created_tmp_disk_tables", "Tmp_disk_tables":
 			e.CreatedTmpDiskTables = number(v)
+		case "Rows_affected":
+			e.RowsAffected = number(v)
+		case "QC_hit", "QC_Hit":
+			e.QCHit = yesNo(v)
+		case "Full_scan":
+			e.FullScan = yesNo(v)
+		case "Full_join":
+			e.FullJoin = yesNo(v)
+		case "Filesort":
+			e.Filesort = yesNo(v)
+		case "Filesort_on_disk":
+			e.FilesortOnDisk = yesNo(v)
 		case "Start":
 			if t, err := time.Parse(time.RFC3339Nano, v); err == nil {
 				e.StartTime = t.UTC()

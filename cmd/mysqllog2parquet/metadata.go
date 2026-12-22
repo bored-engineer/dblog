@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"runtime/debug"
+	"strconv"
 
 	"github.com/parquet-go/parquet-go"
 )
@@ -105,32 +106,38 @@ func (m metadata) stamp(w interface{ SetKeyValueMetadata(string, string) }, src 
 	return nil
 }
 
+// skippedKey records how many lines or records the conversion dropped.
+const skippedKey = "source.skipped"
+
 // Only replace files identified as our own. Legacy files need explicit --force.
-func (m metadata) matches(path, digest string) (bool, error) {
+// For current files, skipped is the count recorded by the conversion.
+func (m metadata) matches(path, digest string) (current bool, skipped int64, err error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return false, err
+		return false, 0, err
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		return false, err
+		return false, 0, err
 	}
 	pf, err := parquet.OpenFile(f, info.Size(), parquet.SkipPageIndex(true), parquet.SkipBloomFilters(true))
 	if err != nil {
-		return false, fmt.Errorf("%s: cannot read Parquet footer (use --force to replace): %w", path, err)
+		return false, 0, fmt.Errorf("%s: cannot read Parquet footer (use --force to replace): %w", path, err)
 	}
 	name, _ := pf.Lookup("writer.name")
 	stored, _ := pf.Lookup("source.sha256")
 	if _, err := hex.DecodeString(stored); name != repository || len(stored) != sha256.Size*2 || err != nil {
-		return false, fmt.Errorf("%s: unrecognized output or missing SHA-256 (use --force to replace)", path)
+		return false, 0, fmt.Errorf("%s: unrecognized output or missing SHA-256 (use --force to replace)", path)
 	}
 	for k, v := range m {
 		if got, ok := pf.Lookup(k); !ok || got != v {
-			return false, nil
+			return false, 0, nil
 		}
 	}
-	return stored == digest, nil
+	value, _ := pf.Lookup(skippedKey)
+	skipped, err = strconv.ParseInt(value, 10, 64)
+	return stored == digest && err == nil, skipped, nil
 }
 
 func unchanged(path string, before os.FileInfo) bool {
