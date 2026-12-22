@@ -17,8 +17,10 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	_ "time/tzdata" // --timezone works without a system zone database
@@ -43,6 +45,8 @@ func realMain(args []string, stdout, stderr io.Writer) int {
 	flags.BoolVar(&o.force, "force", false, "replace existing output after successful conversion")
 	flags.BoolVar(&o.skipInvalid, "skip-invalid", false, "skip and count malformed JSON and audit records instead of failing the file")
 	flags.BoolVar(&o.keepRaw, "keep-raw", false, "keep raw record text in Parquet output")
+	flags.BoolVar(&o.removeSource, "remove-source", false, "remove each source file after successful conversion")
+	flags.IntVarP(&o.jobs, "jobs", "j", runtime.GOMAXPROCS(0), "number of parallel workers")
 	zone := flags.String("timezone", "UTC", "zone for timestamps without an offset (MySQL 5.5/5.6, MariaDB, self-hosted audit): an IANA name, Local or ±HH:MM")
 	flags.Usage = func() {
 		fmt.Fprintln(stderr, "Usage: mysqllog2parquet [options] FILE|DIRECTORY|- ...")
@@ -60,6 +64,11 @@ func realMain(args []string, stdout, stderr io.Writer) int {
 	case "auto", "error", "json", "general", "slow", "audit":
 	default:
 		fmt.Fprintf(stderr, "unknown --format %q\n", o.format)
+		flags.Usage()
+		return 2
+	}
+	if o.jobs < 1 {
+		fmt.Fprintf(stderr, "invalid --jobs %d\n", o.jobs)
 		flags.Usage()
 		return 2
 	}
@@ -87,13 +96,15 @@ func realMain(args []string, stdout, stderr io.Writer) int {
 }
 
 type options struct {
-	ctx         context.Context
-	dir         string
-	format      string
-	force       bool
-	skipInvalid bool
-	keepRaw     bool
-	location    *time.Location
+	ctx          context.Context
+	dir          string
+	format       string
+	force        bool
+	skipInvalid  bool
+	keepRaw      bool
+	removeSource bool
+	jobs         int
+	location     *time.Location
 }
 
 var fixedZone = regexp.MustCompile(`^([+-])(\d\d):(\d\d)$`)
@@ -188,21 +199,68 @@ func run(paths []string, o options, out io.Writer) error {
 		}
 		return fromStdin(o.ctx, o.format, o.dir, func(path string) error { return process(path, "stdin", "stdin", o.format, o, out) })
 	}
+	var mu sync.Mutex
 	var errs []error
+	addErr := func(err error) {
+		mu.Lock()
+		errs = append(errs, err)
+		mu.Unlock()
+	}
+	type fileJob struct {
+		path, relative, kind string
+	}
+	var ch chan fileJob
+	var wg sync.WaitGroup
+	if o.jobs > 1 {
+		ch = make(chan fileJob, o.jobs)
+		for range o.jobs {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for j := range ch {
+					if o.ctx.Err() != nil {
+						continue
+					}
+					var buf bytes.Buffer
+					err := process(j.path, j.path, j.relative, j.kind, o, &buf)
+					mu.Lock()
+					if buf.Len() > 0 {
+						_, _ = out.Write(buf.Bytes())
+					}
+					if err != nil {
+						errs = append(errs, err)
+					}
+					mu.Unlock()
+				}
+			}()
+		}
+	}
+	dispatch := func(path, relative, kind string) {
+		if ch != nil {
+			select {
+			case ch <- fileJob{path: path, relative: relative, kind: kind}:
+			case <-o.ctx.Done():
+			}
+			return
+		}
+		if err := process(path, path, relative, kind, o, out); err != nil {
+			addErr(err)
+		}
+	}
 	matched := 0
 	for _, root := range paths {
 		// Follow explicit symlinks only.
-		if err := o.ctx.Err(); err != nil {
-			return err
+		if o.ctx.Err() != nil {
+			break
 		}
 		info, err := os.Stat(root)
 		if err != nil {
-			errs = append(errs, err)
+			addErr(err)
 			continue
 		}
 		if !info.IsDir() {
 			if !info.Mode().IsRegular() {
-				errs = append(errs, fmt.Errorf("%s: not a regular file", root))
+				addErr(fmt.Errorf("%s: not a regular file", root))
 				continue
 			}
 			kind := o.format
@@ -210,13 +268,11 @@ func run(paths []string, o options, out io.Writer) error {
 				kind = detect(root)
 			}
 			if kind == "" {
-				errs = append(errs, fmt.Errorf("%s: unrecognized filename, specify --format", root))
+				addErr(fmt.Errorf("%s: unrecognized filename, specify --format", root))
 				continue
 			}
 			matched++
-			if err := process(root, root, filepath.Base(root), kind, o, out); err != nil {
-				errs = append(errs, err)
-			}
+			dispatch(root, filepath.Base(root), kind)
 			continue
 		}
 		err = fs.WalkDir(os.DirFS(root), ".", func(rel string, d fs.DirEntry, err error) error {
@@ -229,7 +285,7 @@ func run(paths []string, o options, out io.Writer) error {
 				if errors.As(err, &pe) {
 					pe.Path = path
 				}
-				errs = append(errs, err)
+				addErr(err)
 				return nil
 			}
 			name := d.Name()
@@ -243,12 +299,14 @@ func run(paths []string, o options, out io.Writer) error {
 			if kind == "json" && (o.format == "auto" || o.format == "audit") {
 				sniffed, err := sniffJSON(path, o)
 				if err != nil {
-					errs = append(errs, fmt.Errorf("%s: %w", path, err))
+					addErr(fmt.Errorf("%s: %w", path, err))
 					return nil
 				}
 				if sniffed == "" {
 					if o.format == "auto" {
+						mu.Lock()
 						fmt.Fprintln(out, "skipped", path, "(not a MySQL JSON log)")
+						mu.Unlock()
 					}
 					return nil
 				}
@@ -261,14 +319,16 @@ func run(paths []string, o options, out io.Writer) error {
 			if len(paths) > 1 && o.dir != "" {
 				rel = filepath.Join(filepath.Base(root), rel)
 			}
-			if err := process(path, path, rel, kind, o, out); err != nil {
-				errs = append(errs, err)
-			}
+			dispatch(path, rel, kind)
 			return nil
 		})
 		if err != nil {
-			errs = append(errs, err)
+			addErr(err)
 		}
+	}
+	if ch != nil {
+		close(ch)
+		wg.Wait()
 	}
 	if o.ctx.Err() != nil {
 		return o.ctx.Err()
@@ -464,6 +524,12 @@ func convert(path, display, dst, kind, relative string, o options, repaired *int
 				if !unchanged(dst, existing) {
 					return 0, 0, errors.New("output changed during conversion")
 				}
+				if o.removeSource && display != "stdin" {
+					_ = src.Close()
+					if err := os.Remove(path); err != nil {
+						return 0, 0, err
+					}
+				}
 				return 0, 0, errCurrent
 			}
 		}
@@ -482,7 +548,7 @@ func convert(path, display, dst, kind, relative string, o options, repaired *int
 		s := mysqllog.NewAuditScanner(input)
 		s.SkipInvalid = o.skipInvalid
 		s.Location = o.location
-		n, err = write(tmp, raw, meta, s, func() auditRecord {
+		n, err = write(tmp, raw, meta, s, auditBloomFilters, func() auditRecord {
 			e := s.Entry()
 			repairUTF8(repaired,
 				&e.ServerHost, &e.Username, &e.Host, &e.Operation, &e.Database, &e.Object, &e.ExtraFields,
@@ -496,11 +562,11 @@ func convert(path, display, dst, kind, relative string, o options, repaired *int
 		s.Location = o.location
 		switch kind {
 		case "general":
-			n, err = writeEntries(tmp, raw, meta, s, relative, o.keepRaw, repaired, makeGeneralRecord)
+			n, err = writeEntries(tmp, raw, meta, s, relative, o.keepRaw, repaired, generalBloomFilters, makeGeneralRecord)
 		case "slow":
-			n, err = writeEntries(tmp, raw, meta, s, relative, o.keepRaw, repaired, makeSlowRecord)
+			n, err = writeEntries(tmp, raw, meta, s, relative, o.keepRaw, repaired, slowBloomFilters, makeSlowRecord)
 		default:
-			n, err = writeEntries(tmp, raw, meta, s, relative, o.keepRaw, repaired, makeErrorRecord)
+			n, err = writeEntries(tmp, raw, meta, s, relative, o.keepRaw, repaired, errorBloomFilters, makeErrorRecord)
 		}
 		skipped = s.Skipped()
 	}
@@ -547,6 +613,12 @@ func convert(path, display, dst, kind, relative string, o options, repaired *int
 		return n, skipped, err
 	}
 	syncDir(filepath.Dir(dst))
+	if o.removeSource && display != "stdin" {
+		_ = src.Close()
+		if err := os.Remove(path); err != nil {
+			return n, skipped, err
+		}
+	}
 	return n, skipped, nil
 }
 
@@ -563,8 +635,32 @@ type scanner interface {
 	Err() error
 }
 
-func writeEntries[T any](dst io.Writer, raw *sourceReader, meta metadata, s *mysqllog.Scanner, relative string, keepRaw bool, repaired *int, makeRow func(mysqllog.Entry, string, int64) T) (int, error) {
-	return write(dst, raw, meta, s, func() T {
+var (
+	errorBloomFilters = parquet.BloomFilters(
+		parquet.SplitBlockFilter(10, "thread_id"),
+		parquet.SplitBlockFilter(10, "error_code"),
+		parquet.SplitBlockFilter(10, "err_symbol"),
+		parquet.SplitBlockFilter(10, "user_host"),
+	)
+	generalBloomFilters = parquet.BloomFilters(
+		parquet.SplitBlockFilter(10, "thread_id"),
+	)
+	slowBloomFilters = parquet.BloomFilters(
+		parquet.SplitBlockFilter(10, "thread_id"),
+		parquet.SplitBlockFilter(10, "user_host"),
+		parquet.SplitBlockFilter(10, "database"),
+	)
+	auditBloomFilters = parquet.BloomFilters(
+		parquet.SplitBlockFilter(10, "username"),
+		parquet.SplitBlockFilter(10, "host"),
+		parquet.SplitBlockFilter(10, "ip"),
+		parquet.SplitBlockFilter(10, "connection_id"),
+		parquet.SplitBlockFilter(10, "database"),
+	)
+)
+
+func writeEntries[T any](dst io.Writer, raw *sourceReader, meta metadata, s *mysqllog.Scanner, relative string, keepRaw bool, repaired *int, filters parquet.WriterOption, makeRow func(mysqllog.Entry, string, int64) T) (int, error) {
+	return write(dst, raw, meta, s, filters, func() T {
 		e := s.Entry()
 		if !keepRaw {
 			e.Raw = ""
@@ -576,8 +672,8 @@ func writeEntries[T any](dst io.Writer, raw *sourceReader, meta metadata, s *mys
 	})
 }
 
-func write[T any](dst io.Writer, raw *sourceReader, meta metadata, s scanner, current func() T) (int, error) {
-	w := parquet.NewGenericWriter[T](dst, parquet.CreatedBy(repository, version, revision), parquet.Compression(&zstd.Codec{}), parquet.MaxRowsPerRowGroup(128*1024))
+func write[T any](dst io.Writer, raw *sourceReader, meta metadata, s scanner, filters parquet.WriterOption, current func() T) (int, error) {
+	w := parquet.NewGenericWriter[T](dst, parquet.CreatedBy(repository, version, revision), parquet.Compression(&zstd.Codec{}), parquet.MaxRowsPerRowGroup(128*1024), filters)
 	var buf [1]T
 	var start int64
 	n := 0

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -217,5 +218,62 @@ func TestInterruptedStdin(t *testing.T) {
 	files, err := os.ReadDir(dir)
 	if err != nil || len(files) > 0 {
 		t.Fatal(files, err)
+	}
+}
+
+func TestRemoveSourceAndParallelJobs(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := realMain([]string{"--jobs", "0", t.TempDir()}, &stdout, &stderr); code != 2 || !strings.Contains(stderr.String(), "invalid --jobs") {
+		t.Fatalf("exit=%d stderr=%q", code, stderr.String())
+	}
+
+	dir := t.TempDir()
+	for i := range 10 {
+		writeFile(t, filepath.Join(dir, fmt.Sprintf("host-%02d.err", i)), errorLine)
+	}
+	bad := filepath.Join(dir, "bad.err")
+	writeFile(t, bad, "not a mysql error log\n")
+	empty := filepath.Join(dir, "empty.err")
+	writeFile(t, empty, "")
+
+	stdout.Reset()
+	stderr.Reset()
+	code := realMain([]string{"-j", "4", "--remove-source", dir}, &stdout, &stderr)
+	if code != 1 || !strings.Contains(stderr.String(), "bad.err") {
+		t.Fatalf("exit=%d stderr=%q", code, stderr.String())
+	}
+	for i := range 10 {
+		src := filepath.Join(dir, fmt.Sprintf("host-%02d.err", i))
+		if _, err := os.Stat(src); !os.IsNotExist(err) {
+			t.Errorf("%s was not removed", src)
+		}
+		rows, err := parquet.ReadFile[errorRecord](src + ".mysql_error.parquet")
+		if err != nil || len(rows) != 1 || rows[0].Message != "a" {
+			t.Errorf("%s: rows=%+v err=%v", src, rows, err)
+		}
+	}
+	if _, err := os.Stat(bad); err != nil {
+		t.Fatalf("failed source file should be kept: %v", err)
+	}
+	if _, err := os.Stat(empty); err != nil {
+		t.Fatalf("empty source file should be kept: %v", err)
+	}
+
+	// Already-converted file should be removed when rerun with --remove-source.
+	rerun := filepath.Join(t.TempDir(), "mysql-error.log")
+	writeFile(t, rerun, errorLine)
+	if err := run([]string{rerun}, options{format: "auto"}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	stdout.Reset()
+	stderr.Reset()
+	if code := realMain([]string{"--remove-source", rerun}, &stdout, &stderr); code != 0 {
+		t.Fatalf("rerun exit=%d stderr=%q", code, stderr.String())
+	}
+	if _, err := os.Stat(rerun); !os.IsNotExist(err) {
+		t.Fatal("rerun with --remove-source did not remove already-current source")
+	}
+	if _, err := os.Stat(rerun + ".mysql_error.parquet"); err != nil {
+		t.Fatal(err)
 	}
 }

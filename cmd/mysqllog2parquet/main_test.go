@@ -70,7 +70,7 @@ func TestDirectory(t *testing.T) {
 			}
 		case "general":
 			rows, err := parquet.ReadFile[generalRecord](path + ".mysql_general.parquet")
-			if err != nil || len(rows) != 1 || rows[0].Command != "Query" || rows[0].Raw != "" {
+			if err != nil || len(rows) != 1 || rows[0].Command != "Query" || rows[0].Raw != "" || rows[0].ThreadID == nil || *rows[0].ThreadID != 42 {
 				t.Fatal(name, rows, err)
 			}
 		case "error":
@@ -108,6 +108,48 @@ func TestDirectory(t *testing.T) {
 		if _, ok := pf.Schema().Lookup(tc.lacks); ok {
 			t.Errorf("%s: unexpectedly contains column %q", tc.file, tc.lacks)
 		}
+	}
+	for _, tc := range []struct {
+		file, col    string
+		present, abs any
+	}{
+		{"mysql-error-running.log.2026-01-01.1.mysql_error.parquet", "error_code", "MY-010068", "MY-999999"},
+		{"mysql-general.log.mysql_general.parquet", "thread_id", int64(42), int64(99999)},
+		{"server_audit.log.01.mysql_audit.parquet", "username", "user", "nobody"},
+	} {
+		f, err := os.Open(filepath.Join(dir, tc.file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		st, err := f.Stat()
+		if err != nil {
+			f.Close()
+			t.Fatal(err)
+		}
+		pf, err := parquet.OpenFile(f, st.Size())
+		if err != nil {
+			f.Close()
+			t.Fatal(err)
+		}
+		col, ok := pf.Schema().Lookup(tc.col)
+		if !ok {
+			f.Close()
+			t.Fatalf("%s: missing column %q", tc.file, tc.col)
+		}
+		bf := pf.RowGroups()[0].ColumnChunks()[col.ColumnIndex].BloomFilter()
+		if bf == nil {
+			f.Close()
+			t.Fatalf("%s: missing bloom filter for %q", tc.file, tc.col)
+		}
+		if hit, err := bf.Check(parquet.ValueOf(tc.present)); err != nil || !hit {
+			f.Close()
+			t.Fatalf("%s %s present %v: hit=%v err=%v", tc.file, tc.col, tc.present, hit, err)
+		}
+		if hit, err := bf.Check(parquet.ValueOf(tc.abs)); err != nil || hit {
+			f.Close()
+			t.Fatalf("%s %s absent %v: hit=%v err=%v", tc.file, tc.col, tc.abs, hit, err)
+		}
+		f.Close()
 	}
 }
 func TestMalformedAudit(t *testing.T) {

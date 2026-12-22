@@ -51,9 +51,11 @@ WHERE return_code != 0;
 
 - `--format` — `auto` (default), `error`, `json`, `general`, `slow`, `audit`
 - `-o`, `--out` — output directory
+- `-j`, `--jobs` — number of parallel workers (default: `GOMAXPROCS`)
 - `--timezone` — zone for timestamps without an offset (IANA name, `Local`, `UTC`, or `±HH:MM`; default `UTC`)
 - `--keep-raw` — retain the raw record text in the `raw` column (omitted by default)
 - `--skip-invalid` — skip and count malformed JSON or audit records
+- `--remove-source` — remove each source file after successful conversion
 - `--force` — rebuild existing outputs
 
 With `--format FORMAT -`, stdin is written to `stdin.<suffix>`. Reruns skip files whose SHA-256 digest and conversion flags match the existing Parquet footer. Empty or banner-only inputs are skipped and never overwrite existing outputs. Invalid UTF-8 bytes are replaced with U+FFFD.
