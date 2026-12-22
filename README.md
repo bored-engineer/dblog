@@ -10,6 +10,12 @@ Requires Go 1.25 or later.
 go install github.com/bored-engineer/pglog/cmd/pglog2parquet@latest
 ```
 
+Release archives after v0.2.1 carry build provenance, which the GitHub CLI can check:
+
+```sh
+gh attestation verify <archive> --repo bored-engineer/pglog
+```
+
 ## Usage
 
 ```sh
