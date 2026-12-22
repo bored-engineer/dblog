@@ -487,6 +487,8 @@ func (o *output[T]) prepare() error {
 	if !info.Mode().IsRegular() {
 		return fmt.Errorf("destination is not a regular file: %s", o.path)
 	}
+	// Populate the file ID eagerly on Windows before o.path can be replaced.
+	_ = os.SameFile(info, info)
 	o.existing = info
 
 	return nil

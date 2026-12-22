@@ -65,6 +65,7 @@ func TestRerunDigest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	_ = os.SameFile(old, old)
 	convertFile()
 	if current, err := os.Stat(dst); err != nil || !os.SameFile(old, current) {
 		t.Fatal("unchanged output rewritten", err)
@@ -124,13 +125,14 @@ func TestKeepMessageProvenance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	_ = os.SameFile(firstStat, firstStat)
 	var out bytes.Buffer
 	if err := run(t.Context(), []string{path}, options{format: "auto", keepMessage: true}, &out); err != nil {
 		t.Fatal(err)
 	}
 	secondStat, err := os.Stat(dst)
-	if err != nil || os.SameFile(firstStat, secondStat) {
-		t.Fatal("keep-message change did not rebuild output")
+	if err != nil || os.SameFile(firstStat, secondStat) || strings.HasPrefix(out.String(), "skipped ") {
+		t.Fatalf("keep-message change did not rebuild output: %q", out.String())
 	}
 	verifyFooter(t, dst, []byte(data))
 }
