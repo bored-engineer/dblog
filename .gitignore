@@ -1,4 +1,5 @@
 /pglog2parquet
+/coverage.out
 *.parquet
 *.pglog2parquet.tmp-*
 .DS_Store

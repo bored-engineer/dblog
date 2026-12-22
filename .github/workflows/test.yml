@@ -35,20 +35,41 @@ jobs:
       - run: go vet ./...
       - run: test -z "$(gofmt -l .)"
         if: matrix.os == 'ubuntu-latest'
-      - run: go test -race ./...
+      # PowerShell would split the flags at the dots.
+      - shell: bash
+        run: go test -race -coverpkg=./... -coverprofile=coverage.out ./...
+      - name: Coverage and benchmarks
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          go tool cover -func=coverage.out | tail -n 1 | tee -a "$GITHUB_STEP_SUMMARY"
+          go test -run '^$' -bench . -benchtime 10x .
       - name: Fuzz
         if: matrix.os == 'ubuntu-latest'
         run: |
-          for target in TextScanner CSVScanner JSONScanner JSONString; do
+          for target in TextScanner CSVScanner JSONScanner JSONString CustomPrefix SyslogScanner CloudScanner; do
             go test -run '^$' -fuzz "^Fuzz${target}$" -fuzztime 30s .
           done
           go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 30s ./pgaudit
           go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 30s ./autoexplain
           go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 30s ./statement
           go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 30s ./connection
+          go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 30s ./event
           go test -run '^$' -fuzz '^FuzzReader$' -fuzztime 30s ./internal/pgcsv
           go test -run '^$' -fuzz '^FuzzNormalizeNewlines$' -fuzztime 30s ./internal/pgcsv
           go test -run '^$' -fuzz '^FuzzRewind$' -fuzztime 30s ./internal/pgcsv
+
+  staticcheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          check-latest: true
+      - run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
 
   vulnerabilities:
     runs-on: ubuntu-latest
