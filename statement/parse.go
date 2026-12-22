@@ -32,20 +32,16 @@ type Entry struct {
 	ApplicationName string
 	QueryID         int64
 	// Kind is "statement", "parse", "bind", "execute", "execute fetch", or "duration".
-	Kind string
-	// Duration is set when a "duration: ... ms" prefix was logged.
-	Duration *time.Duration
-	// StatementName and PortalName are set for extended query protocol events.
+	Kind          string
+	Duration      *time.Duration
 	StatementName string
 	PortalName    string
 	SQL           string
-	// Parameters holds parsed values from Detail when Detail starts with "parameters: ".
 	Parameters    []Parameter
 	ParametersRaw string
 }
 
 // Parse extracts a statement or duration event from a PostgreSQL log record.
-// It returns false for auto_explain plans and unrelated messages.
 func Parse(pg pglog.Entry) (Entry, bool) {
 	if pg.ErrorSeverity != "" && pg.ErrorSeverity != "LOG" {
 		return Entry{}, false
@@ -165,8 +161,6 @@ func parseMillis(s string) (time.Duration, bool) {
 	return time.Duration(math.Round(ns)), true
 }
 
-// parseParameters decodes PostgreSQL's BuildParamLogString output:
-// "$1 = 'value', $2 = NULL, $3 = 'it”s, here'".
 func parseParameters(s string) []Parameter {
 	var out []Parameter
 	i := 0
@@ -209,7 +203,6 @@ func parseParameters(s string) []Parameter {
 			}
 			continue
 		}
-		// Unquoted value (e.g. NULL).
 		next := strings.Index(s[i:], ", ")
 		var val string
 		if next < 0 {

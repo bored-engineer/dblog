@@ -23,29 +23,24 @@ type Entry struct {
 	ApplicationName string
 	// Event is "received", "authenticated", "authorized",
 	// "replication_authorized", "ready", or "disconnected".
-	Event string
-	// Authentication details (Event == "authenticated").
-	Identity   string
-	AuthMethod string
-	HBAFile    string
-	HBALine    int
-	// TLS details (Event == "authorized" or "replication_authorized").
-	SSL         bool
-	SSLProtocol string
-	SSLCipher   string
-	SSLBits     int
-	// GSSAPI details (Event == "authorized" or "replication_authorized").
+	Event            string
+	Identity         string
+	AuthMethod       string
+	HBAFile          string
+	HBALine          int
+	SSL              bool
+	SSLProtocol      string
+	SSLCipher        string
+	SSLBits          int
 	GSS              bool
 	GSSAuthenticated bool
 	GSSEncrypted     bool
 	GSSDelegated     bool
 	GSSPrincipal     string
-	// Disconnection duration (Event == "disconnected").
-	SessionTime *time.Duration
-	// Connection setup timings from PostgreSQL 18+ (Event == "ready").
-	SetupTotal *time.Duration
-	ForkTime   *time.Duration
-	AuthTime   *time.Duration
+	SessionTime      *time.Duration
+	SetupTotal       *time.Duration
+	ForkTime         *time.Duration
+	AuthTime         *time.Duration
 }
 
 // Parse extracts a connection lifecycle event from a PostgreSQL log record.
@@ -101,8 +96,6 @@ func parseReceived(e Entry, rest string) (Entry, bool) {
 }
 
 func parseAuthenticated(e Entry, rest string) (Entry, bool) {
-	// Format: identity="<id>" method=<m> (<file>:<line>)
-	// or      user="<u>" method=<m> (<file>:<line>)
 	var afterPrefix string
 	switch {
 	case strings.HasPrefix(rest, `identity="`):
@@ -196,7 +189,6 @@ func parseAuthorized(e Entry, rest string) (Entry, bool) {
 }
 
 func parseReady(e Entry, rest string) (Entry, bool) {
-	// Format (PostgreSQL 18+): setup total=205.962 ms, fork=0.655 ms, authentication=64.321 ms
 	e.Event = "ready"
 	parsed := 0
 	for _, part := range strings.Split(rest, ", ") {
@@ -228,7 +220,6 @@ func parseReady(e Entry, rest string) (Entry, bool) {
 }
 
 func parseDisconnection(e Entry, rest string) (Entry, bool) {
-	// Format: H:MM:SS.mmm user=<u> database=<d> host=<h>[ port=<p>]
 	durStr, after, ok := strings.Cut(rest, " user=")
 	if !ok {
 		return Entry{}, false

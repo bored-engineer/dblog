@@ -87,12 +87,10 @@ func TestMultiStreamBzip2(t *testing.T) {
 	if rows := read(t, path); len(rows) != 2 {
 		t.Fatalf("got %d rows, want 2", len(rows))
 	}
-	// Rerun must see matching SHA-256 and skip cleanly.
 	out, err := runOutput(t, []string{path}, "auto", false)
 	if err != nil || !strings.HasPrefix(out, "skipped ") {
 		t.Fatalf("rerun: out=%q err=%v", out, err)
 	}
-	// Trailing non-bzip2 data after a valid stream must fail.
 	corrupt := filepath.Join(t.TempDir(), "corrupt.log.bz2")
 	put(t, corrupt, string(bz)+"trailing garbage")
 	if _, err := runOutput(t, []string{corrupt}, "auto", false); err == nil {
@@ -113,7 +111,6 @@ func TestEmptyFilesAndRealMain(t *testing.T) {
 	if exists(empty + ".postgres.parquet") {
 		t.Fatal("created output for empty file")
 	}
-	// Emptying a previously converted file must not destroy its output.
 	put(t, good, "")
 	if _, err := runOutput(t, []string{good}, "auto", false); err == nil || !strings.Contains(err.Error(), "previous output retained") {
 		t.Fatalf("got %v", err)

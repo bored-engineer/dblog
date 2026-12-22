@@ -92,8 +92,7 @@ func compilePrefix(format string) (*compiledPrefix, error) {
 	return &compiledPrefix{raw: format, full: full, bgOnly: bgOnly}, nil
 }
 
-// Built-in popular prefixes tried when the default fast-path formats do not match:
-// pgBadger, Google Cloud SQL / AlloyDB, and Azure Database for PostgreSQL.
+// pgBadger, Cloud SQL / AlloyDB, and Azure Database for PostgreSQL prefixes.
 var extraPrefixes = mustCompilePrefixes(
 	"%t [%p]: [%l-1] user=%u,db=%d,app=%a,client=%h ",
 	"%m [%p]: [%l-1] user=%u,db=%d,app=%a,client=%h ",
@@ -296,7 +295,6 @@ func (st *matchState) match(ti, pos int) bool {
 		return false
 	}
 
-	// Optional leading padding spaces before a fixed-format field.
 	p := pos
 	if tok.padded {
 		for p < len(st.line) && st.line[p] == ' ' {
@@ -396,12 +394,9 @@ func (st *matchState) match(ti, pos int) bool {
 			return true
 		}
 	case 'r':
-		// %r is host(port), [local], or empty. Prefer matching a port-suffixed
-		// host (handles IPv6 like ::1(60939) when the delimiter is ':'), then
-		// [local], then any delimiter-bounded value.
+		// Match host(port) first so IPv6 addresses like ::1(60939) work when the delimiter is ':'.
 		next := st.nextLit(ti)
 		if next != "" {
-			// 1. host(port) followed by next literal
 			for off := pos; ; {
 				idx := strings.Index(st.line[off:], ")"+next)
 				if idx < 0 {
@@ -421,7 +416,6 @@ func (st *matchState) match(ti, pos int) bool {
 				}
 				off = end
 			}
-			// 2. [local] or empty or host without port
 			for off := pos; ; {
 				idx := strings.Index(st.line[off:], next)
 				if idx < 0 {
@@ -446,12 +440,8 @@ func (st *matchState) match(ti, pos int) bool {
 			}
 		}
 	default:
-		// Free-form text fields: %u, %d, %a, %h, %b, %i.
 		next := st.nextLit(ti)
 		if next != "" {
-			// Collect candidate delimiter positions. For %u followed by "@", try
-			// rightmost first so email usernames like alice@example.com@db split
-			// at the last "@".
 			var ends []int
 			for off := pos; ; {
 				idx := strings.Index(st.line[off:], next)
@@ -462,6 +452,7 @@ func (st *matchState) match(ti, pos int) bool {
 				ends = append(ends, end)
 				off = end + 1
 			}
+			// Try rightmost '@' first so email usernames like alice@example.com@db split cleanly.
 			if tok.spec == 'u' && next == "@" {
 				for l, r := 0, len(ends)-1; l < r; l, r = l+1, r-1 {
 					ends[l], ends[r] = ends[r], ends[l]
@@ -479,7 +470,6 @@ func (st *matchState) match(ti, pos int) bool {
 				delete(st.vals, tok.spec)
 			}
 		} else {
-			// Last token before severity (or adjacent escapes with no literal delimiter).
 			if st.match(ti+1, pos) {
 				st.vals[tok.spec] = ""
 				return true
@@ -508,8 +498,6 @@ func (st *matchState) nextLit(ti int) string {
 	return ""
 }
 
-// scanPrefixTimestamp scans a PostgreSQL %m, %t, or %s timestamp, stopping
-// before the next literal delimiter (or space/colon if none).
 func scanPrefixTimestamp(s string, wantMillis bool, stop string) (local, zone string, end int, ok bool) {
 	const datePrefix = len("2006-01-02 15:04:05")
 	if len(s) < datePrefix {

@@ -178,7 +178,6 @@ func run(ctx context.Context, paths []string, o options, out io.Writer) error {
 			continue
 		}
 		if walkRoot == "" {
-			// An explicit symlink to a regular file.
 			visit(root, filepath.Base(root), true)
 			continue
 		}
@@ -381,10 +380,8 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 	return pg.publish(force, out)
 }
 
-// flushBytes is the approximate row group size at which output is flushed.
 var flushBytes int64 = 64 << 20
 
-// testHookConverted runs before the final input check.
 var testHookConverted func(path string)
 
 func checkInput(path string, before os.FileInfo) error {
@@ -515,10 +512,8 @@ func syncDir(dir string) {
 }
 
 type convertStats struct {
-	invalid int64
-	// skipped counts text log lines that matched no supported prefix.
-	skipped int64
-	// repaired counts records with bytes that were not valid UTF-8.
+	invalid  int64
+	skipped  int64
 	repaired int
 }
 
@@ -560,7 +555,6 @@ func writeParquet(ctx context.Context, src io.Reader, kind, relative string, o o
 			}
 		}
 		entry := s.Entry()
-		// Parquet strings require valid UTF-8.
 		if repairUTF8(&entry) {
 			stats.repaired++
 		}

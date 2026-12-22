@@ -114,7 +114,6 @@ func TestStructuredNestedStructsAndKeepMessage(t *testing.T) {
 	}
 	put(t, path, joinLines(lines))
 
-	// Default: parsed rows have nulled message.
 	if err := run(context.Background(), []string{path}, options{format: "auto"}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +137,6 @@ func TestStructuredNestedStructsAndKeepMessage(t *testing.T) {
 		t.Fatalf("ordinary row: %+v", rows[4])
 	}
 
-	// With keepMessage=true: provenance changes trigger rebuild and preserve raw message.
 	if err := run(context.Background(), []string{path}, options{format: "auto", keepMessage: true}, io.Discard); err != nil {
 		t.Fatal(err)
 	}

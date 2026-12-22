@@ -29,12 +29,10 @@ type Entry struct {
 	Format          string
 	QueryText       string
 	QueryParameters string
-	// Plan holds the complete formatted plan payload.
-	Plan string
+	Plan            string
 }
 
 // Parse extracts an auto_explain entry from a PostgreSQL log record.
-// It returns false for ordinary messages and non-plan duration records.
 func Parse(pg pglog.Entry) (Entry, bool) {
 	if !allowedSeverity(pg.ErrorSeverity) {
 		return Entry{}, false
@@ -182,16 +180,12 @@ func parseTextMeta(plan string) (queryText, queryParams string) {
 	if !ok {
 		return "", ""
 	}
-	// In text format, ExplainQueryText prints "Query Text: <query>\n",
-	// optionally followed by "Query Parameters: <params>\n", then the root plan node.
 	if before, after, found := strings.Cut(rest, "\nQuery Parameters: "); found {
 		queryText = before
 		queryParams, _, _ = strings.Cut(after, "\n")
 		return queryText, queryParams
 	}
 	lines := strings.Split(rest, "\n")
-	// Walk until the first plan node line (which always contains "(cost=" or "Result" / "Seq Scan" etc.;
-	// PostgreSQL's root plan node always starts with an uppercase operator or "SubPlan"/"InitPlan").
 	end := 1
 	for i := 1; i < len(lines); i++ {
 		if strings.Contains(lines[i], "(cost=") || strings.Contains(lines[i], "(actual ") {

@@ -97,7 +97,6 @@ func TestBuiltinCloudAndPgBadgerPrefixes(t *testing.T) {
 }
 
 func TestCustomPrefixEscapesAndErrors(t *testing.T) {
-	// Test %n (epoch ms), %b (backend type), %P (leader pid), %i (PS), %Q (query id), %% literal, padding, and %q.
 	const prefix = "%n [%-5p] P=%P b=%b Q=%Q %% %q%u@%d i=%i "
 	const log = "1784344256.789 [123  ] P=100 b=parallel worker Q=-42 % alice@shop i=SELECT LOG:  parallel scan\n" +
 		"1784344257.000 [1    ] P= b=postmaster Q=0 % LOG:  checkpoint complete\n"

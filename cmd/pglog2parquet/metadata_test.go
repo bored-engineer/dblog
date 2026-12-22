@@ -124,7 +124,6 @@ func TestKeepMessageProvenance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Switching --keep-message must rebuild even though input bytes match.
 	var out bytes.Buffer
 	if err := run(t.Context(), []string{path}, options{format: "auto", keepMessage: true}, &out); err != nil {
 		t.Fatal(err)

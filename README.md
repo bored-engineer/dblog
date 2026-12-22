@@ -1,100 +1,106 @@
 # pglog [![Go Reference](https://pkg.go.dev/badge/github.com/bored-engineer/pglog.svg)](https://pkg.go.dev/github.com/bored-engineer/pglog)
 
-Parse PostgreSQL and pgAudit logs in Go or convert them to Zstandard-compressed Parquet.
-The parsers use only the standard library.
+Convert PostgreSQL logs (`stderr`, `csvlog`, `jsonlog`) to Zstandard-compressed Parquet files.
 
-## Read pgAudit events
+## Install
 
-Use `pglog.NewTextScanner` for stderr, `pglog.NewCSVScanner` for csvlog or `pglog.NewJSONScanner` for jsonlog.
-Pass an entry from any scanner to [pgaudit.Parse](pgaudit/parse.go), [autoexplain.Parse](autoexplain/parse.go),
-[statement.Parse](statement/parse.go), or [connection.Parse](connection/parse.go).
+Requires Go 1.24.9 or later.
+
+```sh
+go install github.com/bored-engineer/pglog/cmd/pglog2parquet@latest
+```
+
+## Usage
+
+```sh
+pglog2parquet ./logs
+pglog2parquet --format csv ./export
+pglog2parquet --format json -o ./parquet - < db.json
+pglog2parquet --prefix '%t [%p]: [%l-1] user=%u,db=%d ' ./postgresql.log
+```
+
+`pglog2parquet` walks directories recursively, handles rotated filenames (e.g. `db.csv.1.gz`), and detects gzip, Zstandard, and bzip2 by content (`.gz`, `.zst`, `.bz2`).
+
+| Format | Recognized filenames |
+| --- | --- |
+| `text` | `*.log`, `*.txt`, `postgresql.log.*` |
+| `csv` | `*.csv`, `*.csvlog` |
+| `json` | `*.json`, `*.jsonlog`, `*.jsonl`, `*.ndjson` |
+
+### Output
+
+Each input file produces `<file>.postgres.parquet` beside the source (or under `--out` / `-o`, preserving relative paths). With `--format FORMAT -`, stdin is written to `stdin.postgres.parquet`.
+
+Every row carries `log_file`, `log_line` (1-based physical line in the decompressed input), standard PostgreSQL log columns ([row.go](cmd/pglog2parquet/row.go)), and four optional nested struct columns when the message matches:
+
+- `pgaudit` — pgAudit `SESSION` and `OBJECT` events
+- `autoexplain` — `contrib/auto_explain` plans and durations
+- `statement_log` — `log_statement`, `log_duration`, `log_min_duration_statement`, and `DETAIL: parameters:`
+- `connection` — `log_connections` and `log_disconnections` lifecycle events
+
+When a message is parsed into one of these structs, `message` is set to `NULL` by default to avoid duplicating the payload; pass `--keep-message` to retain it.
+
+```sql
+-- pgAudit DDL events
+SELECT timestamp, "user", dbname, pgaudit.command, pgaudit.statement
+FROM read_parquet('logs/**/*.postgres.parquet')
+WHERE pgaudit.class = 'DDL';
+
+-- Slow statements over 1s
+SELECT timestamp, "user", statement_log.duration_us, statement_log.sql
+FROM read_parquet('logs/**/*.postgres.parquet')
+WHERE statement_log.duration_us > 1000000
+ORDER BY statement_log.duration_us DESC;
+```
+
+### Flags
+
+- `--format` — `auto` (default), `text`, `csv`, `json`
+- `-o`, `--out` — output directory
+- `--prefix` — custom PostgreSQL `log_line_prefix` for `stderr` logs
+- `--timezone` — IANA time zone (e.g. `America/Los_Angeles`) for named abbreviations; UTC and numeric offsets need no flag
+- `--keep-message` — keep raw `message` when a structured struct is populated
+- `--skip-invalid` — skip and count malformed CSV or JSON records
+- `--force` — rebuild existing outputs
+
+Reruns skip files whose SHA-256 digest and conversion flags match the existing Parquet footer. Empty inputs are skipped and never overwrite existing outputs. Invalid UTF-8 bytes are replaced with U+FFFD.
+
+### Built-in `log_line_prefix` formats
+
+Without `--prefix`, `stderr` logs are auto-detected for upstream, Debian, RDS/Aurora, pgBadger, Cloud SQL/AlloyDB, and Azure prefixes:
+
+```conf
+%m [%p] 
+%m [%p] %q%u@%d 
+%m:%r:%u@%d:[%p]:
+%t:%r:%u@%d:[%p]:
+%m:%r:%u@%d:[%p]:%l:%e:%s:%v:%x:%c:%q%a:
+%t [%p]: [%l-1] user=%u,db=%d,app=%a,client=%h 
+%m [%p]: [%l-1] db=%d,user=%u 
+%m-%c-%u-%d-%p-%l-
+```
+
+## Go library
+
+The parser packages have zero third-party dependencies (standard library only): `pglog` (`NewTextScanner`, `NewTextScannerWithPrefix`, `NewCSVScanner`, `NewJSONScanner`) and structured subpackages `pgaudit`, `autoexplain`, `statement`, and `connection`.
 
 ```go
-s := pglog.NewTextScanner(reader)
+s := pglog.NewTextScanner(r)
 for s.Scan() {
-    if audit, ok := pgaudit.Parse(s.Entry()); ok {
-        fmt.Println(audit.Command, audit.Statement)
+    if a, ok := pgaudit.Parse(s.Entry()); ok {
+        fmt.Println(a.Command, a.Statement)
     }
 }
 return s.Err()
 ```
 
-Set `log_timezone = 'UTC'` or use numeric offsets such as `-03`.
-For named abbreviations, set the scanner’s `Location` or pass `--timezone America/Los_Angeles` for Pacific time.
-
-For stderr, `NewTextScanner` recognizes these `log_line_prefix` settings (upstream, Debian, RDS/Aurora, pgBadger, Cloud SQL, and Azure), or pass any custom prefix to `NewTextScannerWithPrefix` / `--prefix`:
-
-```conf
-log_line_prefix = '%m [%p] '
-log_line_prefix = '%m [%p] %q%u@%d '
-log_line_prefix = '%m:%r:%u@%d:[%p]:'
-log_line_prefix = '%t:%r:%u@%d:[%p]:'
-log_line_prefix = '%m:%r:%u@%d:[%p]:%l:%e:%s:%v:%x:%c:%q%a:'
-log_line_prefix = '%t [%p]: [%l-1] user=%u,db=%d,app=%a,client=%h '
-log_line_prefix = '%m [%p]: [%l-1] db=%d,user=%u '
-log_line_prefix = '%m-%c-%u-%d-%p-%l-'
-```
-
-The text scanner groups continuation lines and fields such as DETAIL and STATEMENT with their message.
-`Skipped()` counts unrecognized lines. Stderr's `%l` counts prefixed lines, while csvlog and jsonlog count entries.
-`Line()` gives the first physical line of each record. Lines and buffered records are limited to 64 MiB. Scanners report severities in English and preserve invalid UTF-8 bytes.
-
-## Convert to Parquet
-
-Install with Go 1.24.9 or later.
-
-```sh
-go install github.com/bored-engineer/pglog/cmd/pglog2parquet@latest
-pglog2parquet ./logs
-pglog2parquet --format csv ./export
-pglog2parquet --format json -o ./parquet - < db.json
-```
-
-The command scans directories recursively. It detects gzip, Zstandard and bzip2 by content
-and accepts `.gz`, `.zst` and `.bz2` suffixes. Rotated files such as `db.csv.1.gz` are supported.
-Use `--format` to filter a directory or override detection for an explicit file.
-
-| Format | Recognized filenames |
-| --- | --- |
-| text | `*.log`, `*.txt`, `postgresql.log.*` |
-| csv | `*.csv`, `*.csvlog` |
-| json | `*.json`, `*.jsonlog`, `*.jsonl`, `*.ndjson` |
-
-By default, each input writes one [output](cmd/pglog2parquet/row.go) beside the original file (`db.csv.gz.postgres.parquet`), in input order.
-
-Each row includes `log_file` (relative path), `log_line` (one-based physical line in the decompressed input),
-all PostgreSQL log fields, and four optional nested struct columns populated when the message matches:
-
-- `pgaudit` — valid pgAudit `SESSION` and `OBJECT` events
-- `autoexplain` — `contrib/auto_explain` plans and durations
-- `statement_log` — `log_statement`, `log_duration`, `log_min_duration_statement`, and bound parameters
-- `connection` — `log_connections` and `log_disconnections` lifecycle events
-
-When a message is parsed into one of these structs, `message` is set to `NULL` by default to avoid duplicating the payload; pass `--keep-message` to retain the raw `message` as well.
-
-Use `--skip-invalid` to skip and count malformed CSV or JSON entries. JSON recovery expects one object per line.
-An unterminated CSV quote can consume the rest of the file. Files with only invalid records fail.
-The converter replaces invalid UTF-8 with U+FFFD and reports the affected record count.
-
-```sql
-SELECT "timestamp", "user", dbname, pgaudit.command, pgaudit.statement
-FROM read_parquet('logs/**/*.postgres.parquet')
-WHERE pgaudit.class = 'DDL';
-```
-
-Use `--out DIR` (`-o DIR`) to preserve relative paths under DIR. With multiple inputs, each keeps its top-level name.
-With `--format FORMAT -`, the command buffers stdin in a temporary file and names the output `stdin.postgres.parquet`.
-
-Convert completed logs on a filesystem that supports hard links. Reruns skip outputs when
-the source SHA-256, writer and settings match. Use `--force` to rebuild.
-Empty inputs are skipped and never overwrite existing outputs.
-
 ## Tests
 
-Run `go test ./...`. [PostgreSQL 18 fixtures](testdata/pg18) capture the same events in all three formats.
-The [RDS IAM fixtures](testdata/rds-iam) cover unprefixed libcurl traces during authentication.
+```sh
+go test ./...
+```
 
-To refresh the PostgreSQL captures and translations from a local installation, run
+Fixtures in [testdata/pg18](testdata/pg18) and [testdata/rds-iam](testdata/rds-iam) can be refreshed from a local PostgreSQL installation:
 
 ```sh
 testdata/pg18/generate.sh

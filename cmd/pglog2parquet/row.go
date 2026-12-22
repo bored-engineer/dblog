@@ -179,9 +179,6 @@ func makeRow(e pglog.Entry) (row, error) {
 	return r, nil
 }
 
-// attachParsed populates the matching structured sub-record on r and,
-// unless keepMessage is true, clears r.Message (written as NULL in Parquet)
-// to avoid duplicating the parsed payload.
 func attachParsed(r *row, e pglog.Entry, keepMessage bool) {
 	parsed := false
 	switch {
@@ -294,8 +291,6 @@ func durationMicros(d *time.Duration) *int64 {
 	return &us
 }
 
-// repairUTF8 replaces each run of bytes in e's strings that is not valid
-// UTF-8 with U+FFFD, reporting whether there were any.
 func repairUTF8(e *pglog.Entry) bool {
 	repaired := false
 	for _, f := range []*string{
