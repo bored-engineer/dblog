@@ -188,3 +188,14 @@ func TestEnterpriseAndPerconaAuditXML(t *testing.T) {
 		t.Fatalf("new XML: %+v line=%d err=%v", s.Entry(), s.Line(), s.Err())
 	}
 }
+
+func TestRDSQuotedQueryTruncation(t *testing.T) {
+	const head = "20261221 08:55:31,h,u,host,1,2,QUERY,db,"
+	const valid = `'SELECT 1\\',0,SSL`
+	for _, cut := range []string{`',0`, `'SELECT \'a\',0`, `'SELECT \'a\',1,more`} {
+		got, lines, s := scanAudit(head+cut+"\n"+head+valid+"\n", skipInvalid)
+		if s.Err() != nil || len(got) != 1 || s.Skipped() != 1 || lines[0] != 2 || got[0].Object != `'SELECT 1\\'` {
+			t.Errorf("%q: %v %+v %v", cut, lines, got, s.Err())
+		}
+	}
+}

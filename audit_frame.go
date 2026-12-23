@@ -141,7 +141,7 @@ func (s *AuditScanner) readJSONObject() error {
 		case b == ']' && arrays > 0:
 			arrays--
 		case b == '{':
-			if arrays == 0 && !precededByColon(s.buf[:len(s.buf)-1]) && s.atJSONRecord() {
+			if arrays == 0 && !precededByColon(s.buf[:len(s.buf)-1]) && (depth == 1 || s.atJSONRecord()) {
 				s.held = b
 				return errAuditRecord
 			}
@@ -230,6 +230,7 @@ func (s *AuditScanner) nextXML() (int64, error) {
 
 func (s *AuditScanner) readXMLRecord() error {
 	var quote byte
+	var literalEnd string
 	startTag := true
 	for {
 		b, err := s.readRecordByte()
@@ -237,6 +238,16 @@ func (s *AuditScanner) readXMLRecord() error {
 			return err
 		}
 		switch {
+		case literalEnd != "":
+			if b == '>' && bytes.HasSuffix(s.buf, []byte(literalEnd)) {
+				literalEnd = ""
+			}
+		case b == '<' && s.peekFold("![CDATA["):
+			literalEnd = "]]>"
+		case b == '<' && s.peekFold("!--"):
+			literalEnd = "-->"
+		case b == '<' && s.peekFold("?"):
+			literalEnd = "?>"
 		case b == '<' && s.atXMLTag("AUDIT_RECORD"):
 			// The previous record was cut short, such as by a crash.
 			s.held = b
@@ -310,7 +321,8 @@ func (s *AuditScanner) skipXML() error {
 	}
 }
 
-var xmlCharRef = regexp.MustCompile(`&#(?:[xX][0-9a-fA-F]+|[0-9]+);`)
+// Numeric references are literal text inside CDATA, comments and processing instructions.
+var xmlLiteralOrRef = regexp.MustCompile(`(?s:<!\[CDATA\[.*?\]\]>|<!--.*?-->|<\?.*?\?>)|&#(?:[xX][0-9a-fA-F]+|[0-9]+);`)
 
 func isXMLChar(r rune) bool {
 	return r == '\t' || r == '\n' || r == '\r' || r >= 0x20 && r <= 0xd7ff || r >= 0xe000 && r <= 0xfffd || r >= 0x10000 && r <= utf8.MaxRune
@@ -325,7 +337,13 @@ func repairXML(raw []byte) []byte {
 		}
 		return utf8.RuneError
 	}, raw)
-	return xmlCharRef.ReplaceAllFunc(raw, func(ref []byte) []byte {
+	if !bytes.Contains(raw, []byte("&#")) {
+		return raw
+	}
+	return xmlLiteralOrRef.ReplaceAllFunc(raw, func(ref []byte) []byte {
+		if ref[0] == '<' {
+			return ref
+		}
 		digits, base := string(ref[2:len(ref)-1]), 10
 		if digits[0] == 'x' || digits[0] == 'X' {
 			digits, base = digits[1:], 16

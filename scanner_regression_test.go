@@ -117,3 +117,13 @@ func TestSlowHeaderBoundaries(t *testing.T) {
 		t.Fatal(entries, s.Err())
 	}
 }
+
+func TestSlowUserHostComment(t *testing.T) {
+	const sql = "SELECT 1\n# User@Host: email @ example\n# User@Host: notes @ server []\n+ 2;"
+	const input = "# Time: 260101 12:00:00\n# User@Host: a[a] @ h []\nSET timestamp=1;\n" + sql + "\n" +
+		"# User@Host: b[b] @ localhost [::1]  Id: 7\nSET timestamp=2;\nSELECT 3;\n"
+	got, lines, s := scanAll(t, SlowLog, input)
+	if s.Err() != nil || len(got) != 2 || got[0].Message != sql || lines[1] != 8 || got[1].ThreadID != "7" || got[1].Message != "SELECT 3;" {
+		t.Fatalf("lines %v: %+v %v", lines, got, s.Err())
+	}
+}

@@ -358,3 +358,22 @@ func TestAuditFirstRecordDoesNotWaitForMoreInput(t *testing.T) {
 		}
 	}
 }
+
+func TestAuditRecoveryWithReorderedFields(t *testing.T) {
+	const event = `{"class":"general","event":"status","timestamp":"2026-01-01 03:04:05","general_data":{"query":"SELECT 1"}}`
+	input := "{\"broken\":1\n" + event + "\n" + jsonRecord
+	got, lines, s := scanAudit(input, skipInvalid)
+	if s.Err() != nil || s.Skipped() != 1 || len(got) != 2 || lines[0] != 2 || lines[1] != 3 || got[0].Object != "SELECT 1" {
+		t.Fatal(lines, got, s.Skipped(), s.Err())
+	}
+}
+
+func TestAuditXMLLiteralMarkup(t *testing.T) {
+	for _, sql := range []string{"SELECT '&#1;'", "SELECT '</AUDIT_RECORD>'", "SELECT '<AUDIT_RECORD>'"} {
+		in := strings.Replace(xmlRecord, "SELECT 1", "<![CDATA["+sql+"]]>", 1) + xmlOldRecord
+		got, lines, s := scanAudit(in, nil)
+		if s.Err() != nil || len(got) != 2 || lines[1] != 6 || got[0].Object != sql || got[0].Repaired {
+			t.Errorf("%q: %v %+v %v", sql, lines, got, s.Err())
+		}
+	}
+}

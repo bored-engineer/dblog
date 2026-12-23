@@ -111,9 +111,10 @@ var (
 	shortSlow     = regexp.MustCompile(`^# Query_time: +[0-9.]+ +Lock_time: +[0-9.]+ +Rows_sent: +[0-9]+ +Rows_examined: +[0-9]+(?: |$)`)
 	slowStart     = regexp.MustCompile(`^# Time:\s+` + anyStamp + `\s*$`)
 	// The general and slow logs repeat this banner after every server restart.
-	banner       = regexp.MustCompile(`^.+, Version: .+ started with:$`)
-	bannerHeader = regexp.MustCompile(`^Time\s+Id\s+Command\s+Argument$`)
-	userHost     = regexp.MustCompile(`^# User@Host:\s*(.*?)\s+Id:\s*(\d+)\s*$`)
+	banner         = regexp.MustCompile(`^.+, Version: .+ started with:$`)
+	bannerHeader   = regexp.MustCompile(`^Time\s+Id\s+Command\s+Argument$`)
+	slowUserHeader = regexp.MustCompile(`^# User@Host:\s*.*\[.*\] @ .* \[[^]]*\](?:\s+Id:\s*\d+)?\s*$`)
+	userHost       = regexp.MustCompile(`^# User@Host:\s*(.*?)\s+Id:\s*(\d+)\s*$`)
 	// The crash handler writes outside the error log format, older releases
 	// without a date.
 	crashStart = regexp.MustCompile(`^(` + rfcStamp + `|\d\d:\d\d:\d\d) UTC - (?:mysqld|mariadbd) got (?:signal|exception) .*$`)
@@ -300,9 +301,9 @@ func (s *Scanner) head(line string, h *head) (head, bool) {
 		// A second User@Host line starts a record that reuses the last
 		// time, unless it directly follows this record's "# Time:" line.
 		// Inside SQL, a comment can start with the same label. Require
-		// the server's user/host separator before splitting an open record.
+		// the full user[login] @ host [ip] form to split an open record.
 		afterTime := h != nil && h.kind == headRecord && s.recLines == 1
-		if !afterTime && strings.HasPrefix(line, "# User@Host:") && (h == nil || strings.Contains(line, " @ ")) {
+		if !afterTime && strings.HasPrefix(line, "# User@Host:") && (h == nil || slowUserHeader.MatchString(line)) {
 			return head{kind: headInherit, line: line}, true
 		}
 		fallthrough

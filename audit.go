@@ -218,7 +218,7 @@ func parseAudit(line string, loc *time.Location) (AuditEntry, bool) {
 	case strings.HasPrefix(f[8], "'"):
 		// A quoted object ends at its last closing quote, so fields appended
 		// after the return code (RDS MySQL 8.4) are preserved.
-		if q := strings.LastIndex(f[8], "',"); q >= 0 {
+		if q := strings.LastIndex(f[8], "',"); q > 0 && !escapedQuote(f[8], q) {
 			end = q + 1
 		} else if rds && !isTableEvent(f[6]) {
 			return e, false
@@ -270,6 +270,15 @@ func parseAudit(line string, loc *time.Location) (AuditEntry, bool) {
 	}
 	e.Operation, e.Database, e.Object = f[6], f[7], f[8][:end]
 	return e, e.Operation != ""
+}
+
+// A quote after an odd run of backslashes belongs to the SQL text.
+func escapedQuote(s string, at int) bool {
+	i := at
+	for i > 0 && s[i-1] == '\\' {
+		i--
+	}
+	return (at-i)%2 != 0
 }
 
 func isTableEvent(operation string) bool {
