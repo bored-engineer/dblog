@@ -45,7 +45,7 @@ func (s *CloudScanner) decodeCloudLogging(rec *cloudlog.Record) (bool, error) {
 // addAudit converts a PgAuditEntry.
 // https://cloud.google.com/sql/docs/postgres/pg-audit
 func (s *CloudScanner) addAudit(rec *cloudlog.Record) error {
-	line, repaired := rec.Line, rec.Repaired
+	line, repaired, source := rec.Line, rec.Repaired, rec.Source()
 	names := [...]string{
 		"auditType", "statementId", "substatementId", "auditClass", "command",
 		"objectType", "object", "statement", "parameter",
@@ -80,11 +80,12 @@ func (s *CloudScanner) addAudit(rec *cloudlog.Record) error {
 			return fmt.Errorf("PgAuditEntry: chunkIndex: %w", err)
 		}
 		key := strings.Join(append([]string{"audit", rec.Stream, count}, append(values[:7:7], values[9:12]...)...), "\x00")
-		c, joined, err := s.reader.AddChunk(key, index-1, total, line, repaired, *statement, *parameter)
+		c, joined, err := s.reader.AddChunk(key, index-1, total, rec, *statement, *parameter)
 		if err != nil || c == nil {
 			return err
 		}
 		*statement, *parameter, line, repaired = joined[0], joined[1], c.Line, c.Repaired
+		source = c.Source
 	}
 	// Restore the placeholders pgAudit itself writes.
 	switch *parameter {
@@ -95,7 +96,7 @@ func (s *CloudScanner) addAudit(rec *cloudlog.Record) error {
 	}
 	s.push(Entry{
 		Repaired: repaired, Timestamp: t, User: values[9], Dbname: values[10], SessionID: values[11],
-		ErrorSeverity: SeverityLog, Message: auditMessage(audit),
+		ErrorSeverity: SeverityLog, Message: auditMessage(audit), Source: newSource(source),
 	}, line)
 	return nil
 }

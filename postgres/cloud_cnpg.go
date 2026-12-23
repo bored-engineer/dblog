@@ -13,7 +13,7 @@ import (
 // NewCloudNativePGScanner returns a [CloudScanner] for CloudNativePG
 // container logs, which hold csvlog columns under "record".
 func NewCloudNativePGScanner(r io.Reader) *CloudScanner {
-	return newCloudScanner(r, cloudSource{cloudlog.Plain, (*CloudScanner).decodeCloudNativePG}, nil)
+	return newCloudScanner(r, cloudSource{cloudlog.CloudNativePG, (*CloudScanner).decodeCloudNativePG}, nil)
 }
 
 func (s *CloudScanner) decodeCloudNativePG(rec *cloudlog.Record) (bool, error) {
@@ -26,6 +26,7 @@ func (s *CloudScanner) decodeCloudNativePG(rec *cloudlog.Record) (bool, error) {
 		return false, err
 	}
 	e.Repaired = rec.Repaired
+	e.Source = newSource(rec.Source())
 	s.push(e, rec.Line)
 	return true, nil
 }

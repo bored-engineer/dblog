@@ -97,6 +97,10 @@ func fill(v reflect.Value) {
 		if f.Kind() == reflect.Pointer {
 			f.Set(reflect.New(f.Type().Elem()))
 			f = f.Elem()
+			if f.Kind() == reflect.Struct {
+				fill(f)
+				continue
+			}
 		}
 		if f.Kind() == reflect.Bool {
 			f.SetBool(true)
@@ -136,7 +140,7 @@ func TestRoundTripEveryColumn(t *testing.T) {
 func TestLongTextBounds(t *testing.T) {
 	big := strings.Repeat("SELECT 1; -- padding ", 10000)
 	checkLongText(t, ErrorRow{Message: big, Raw: big}, ErrorWriterOptions(), len(big))
-	checkLongText(t, GeneralRow{Message: big, Raw: big}, GeneralWriterOptions(), len(big))
+	checkLongText(t, GeneralRow{Message: big, Raw: big, Source: &Source{Attributes: big}}, GeneralWriterOptions(), len(big))
 	checkLongText(t, SlowRow{Message: big, Raw: big, Extra: big}, SlowWriterOptions(), len(big))
 	checkLongText(t, AuditRow{Object: big, Query: big, Raw: big, ExtraFields: big, ConnectionAttributes: big}, AuditWriterOptions(), len(big))
 }

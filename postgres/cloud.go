@@ -168,7 +168,8 @@ type cloudText struct {
 // cloudPending is an entry that later records may add to.
 type cloudPending struct {
 	cloudText
-	scan TextScanner
+	scan   TextScanner
+	source *cloudlog.Source
 	// lineNum is the %l of the last prefixed line.
 	lineNum int64
 }
@@ -223,7 +224,7 @@ func (s *CloudScanner) addText(t cloudText) (bool, error) {
 		}
 		s.emit(i)
 	}
-	p := &cloudPending{cloudText: t, lineNum: e.LineNum}
+	p := &cloudPending{cloudText: t, lineNum: e.LineNum, source: t.Source()}
 	p.scan = TextScanner{pending: e, field: &e.Message, recBytes: len(first)}
 	s.pending = append(s.pending, p)
 	return s.extend(len(s.pending)-1, t, rest, more)
@@ -295,6 +296,7 @@ func (s *CloudScanner) emit(i int) {
 	finishTextEntry(e)
 	fillEntry(e, p.extra)
 	e.Repaired = p.Repaired
+	e.Source = newSource(p.source)
 	s.push(*e, p.Line)
 }
 

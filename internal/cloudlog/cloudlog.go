@@ -10,6 +10,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/bored-engineer/dblog/internal/nulskip"
@@ -17,6 +18,7 @@ import (
 
 // Service describes the envelopes of one log service.
 type Service struct {
+	name string
 	// lists names the arrays of records in API responses.
 	lists []string
 	// text reports whether files that are not JSON hold exported events.
@@ -24,10 +26,9 @@ type Service struct {
 	// decode completes rec from its Fields. It returns false for objects that
 	// need no attention, such as the first chunks of a record.
 	decode func(r *Reader, rec *Record) (bool, error)
+	// describe fills s from the fields of rec, and a with those left over.
+	describe func(rec *Record, a attributes, s *Source)
 }
-
-// Plain reads objects without interpreting them.
-var Plain = &Service{decode: func(*Reader, *Record) (bool, error) { return true, nil }}
 
 // Record is one log record. It may not belong to a database.
 type Record struct {
@@ -56,16 +57,40 @@ type Record struct {
 	// Values are the fields of an Azure record. Keys are in lower case,
 	// without the suffix that denotes their type.
 	Values map[string]string
+	// used holds the keys of Values that have been read.
+	used    map[string]bool
+	service *Service
+	// header holds the fields of the envelope around a list of records.
+	header map[string]json.RawMessage
+	// properties are the fields of an Azure record that has them apart.
+	properties map[string]json.RawMessage
+	exportTime time.Time
+	source     *Source
 }
 
-// Value returns the first of the named Values that is not empty.
+// Value returns the first of the named Values that is not empty, and leaves it
+// out of the attributes of the record.
 func (rec *Record) Value(keys ...string) string {
+	key, v := rec.lookup(keys)
+	if v != "" {
+		rec.used[key] = true
+	}
+	return v
+}
+
+// Peek is like Value, but keeps the attribute.
+func (rec *Record) Peek(keys ...string) string {
+	_, v := rec.lookup(keys)
+	return v
+}
+
+func (rec *Record) lookup(keys []string) (key, value string) {
 	for _, key := range keys {
 		if v := rec.Values[key]; v != "" {
-			return v
+			return key, v
 		}
 	}
-	return ""
+	return "", ""
 }
 
 // Wrap adds the position of the record to an error in its contents.
@@ -127,7 +152,7 @@ func (r *Reader) Next() (*Record, error) {
 			r.broken = err
 			return nil, err
 		}
-		rec := &Record{Line: line, offset: offset}
+		rec := &Record{Line: line, offset: offset, service: r.service, header: r.objects.Header}
 		ok, err := r.decode(rec, raw)
 		r.objects.Trim()
 		if err != nil {
@@ -219,9 +244,11 @@ type Chunks struct {
 	Line int64
 	// Repaired is set if any piece had malformed Unicode.
 	Repaired bool
-	key      string
-	size     int
-	parts    map[int64][]string
+	// Source describes the first piece in the file.
+	Source *Source
+	key    string
+	size   int
+	parts  map[int64][]string
 }
 
 // maxChunked limits how many incomplete records are kept.
@@ -230,14 +257,14 @@ const maxChunked = 1000
 // AddChunk stores the piece with a zero-based index and, once all of them are
 // there, returns their fields joined in order. Pieces with the same key must
 // have the same total.
-func (r *Reader) AddChunk(key string, index, total, line int64, repaired bool, fields ...string) (*Chunks, []string, error) {
+func (r *Reader) AddChunk(key string, index, total int64, rec *Record, fields ...string) (*Chunks, []string, error) {
 	if index < 0 || index >= total {
 		return nil, nil, fmt.Errorf("invalid chunk %d of %d", index, total)
 	}
 	i := slices.IndexFunc(r.chunks, func(c *Chunks) bool { return c.key == key })
 	if i < 0 {
 		i = len(r.chunks)
-		r.chunks = append(r.chunks, &Chunks{key: key, Line: line, parts: make(map[int64][]string)})
+		r.chunks = append(r.chunks, &Chunks{key: key, Line: rec.Line, Source: rec.Source(), parts: make(map[int64][]string)})
 	}
 	c := r.chunks[i]
 	if _, ok := c.parts[index]; !ok {
@@ -246,7 +273,7 @@ func (r *Reader) AddChunk(key string, index, total, line int64, repaired bool, f
 			c.size += len(f)
 		}
 	}
-	c.Repaired = c.Repaired || repaired
+	c.Repaired = c.Repaired || rec.Repaired
 	if int64(len(c.parts)) == total {
 		r.chunks = slices.Delete(r.chunks, i, i+1)
 		joined := make([]string, len(fields))

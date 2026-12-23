@@ -57,6 +57,19 @@ type Row struct {
 	StatementLog     *StatementLog `parquet:"statement_log,optional"`
 	Connection       *Connection   `parquet:"connection,optional"`
 	Event            *Event        `parquet:"event,optional"`
+	Source           *Source       `parquet:"source,optional"`
+}
+
+// Source holds what a log service recorded about a record. It is null for
+// records that were not read from a cloud export.
+type Source struct {
+	Service       string    `parquet:"service,dict"`
+	Server        string    `parquet:"server,optional,dict"`
+	EventID       string    `parquet:"event_id,optional"`
+	Timestamp     time.Time `parquet:"timestamp,optional,timestamp(microsecond:utc),delta"`
+	IngestionTime time.Time `parquet:"ingestion_time,optional,timestamp(microsecond:utc),delta"`
+	// Attributes is a JSON object.
+	Attributes string `parquet:"attributes,optional,dict"`
 }
 
 // PGAudit holds parsed pgAudit fields nested under Row.PGAudit.
@@ -220,6 +233,7 @@ var longTextColumns = [][]string{
 	{"statement_log", "sql"},
 	{"statement_log", "parameters", "list", "element", "value"},
 	{"statement_log", "prepared_sql"},
+	{"source", "attributes"},
 }
 
 // WriterOptions returns the standard parquet-go writer options for Row.
@@ -307,6 +321,9 @@ func NewRow(e postgres.Entry, file string, line int64, opts Options) (Row, bool,
 	if !e.SessionStart.IsZero() {
 		t := e.SessionStart
 		r.SessionStart = &t
+	}
+	if e.Source != nil {
+		r.Source = (*Source)(e.Source)
 	}
 	attachParsed(&r, e, opts.KeepMessage)
 	return r, repaired, nil
@@ -462,7 +479,14 @@ func durationMicros(d *time.Duration) *int64 {
 
 func repairUTF8(e *postgres.Entry) bool {
 	repaired := false
+	var source postgres.Source
+	if e.Source != nil {
+		// The caller keeps the original.
+		source = *e.Source
+		e.Source = &source
+	}
 	for _, f := range []*string{
+		&source.Service, &source.Server, &source.EventID, &source.Attributes,
 		&e.User, &e.Dbname, &e.RemoteHost, &e.SessionID, &e.PS, &e.VXID,
 		&e.ErrorSeverity, &e.StateCode, &e.Message, &e.Detail, &e.Hint,
 		&e.InternalQuery, &e.Context, &e.Statement, &e.FuncName, &e.FileName,

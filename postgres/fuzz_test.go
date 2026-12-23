@@ -26,6 +26,9 @@ func checkEntry(t *testing.T, e Entry) {
 	if !e.SessionStart.IsZero() && e.SessionStart.Location() != time.UTC {
 		t.Fatalf("bad session start %v", e.SessionStart)
 	}
+	if e.Source != nil && e.Source.Attributes != "" && !json.Valid([]byte(e.Source.Attributes)) {
+		t.Fatalf("bad attributes %q", e.Source.Attributes)
+	}
 	b, err := json.Marshal(e)
 	if err != nil {
 		t.Fatal(err)

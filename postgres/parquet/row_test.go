@@ -166,6 +166,7 @@ func TestSkipLongTextStatistics(t *testing.T) {
 			Context:       big,
 			Statement:     big,
 			Backtrace:     big,
+			Source:        &Source{Service: "cloudwatch", Attributes: big},
 			PGAudit: &PGAudit{
 				AuditType: pgaudit.AuditTypeSession,
 				Class:     pgaudit.ClassRead,
@@ -200,7 +201,7 @@ func TestSkipLongTextStatistics(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 20 rows x 17 columns x 200 KiB ≈ 66 MiB raw, highly compressible with zstd.
+	// 20 rows x 18 columns x 200 KiB ≈ 70 MiB raw, highly compressible with zstd.
 	// Without SkipPageStatistics+SkipPageBounds, uncompressed bounds alone exceed
 	// tens of megabytes; with them, the entire file is well under 1 MiB.
 	if buf.Len() >= len(big) {

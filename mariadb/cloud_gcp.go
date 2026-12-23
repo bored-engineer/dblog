@@ -91,12 +91,12 @@ func (s *CloudAuditScanner) decodeCloudLogging(rec *cloudlog.Record) (bool, erro
 	line, raw := rec.Line, rec.Raw
 	if total > 1 {
 		key := fmt.Sprintf("%s\x00%d\x00%d\x00%s\x00%d", rec.Stream, e.ConnectionID, e.QueryID, e.Operation, total)
-		c, joined, err := s.reader.AddChunk(key, index-1, total, line, rec.Repaired, e.Object, raw+"\n")
+		c, joined, err := s.reader.AddChunk(key, index-1, total, rec, e.Object, raw+"\n")
 		if err != nil || c == nil {
 			return err == nil, err
 		}
 		e.Object, raw = joined[0], strings.TrimSuffix(joined[1], "\n")
-		e.Repaired, line = c.Repaired, c.Line
+		e.Repaired, line, e.Source = c.Repaired, c.Line, newSource(c.Source)
 	}
 	s.add(e, rec, raw, line)
 	return true, nil

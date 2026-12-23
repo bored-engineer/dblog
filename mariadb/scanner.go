@@ -62,6 +62,8 @@ type Entry struct {
 	Raw string
 	// Repaired reports malformed Unicode replaced while decoding JSON.
 	Repaired bool
+	// Source is set by [CloudScanner].
+	Source *Source
 	// SourceFile and SourceLine refer to MySQL server code.
 	ErrSymbol  string
 	SQLState   string

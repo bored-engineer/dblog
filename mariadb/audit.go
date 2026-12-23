@@ -69,6 +69,8 @@ type AuditEntry struct {
 	// AmbiguousJSON marks JSON events missing the audit identifiers that
 	// distinguish them from application logs.
 	AmbiguousJSON bool
+	// Source is set by [CloudAuditScanner].
+	Source *Source
 }
 
 // AuditScanner reads MariaDB server_audit CSV, RDS/Aurora audit CSV,

@@ -69,6 +69,21 @@ Every row carries `log_file`, `log_line` (1-based physical line in the decompres
 
 These columns are parsed from English messages only. Logs written with another `lc_messages` keep their translated text in `message`, although severities and field labels are still recognized. Set `lc_messages = 'C'` to populate them.
 
+### Source columns
+
+For logs exported from a log service, the optional struct column `source` holds what the service recorded besides the log text. It is null for other logs.
+
+| Column | Contents |
+| --- | --- |
+| `source.service` | `cloudwatch`, `cloud-logging`, `azure-monitor` or `cloudnativepg` |
+| `source.server` | The database server: the CloudWatch log stream, the `database_id` or `instance_id` label of the Google Cloud resource, the Azure resource ID, or the CloudNativePG pod |
+| `source.event_id` | The service's ID for the event |
+| `source.timestamp` | The time the service gave the event |
+| `source.ingestion_time` | The time the service received it |
+| `source.attributes` | JSON object of the service's other fields, under their original names, such as the log group, resource labels or category |
+
+A record made up of several events has the values of the first one. Fields that are missing or empty in the export are left out, as are page tokens. The files of a CloudWatch Logs export task hold only the timestamp; `log_file` has their path, which includes the log stream. In CloudWatch and Google Cloud API responses, fields that follow the list of events are not read.
+
 When a message is parsed into one of these structs, `message` is set to `NULL` by default to avoid duplicating the payload (and `detail` is also set to `NULL` when fully parsed into `statement_log.parameters` or `statement_log.prepared_sql`); pass `--keep-message` to retain them. Failed connections and `event` rows always keep `message`, as their structs do not hold all of it.
 
 ```sql

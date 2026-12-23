@@ -53,6 +53,11 @@ func compareEntries[E any](t *testing.T, name string, got, want []E) {
 		t.Errorf("%s: got %d entries, want %d", name, len(got), len(want))
 	}
 	for i := range min(len(got), len(want)) {
+		source := reflect.ValueOf(&got[i]).Elem().FieldByName("Source")
+		if source.IsNil() {
+			t.Fatalf("%s: entry %d has no source", name, i)
+		}
+		source.SetZero()
 		if !reflect.DeepEqual(got[i], want[i]) {
 			t.Errorf("%s: entry %d:\n got %+v\nwant %+v", name, i, got[i], want[i])
 			return
@@ -251,7 +256,7 @@ func TestCloudLoggingAudit(t *testing.T) {
 	if e.Raw+"\n" != log[:len(e.Raw)+1] {
 		t.Errorf("raw %q", e.Raw)
 	}
-	e.Raw = ""
+	e.Raw, e.Source = "", nil
 	if want := (AuditEntry{
 		Timestamp: time.Date(2026, 7, 18, 3, 10, 56, 163603000, time.UTC), Username: "root", PrivUser: "admin", Host: "localhost", ConnectionID: 750, QueryID: 26763,
 		Operation: "select", Class: "activity", Database: "test", Object: "select * from test.t4", ExtraFields: "test.t4,test.t5", ReturnCode: 1146,
@@ -343,6 +348,9 @@ func FuzzCloudScanner(f *testing.F) {
 					if s.Line() < 1 || s.Line() > limit {
 						t.Fatalf("line %d of %q", s.Line(), input)
 					}
+					if a := s.Entry().Source.Attributes; a != "" && !json.Valid([]byte(a)) {
+						t.Fatalf("attributes %q of %q", a, input)
+					}
 				}
 				if skip && s.Err() != nil {
 					t.Fatal(s.Err())
@@ -354,6 +362,9 @@ func FuzzCloudScanner(f *testing.F) {
 					if s.Line() < 1 || s.Line() > limit {
 						t.Fatalf("line %d of %q", s.Line(), input)
 					}
+					if a := s.Entry().Source.Attributes; a != "" && !json.Valid([]byte(a)) {
+						t.Fatalf("attributes %q of %q", a, input)
+					}
 				}
 				if skip && s.Err() != nil {
 					t.Fatal(s.Err())
@@ -361,4 +372,33 @@ func FuzzCloudScanner(f *testing.F) {
 			}
 		}
 	})
+}
+
+func TestCloudSource(t *testing.T) {
+	var events []string
+	for i, m := range []string{
+		"# Time: 2026-07-18T03:10:56Z", "# User@Host: a[a] @ localhost []  Id: 1", "# Query_time: 1 Lock_time: 0 Rows_sent: 1 Rows_examined: 1\nSELECT 1;",
+		"# Time: 2026-07-18T03:10:57Z\n# User@Host: a[a] @ localhost []  Id: 1\n# Query_time: 1 Lock_time: 0 Rows_sent: 1 Rows_examined: 1", "SELECT 2;",
+	} {
+		b, _ := json.Marshal(m)
+		events = append(events, fmt.Sprintf(`{"eventId":"%d","logStreamName":"db","message":%s}`, i, b))
+	}
+	got, _ := cloudCollect[Entry](t, NewCloudWatchScanner(strings.NewReader(`{"events":[`+strings.Join(events, ",")+`]}`), SlowLog))
+	if len(got) != 2 || got[0].Source.EventID != "0" || got[1].Source.EventID != "3" || got[1].Source.Server != "db" {
+		t.Errorf("%+v", got)
+	}
+
+	slow, _ := cloudCollect[Entry](t, NewAzureMonitorScanner(strings.NewReader(
+		`{"time":"2026-07-18T03:10:57Z","resourceId":"/S","properties":{"event_class":"slow_log","query_time":"1","sql_text":"SELECT 1"}}`)))
+	if want := (Source{Service: "azure-monitor", Server: "/S", Timestamp: time.Date(2026, 7, 18, 3, 10, 57, 0, time.UTC),
+		Attributes: `{"properties":{"event_class":"slow_log"},"resourceId":"/S"}`}); len(slow) != 1 || *slow[0].Source != want {
+		t.Errorf("%+v", slow)
+	}
+
+	audit, _ := cloudCollect[AuditEntry](t, NewCloudLoggingAuditScanner(strings.NewReader(
+		`{"insertId":"1","protoPayload":{"request":{"@type":".MysqlAuditEntry","date":"2026-07-18T03:10:56Z","cmd":"select","query":"a","chunkCount":2,"chunkIndex":1}}}`+
+			`{"insertId":"2","protoPayload":{"request":{"@type":".MysqlAuditEntry","date":"2026-07-18T03:10:56Z","cmd":"select","query":"b","chunkCount":2,"chunkIndex":2}}}`)))
+	if len(audit) != 1 || audit[0].Source.EventID != "1" || audit[0].Object != "ab" {
+		t.Errorf("%+v", audit)
+	}
 }

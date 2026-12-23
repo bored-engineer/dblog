@@ -379,6 +379,12 @@ func TestCloudMatchesTextScanner(t *testing.T) {
 			"azure":  NewAzureMonitorScanner(strings.NewReader(envelope(`{"records":[`, `{"properties":{"message":%s}}`, `]}`, "", events))),
 		} {
 			got, err := collect(s)
+			for i := range got {
+				if got[i].Source == nil {
+					t.Fatalf("%s in %s: entry %d has no source", path, name, i)
+				}
+				got[i].Source = nil
+			}
 			if err != nil || !slices.Equal(got, want) {
 				t.Errorf("%s in %s: got %d entries, want %d, err %v", path, name, len(got), len(want), err)
 				for i := range min(len(got), len(want)) {
@@ -394,4 +400,41 @@ func TestCloudMatchesTextScanner(t *testing.T) {
 		t.Fatal("no captured logs")
 	}
 	t.Logf("compared %d logs", tested)
+}
+
+func TestCloudSource(t *testing.T) {
+	event := func(id, stream, message string) string {
+		return fmt.Sprintf(`{"eventId":%q,"logStreamName":%q,"timestamp":1784344256000,"message":%s}`, id, stream, quote(message))
+	}
+	log := `{"events":[` + strings.Join([]string{
+		event("1", "a", rdsEvents[0]), event("2", "b", rdsEvents[2]), event("3", "a", rdsEvents[1]),
+	}, ",") + `]}`
+	got, err := collect(NewCloudWatchScanner(strings.NewReader(log)))
+	if err != nil || len(got) != 2 {
+		t.Fatal(got, err)
+	}
+	for _, e := range got {
+		// The STATEMENT line does not replace the source of its entry.
+		want := map[string]string{"a": "1", "b": "2"}[e.Source.Server]
+		if e.Source.Service != "cloudwatch" || e.Source.EventID != want || e.Source.Timestamp.Unix() != 1784344256 {
+			t.Errorf("%+v", e.Source)
+		}
+	}
+
+	// A code that is not a SQLSTATE has no field, so it stays an attribute.
+	log = `{"properties":{"timestamp":"2026-07-18 03:10:56 UTC","processId":1334,"sqlerrcode":"%s","message":` + quote(rdsEvents[0]) + `}}`
+	for code, want := range map[string]string{"22012": "", "bad": `{"properties":{"sqlerrcode":"bad"}}`} {
+		got, err := collect(NewAzureMonitorScanner(strings.NewReader(fmt.Sprintf(log, code))))
+		if err != nil || len(got) != 1 || got[0].Source.Attributes != want {
+			t.Errorf("%s: %+v %v", code, got, err)
+		}
+	}
+	got, err = collect(NewCloudNativePGScanner(strings.NewReader(cnpgRecord)))
+	if err != nil || len(got) != 1 || got[0].Source.Attributes != `{"level":"info","logger":"postgres","logging_pod":"c-1","msg":"record"}` || got[0].Source.Server != "c-1" || got[0].Source.Timestamp.UnixMilli() != 1500 {
+		t.Errorf("%+v %v", got, err)
+	}
+	got, err = collect(NewTextScanner(strings.NewReader(rdsEvents[0])))
+	if err != nil || len(got) != 1 || got[0].Source != nil {
+		t.Errorf("%+v %v", got, err)
+	}
 }

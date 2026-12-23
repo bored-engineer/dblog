@@ -40,7 +40,7 @@ func TestCloudDirectory(t *testing.T) {
 	}
 	for _, path := range []string{filepath.Join(objects, "000000"), filepath.Join(dir, "events.json")} {
 		rows, err := parquet.ReadFile[mysqlparquet.GeneralRow](path + ".mysql_general.parquet")
-		if err != nil || len(rows) != 1 || rows[0].Message != "SELECT 1,\n2" || rows[0].Line != 1 {
+		if err != nil || len(rows) != 1 || rows[0].Message != "SELECT 1,\n2" || rows[0].Source == nil || rows[0].Source.Service != "cloudwatch" || rows[0].Line != 1 {
 			t.Errorf("%s: %+v %v", path, rows, err)
 		}
 	}
@@ -59,7 +59,7 @@ func TestCloudAuditAndSlow(t *testing.T) {
 		t.Fatal(err, out)
 	}
 	rows, err := parquet.ReadFile[mysqlparquet.AuditRow](audit + ".mysql_audit.parquet")
-	if err != nil || len(rows) != 1 || rows[0].Object != "SELECT 1" || !strings.HasPrefix(rows[0].Raw, "{") {
+	if err != nil || len(rows) != 1 || rows[0].Source == nil || rows[0].Source.Service != "cloud-logging" || rows[0].Object != "SELECT 1" || !strings.HasPrefix(rows[0].Raw, "{") {
 		t.Errorf("%+v %v", rows, err)
 	}
 	if _, err := os.Stat(audit); !os.IsNotExist(err) {

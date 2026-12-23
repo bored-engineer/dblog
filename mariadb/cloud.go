@@ -210,18 +210,26 @@ type cloudMark struct {
 	out, physical int64
 	// each is set if every line of the event is on a physical line of its own.
 	each bool
+	// source is set for events that can start a record.
+	source *cloudlog.Source
 }
 
-func (c *cloudStream) physical(line int64) int64 {
+// physical returns the input line of a line of text, and the event it is from.
+func (c *cloudStream) physical(line int64) (int64, *cloudlog.Source) {
 	i, ok := slices.BinarySearchFunc(c.marks, line, func(m cloudMark, line int64) int { return int(m.out - line) })
 	if !ok {
 		i--
 	}
-	m := c.marks[max(i, 0)]
-	if m.each {
-		return m.physical + line - m.out
+	i = max(i, 0)
+	m := c.marks[i]
+	for m.source == nil && i > 0 {
+		i--
+		m.source = c.marks[i].source
 	}
-	return m.physical
+	if m.each {
+		return m.physical + line - m.out, m.source
+	}
+	return m.physical, m.source
 }
 
 // maxStreams limits how many logs have their state kept.
@@ -242,7 +250,7 @@ func (s *CloudScanner) addText(rec *cloudlog.Record) error {
 	}
 	c := s.streams[i]
 	c.scan.Location = s.Location
-	first := true
+	first, starts := true, c.lines == 0
 	for line := range strings.SplitSeq(text, "\n") {
 		line = strings.TrimSuffix(line, "\r")
 		if c.head == nil || c.head.kind == headBanner {
@@ -259,7 +267,7 @@ func (s *CloudScanner) addText(rec *cloudlog.Record) error {
 					return err
 				}
 			}
-			c.head, c.recLines = &next, 0
+			c.head, c.recLines, starts = &next, 0, true
 		}
 		c.recLines++
 		first = false
@@ -272,7 +280,11 @@ func (s *CloudScanner) addText(rec *cloudlog.Record) error {
 		c.text.WriteByte('\n')
 	}
 	c.text.WriteString(text)
-	c.marks = append(c.marks, cloudMark{c.lines + 1, rec.Line, rec.Exported})
+	mark := cloudMark{out: c.lines + 1, physical: rec.Line, each: rec.Exported}
+	if starts {
+		mark.source = rec.Source()
+	}
+	c.marks = append(c.marks, mark)
 	c.lines += int64(strings.Count(text, "\n")) + 1
 	c.repaired = c.repaired || rec.Repaired
 	if c.head == nil {
@@ -319,7 +331,9 @@ func (s *CloudScanner) flush(c *cloudStream) error {
 	for c.scan.Scan() {
 		e := c.scan.Entry()
 		e.Repaired = c.repaired
-		s.push(e, c.physical(c.scan.Line()))
+		line, source := c.physical(c.scan.Line())
+		e.Source = newSource(source)
+		s.push(e, line)
 	}
 	s.skipped += c.scan.skipped - before
 	err := c.scan.err
@@ -353,6 +367,9 @@ func newCloudAuditScanner(r io.Reader, service *cloudlog.Service, decode func(*C
 
 func (s *CloudAuditScanner) add(e AuditEntry, rec *cloudlog.Record, raw string, line int64) {
 	e.Repaired = e.Repaired || rec.Repaired || !utf8.ValidString(raw)
+	if e.Source == nil {
+		e.Source = newSource(rec.Source())
+	}
 	if s.KeepRaw {
 		e.Raw = raw
 	}

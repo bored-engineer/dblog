@@ -62,4 +62,6 @@ type Entry struct {
 	QueryID          int64
 	Backtrace        string // Stderr only.
 	LocalHost        string // Stderr (%L) only.
+	// Source is set by [CloudScanner]. It is not part of the jsonlog format.
+	Source *Source
 }

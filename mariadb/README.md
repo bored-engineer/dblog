@@ -56,6 +56,21 @@ A record can take up several events, and take its time or database from the one 
 
 Azure exports parsed fields instead of log text. `timestamp` is the time a slow query started, where MySQL's own log has the time it ended. It truncates SQL text to 2,048 characters. For Google Cloud audit events, `operation` is the SQL command, `object` the statement, and `extra_fields` the tables it used.
 
+#### Source columns
+
+For logs exported from a log service, the optional struct column `source` holds what the service recorded besides the log text. It is null for other logs.
+
+| Column | Contents |
+| --- | --- |
+| `source.service` | `cloudwatch`, `cloud-logging` or `azure-monitor` |
+| `source.server` | The database server: the CloudWatch log stream, the `database_id` or `instance_id` label of the Google Cloud resource, or the Azure resource ID |
+| `source.event_id` | The service's ID for the event |
+| `source.timestamp` | The time the service gave the event |
+| `source.ingestion_time` | The time the service received it |
+| `source.attributes` | JSON object of the service's other fields, under their original names, such as the log group, resource labels or category |
+
+A record made up of several events has the values of the first one. Fields that are missing or empty in the export are left out, as are page tokens. The files of a CloudWatch Logs export task hold only the timestamp; `log_file` has their path, which includes the log stream. In CloudWatch and Google Cloud API responses, fields that follow the list of events are not read.
+
 ```sql
 -- Slowest queries
 SELECT timestamp, user_host, database, query_time_us, message

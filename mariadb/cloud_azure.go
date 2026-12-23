@@ -84,6 +84,7 @@ func (s *CloudScanner) addAzureSlow(rec *cloudlog.Record) (bool, error) {
 		}
 	}
 	e.Extra = cloudJSON(extra)
+	e.Source = newSource(rec.Source())
 	s.push(e, rec.Line)
 	return true, nil
 }

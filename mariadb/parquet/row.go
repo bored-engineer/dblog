@@ -30,6 +30,7 @@ type ErrorRow struct {
 	Priority   *int32    `parquet:"prio,dict"`
 	File       string    `parquet:"log_file,dict"`
 	Line       int64     `parquet:"log_line,delta"`
+	Source     *Source   `parquet:"source,optional"`
 }
 
 // GeneralRow is the Parquet schema for .mysql_general.parquet files.
@@ -41,6 +42,7 @@ type GeneralRow struct {
 	Raw       string    `parquet:"raw,optional"`
 	File      string    `parquet:"log_file,dict"`
 	Line      int64     `parquet:"log_line,delta"`
+	Source    *Source   `parquet:"source,optional"`
 }
 
 // SlowRow is the Parquet schema for .mysql_slow.parquet files.
@@ -73,6 +75,7 @@ type SlowRow struct {
 	Raw                  string    `parquet:"raw,optional"`
 	File                 string    `parquet:"log_file,dict"`
 	Line                 int64     `parquet:"log_line,delta"`
+	Source               *Source   `parquet:"source,optional"`
 }
 
 // AuditRow is the Parquet schema for .mysql_audit.parquet files.
@@ -108,6 +111,19 @@ type AuditRow struct {
 	Raw                  string    `parquet:"raw,optional"`
 	File                 string    `parquet:"log_file,dict"`
 	Line                 int64     `parquet:"log_line,delta"`
+	Source               *Source   `parquet:"source,optional"`
+}
+
+// Source holds what a log service recorded about a record. It is null for
+// records that were not read from a cloud export.
+type Source struct {
+	Service       string    `parquet:"service,dict"`
+	Server        string    `parquet:"server,optional,dict"`
+	EventID       string    `parquet:"event_id,optional"`
+	Timestamp     time.Time `parquet:"timestamp,optional,timestamp(microsecond:utc),delta"`
+	IngestionTime time.Time `parquet:"ingestion_time,optional,timestamp(microsecond:utc),delta"`
+	// Attributes is a JSON object.
+	Attributes string `parquet:"attributes,optional,dict"`
 }
 
 // Options controls conversion from mariadb.Entry to Parquet rows.
@@ -163,6 +179,7 @@ func baseWriterOptions(filters goparquet.WriterOption, longText ...string) []gop
 		goparquet.MaxRowsPerRowGroup(128 * 1024),
 		filters,
 	}
+	opts = append(opts, goparquet.SkipPageStatistics("source", "attributes"), goparquet.SkipPageBounds("source", "attributes"))
 	for _, name := range longText {
 		opts = append(opts, goparquet.SkipPageStatistics(name), goparquet.SkipPageBounds(name))
 	}
@@ -199,6 +216,7 @@ func NewErrorRow(e mariadb.Entry, file string, line int64, opts Options) (ErrorR
 	repaired := repairUTF8(
 		&file, &e.ThreadID, &e.Severity, &e.Code, &e.Component, &e.UserHost, &e.Message, &e.Raw,
 		&e.ErrSymbol, &e.SQLState, &e.SourceFile, &e.Function) || e.Repaired
+	source := newSource(e.Source, &repaired)
 	return ErrorRow{
 		Timestamp:  e.Timestamp,
 		ThreadID:   e.ThreadID,
@@ -216,6 +234,7 @@ func NewErrorRow(e mariadb.Entry, file string, line int64, opts Options) (ErrorR
 		Priority:   e.Priority,
 		File:       file,
 		Line:       line,
+		Source:     source,
 	}, repaired
 }
 
@@ -227,6 +246,7 @@ func NewGeneralRow(e mariadb.Entry, file string, line int64, opts Options) (Gene
 		e.Raw = ""
 	}
 	repaired := repairUTF8(&file, &e.Command, &e.Message, &e.Raw)
+	source := newSource(e.Source, &repaired)
 	return GeneralRow{
 		Timestamp: e.Timestamp,
 		ThreadID:  parseThreadID(e.ThreadID),
@@ -235,6 +255,7 @@ func NewGeneralRow(e mariadb.Entry, file string, line int64, opts Options) (Gene
 		Raw:       e.Raw,
 		File:      file,
 		Line:      line,
+		Source:    source,
 	}, repaired
 }
 
@@ -246,6 +267,7 @@ func NewSlowRow(e mariadb.Entry, file string, line int64, opts Options) (SlowRow
 		e.Raw = ""
 	}
 	repaired := repairUTF8(&file, &e.Command, &e.UserHost, &e.Database, &e.Extra, &e.Message, &e.Raw)
+	source := newSource(e.Source, &repaired)
 	return SlowRow{
 		Timestamp:            e.Timestamp,
 		ThreadID:             parseThreadID(e.ThreadID),
@@ -275,6 +297,7 @@ func NewSlowRow(e mariadb.Entry, file string, line int64, opts Options) (SlowRow
 		Raw:                  e.Raw,
 		File:                 file,
 		Line:                 line,
+		Source:               source,
 	}, repaired
 }
 
@@ -286,6 +309,7 @@ func NewAuditRow(e mariadb.AuditEntry, file string, line int64) (AuditRow, bool)
 		&file, &e.ServerHost, &e.Username, &e.Host, &e.Operation, &e.Database, &e.Object, &e.ExtraFields,
 		&e.Class, &e.SQLCommand, &e.IP, &e.OSUser, &e.ProxyUser, &e.PrivUser, &e.LoginUser, &e.Query,
 		&e.ConnectionAttributes, &e.ServerVersion, &e.OSVersion, &e.Raw) || e.Repaired
+	source := newSource(e.Source, &repaired)
 	return AuditRow{
 		Timestamp:            e.Timestamp,
 		ServerHost:           e.ServerHost,
@@ -318,7 +342,20 @@ func NewAuditRow(e mariadb.AuditEntry, file string, line int64) (AuditRow, bool)
 		Raw:                  e.Raw,
 		File:                 file,
 		Line:                 line,
+		Source:               source,
 	}, repaired
+}
+
+// newSource copies s, as it can be shared between entries.
+func newSource(s *mariadb.Source, repaired *bool) *Source {
+	if s == nil {
+		return nil
+	}
+	c := *s
+	if repairUTF8(&c.Service, &c.Server, &c.EventID, &c.Attributes) {
+		*repaired = true
+	}
+	return (*Source)(&c)
 }
 
 func parseThreadID(s string) *int64 {

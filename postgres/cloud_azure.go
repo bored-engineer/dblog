@@ -40,11 +40,13 @@ func (s *CloudScanner) decodeAzureMonitor(rec *cloudlog.Record) (bool, error) {
 		Statement:   rec.Value("query", "statement"),
 		BackendType: rec.Value("backendtype", "backend_type"),
 	}
-	if code := rec.Value("sqlerrcode", "sqlerrorcode"); isSQLState(code) {
-		extra.StateCode = code
+	if isSQLState(rec.Peek("sqlerrcode", "sqlerrorcode")) {
+		extra.StateCode = rec.Value("sqlerrcode", "sqlerrorcode")
 	}
-	if pid, err := strconv.ParseInt(rec.Value("processid"), 10, 32); err == nil {
+	if pid, err := strconv.ParseInt(rec.Peek("processid"), 10, 32); err == nil {
+		rec.Value("processid")
 		extra.Pid = int32(pid)
 	}
+	rec.Value("timestamp") // The text has it too.
 	return s.addText(cloudText{Record: rec, extra: extra})
 }
