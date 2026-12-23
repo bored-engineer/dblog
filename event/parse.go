@@ -264,7 +264,7 @@ func parsePID(s string) (int32, bool) {
 
 func parsePIDs(s string) []int32 {
 	var out []int32
-	for _, f := range strings.Split(s, ", ") {
+	for f := range strings.SplitSeq(s, ", ") {
 		if pid, ok := parsePID(f); ok {
 			out = append(out, pid)
 		}
