@@ -5,250 +5,322 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
+
+	"github.com/bored-engineer/dblog/internal/cloudlog"
 )
 
-// CloudScanner reads PostgreSQL entries wrapped in the JSON objects of a log
-// service, one after another or in an array:
+// CloudScanner reads PostgreSQL entries from the envelopes of a log service.
+// Each service has its own constructor:
 //
-//   - CloudNativePG container logs, with csvlog columns under "record"
-//   - Google Cloud Logging exports, with a stderr entry in "textPayload"
-//   - Azure Monitor exports, with a stderr entry in "properties.message"
+//   - [NewCloudWatchScanner] for Amazon CloudWatch Logs
+//   - [NewCloudLoggingScanner] for Google Cloud Logging
+//   - [NewAzureMonitorScanner] for Azure Monitor
+//   - [NewCloudNativePGScanner] for CloudNativePG container logs
 //
-// Objects that hold no PostgreSQL entry, such as those of an operator or an
-// audit service, are skipped.
+// JSON envelopes can follow one another, with or without newlines, or be
+// elements of an array. Those that hold no PostgreSQL entry are skipped.
+//
+// Services store the DETAIL, HINT, CONTEXT and STATEMENT lines of an entry as
+// records of their own. They are folded into the entry when they follow it, so
+// export logs oldest first. Entries of different servers can be interleaved,
+// and are not always returned in the order they started in.
 type CloudScanner struct {
 	// Location resolves named zone abbreviations.
 	Location *time.Location
-	// SkipInvalid skips and counts malformed objects instead of stopping.
+	// SkipInvalid skips and counts malformed records instead of stopping.
 	SkipInvalid bool
-	json        JSONScanner
+	source      cloudSource
+	reader      *cloudlog.Reader
 	prefix      *compiledPrefix
-	entry       Entry
-	line        int64
-	skipped     int64
-	mismatched  int64
-	err         error
+	// pending holds the last entry of each log stream, oldest first.
+	pending    []*cloudPending
+	ready      []cloudEntry
+	entry      cloudEntry
+	skipped    int64
+	mismatched int64
+	// done is set at the end of input. failure is reported once the entries
+	// before it have been returned.
+	done    bool
+	failure error
+	err     error
 }
 
 var _ Scanner = (*CloudScanner)(nil)
 
-// NewCloudScanner returns a [CloudScanner] that detects the same
-// log_line_prefix settings as [NewTextScanner] in stderr entries.
-func NewCloudScanner(r io.Reader) *CloudScanner {
-	s := new(CloudScanner)
+// cloudSource describes the envelopes of one service.
+type cloudSource struct {
+	service *cloudlog.Service
+	// decode reads one record and reports whether it held an entry.
+	decode func(*CloudScanner, *cloudlog.Record) (bool, error)
+}
+
+type cloudEntry struct {
+	Entry
+	line int64
+}
+
+func newCloudScanner(r io.Reader, source cloudSource, prefix *compiledPrefix) *CloudScanner {
+	s := &CloudScanner{source: source, prefix: prefix}
 	s.Reset(r)
 	return s
 }
 
-// NewCloudScannerWithPrefix returns a [CloudScanner] for stderr entries
-// written with a custom log_line_prefix.
-func NewCloudScannerWithPrefix(r io.Reader, prefix string) (*CloudScanner, error) {
+func newCloudScannerWithPrefix(r io.Reader, source cloudSource, prefix string) (*CloudScanner, error) {
 	cp, err := compilePrefix(prefix)
 	if err != nil {
 		return nil, err
 	}
-	s := &CloudScanner{prefix: cp}
-	s.Reset(r)
-	return s, nil
+	return newCloudScanner(r, source, cp), nil
 }
 
 // Reset discards buffered data and starts reading from r.
 func (s *CloudScanner) Reset(r io.Reader) {
-	s.json.Reset(r)
-	s.json.envelope = cloudStart
-	s.entry = Entry{}
-	s.line, s.skipped, s.mismatched = 0, 0, 0
-	s.err = nil
+	s.reader = cloudlog.NewReader(r, s.source.service, maxRecord)
+	s.pending, s.ready = nil, nil
+	s.entry = cloudEntry{}
+	s.skipped, s.mismatched = 0, 0
+	s.done, s.failure, s.err = false, nil, nil
 }
 
 // Scan advances to the next entry and reports whether one was read.
 func (s *CloudScanner) Scan() bool {
-	for s.err == nil {
-		line, offset, raw, err := s.json.readJSONObject()
-		if err == io.EOF {
+	for len(s.ready) == 0 {
+		if s.done {
+			s.err = s.failure
 			return false
+		}
+		s.read()
+	}
+	s.entry = s.ready[0]
+	s.ready[0] = cloudEntry{}
+	s.ready = s.ready[1:]
+	return true
+}
+
+// finish ends the scan once the buffered entries have been returned.
+func (s *CloudScanner) finish(err error) {
+	s.done, s.failure = true, err
+	s.emitAll()
+}
+
+func (s *CloudScanner) read() {
+	rec, err := s.reader.Next()
+	if err == io.EOF {
+		s.finish(nil)
+		return
+	}
+	ok := false
+	if err == nil {
+		if ok, err = s.source.decode(s, rec); err != nil {
+			err = rec.Wrap(err)
+		}
+	}
+	if err != nil {
+		if s.SkipInvalid {
+			if err = s.reader.Recover(); err == nil {
+				// The damaged record may be the start of an entry, so what
+				// follows must not be folded into an earlier one.
+				s.emitAll()
+			}
 		}
 		if err != nil {
-			if !s.SkipInvalid || s.json.readErr != nil {
-				s.err = err
-				return false
-			}
-			// Resume at the next line.
-			s.skipped++
-			if s.json.envelope == arraySeparator {
-				s.json.envelope = arrayRecovery
-			}
-			if !errors.Is(err, io.ErrUnexpectedEOF) {
-				if s.err = s.json.skipLine(); s.err != nil {
-					return false
-				}
-			}
-			continue
+			s.finish(err)
+			return
 		}
-		entry, ok, err := s.decode(raw)
-		if cap(s.json.lineBuf) > maxRetainedLine {
-			s.json.lineBuf = nil
-		}
-		if err != nil && !s.SkipInvalid {
-			s.err = fmt.Errorf("failed to decode JSON object at byte offset %d: %w", offset, err)
-			return false
-		}
-		if err != nil || !ok {
-			s.skipped++
-			continue
-		}
-		entry.Repaired = hasUnpairedSurrogate(raw)
-		s.entry, s.line = entry, line
-		return true
 	}
-	return false
+	if !ok {
+		s.skipped++
+	}
 }
 
 // Entry returns the entry read by the last successful Scan.
-func (s *CloudScanner) Entry() Entry { return s.entry }
+func (s *CloudScanner) Entry() Entry { return s.entry.Entry }
 
 // Err returns the first error that stopped scanning, or nil at end of input.
 func (s *CloudScanner) Err() error { return s.err }
 
-// Line returns the one-based first physical line of the current object.
-func (s *CloudScanner) Line() int64 { return s.line }
+// Line returns the one-based physical line where the current entry's first
+// record starts.
+func (s *CloudScanner) Line() int64 { return s.entry.line }
 
-// Skipped counts objects without a PostgreSQL entry, and any malformed ones
-// SkipInvalid has dropped.
-func (s *CloudScanner) Skipped() int64 { return s.skipped }
+// Skipped counts records without a PostgreSQL entry, those missing other
+// chunks of their entry, and any malformed ones SkipInvalid has dropped.
+func (s *CloudScanner) Skipped() int64 { return s.skipped + s.reader.Skipped() }
 
 // Mismatched is like [TextScanner.Mismatched].
 func (s *CloudScanner) Mismatched() int64 { return s.mismatched }
 
-// cloudColumns are CloudNativePG's names for the csvlog columns.
-var cloudColumns = [csvNumColumns]string{
-	"log_time", "user_name", "database_name", "process_id", "connection_from",
-	"session_id", "session_line_num", "command_tag", "session_start_time",
-	"virtual_transaction_id", "transaction_id", "error_severity",
-	"sql_state_code", "message", "detail", "hint", "internal_query",
-	"internal_query_pos", "context", "query", "query_pos", "location",
-	"application_name", "backend_type", "leader_pid", "query_id",
+func (s *CloudScanner) push(e Entry, line int64) {
+	s.ready = append(s.ready, cloudEntry{e, line})
 }
 
-// auditColumns are CloudNativePG's names for the pgAudit fields.
-var auditColumns = [...]string{
-	"audit_type", "statement_id", "substatement_id", "class", "command",
-	"object_type", "object_name", "statement", "parameter",
+// cloudText is a record that holds one or more lines of a stderr log.
+type cloudText struct {
+	*cloudlog.Record
+	// extra holds fields the service has parsed. They fill the gaps in the
+	// entry parsed from text.
+	extra Entry
 }
 
-func (s *CloudScanner) decode(raw []byte) (Entry, bool, error) {
-	// encoding/json would replace invalid bytes without saying so.
-	if !utf8.Valid(raw) {
-		return Entry{}, false, errors.New("invalid UTF-8")
+// cloudPending is an entry that later records may add to.
+type cloudPending struct {
+	cloudText
+	scan TextScanner
+	// lineNum is the %l of the last prefixed line.
+	lineNum int64
+}
+
+// maxStreams limits how many log streams can have a pending entry.
+const maxStreams = 64
+
+// addText parses the record t and reports whether it belongs to an entry.
+func (s *CloudScanner) addText(t cloudText) (bool, error) {
+	text := t.Text
+	t.Text = ""
+	if trimmed, ok := strings.CutSuffix(text, "\n"); ok {
+		text = strings.TrimSuffix(trimmed, "\r")
 	}
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &fields); err != nil {
-		return Entry{}, false, err
+	i := slices.IndexFunc(s.pending, func(p *cloudPending) bool { return p.Stream == t.Stream })
+	// Some agents ship each physical line as a record.
+	if strings.HasPrefix(text, "\t") && i >= 0 && s.pending[i].scan.field != nil {
+		return s.extend(i, t, text, true)
 	}
-	var record map[string]json.RawMessage
-	if json.Unmarshal(fields["record"], &record) == nil && record["log_time"] != nil {
-		return s.decodeRecord(record)
+	first, rest, more := strings.Cut(text, "\n")
+	if more {
+		first = strings.TrimSuffix(first, "\r")
 	}
-	text, ok := cloudString(fields["textPayload"])
-	var properties map[string]json.RawMessage
-	if !ok && json.Unmarshal(fields["properties"], &properties) == nil {
-		text, ok = cloudString(properties["message"])
-	}
-	if !ok {
-		return Entry{}, false, nil
-	}
-	e, err := parseTextPayload(text, s.prefix, s.Location)
+	e, err := parseTextOrInterleaved(first, s.prefix, s.Location)
 	if err != nil {
-		return Entry{}, false, err
+		return false, err
 	}
 	if e == nil {
-		first, _, _ := strings.Cut(text, "\n")
+		if i >= 0 {
+			s.pending[i].scan.field = nil
+		}
 		if trimmed, ok := trimCurlPrefix(first); ok {
 			first = trimmed
 		}
 		if looksLikeRecord(first) {
 			s.mismatched++
 		}
-		return Entry{}, false, nil
+		return false, nil
 	}
-	if code, ok := cloudString(properties["sqlerrcode"]); ok && e.StateCode == "" && isSQLState(code) {
-		e.StateCode = code
-	}
-	if detail, ok := cloudString(properties["detail"]); ok && e.Detail == "" {
-		e.Detail = detail
-	}
-	if hint, ok := cloudString(properties["hint"]); ok && e.Hint == "" {
-		e.Hint = hint
-	}
-	if e.Statement == "" {
-		if q, ok := cloudString(properties["query"]); ok && q != "" {
-			e.Statement = q
-		} else if st, ok := cloudString(properties["statement"]); ok && st != "" {
-			e.Statement = st
+	if i >= 0 {
+		p := s.pending[i]
+		if p.precedes(e) {
+			ok, err := p.scan.fold(e, len(first))
+			if err != nil {
+				s.drop(i)
+				return false, err
+			}
+			if ok {
+				p.lineNum = e.LineNum
+				return s.extend(i, t, rest, more)
+			}
 		}
+		s.emit(i)
 	}
-	return *e, true, nil
+	p := &cloudPending{cloudText: t, lineNum: e.LineNum}
+	p.scan = TextScanner{pending: e, field: &e.Message, recBytes: len(first)}
+	s.pending = append(s.pending, p)
+	return s.extend(len(s.pending)-1, t, rest, more)
 }
 
-func (s *CloudScanner) decodeRecord(record map[string]json.RawMessage) (Entry, bool, error) {
-	columns := make([]string, csvNumColumns)
-	for i, name := range cloudColumns {
-		v, err := recordValue(record, name)
-		if err != nil {
-			return Entry{}, false, err
-		}
-		columns[i] = v
+// precedes reports whether aux can be the next line of the entry. Exports may
+// be out of order, where a line would otherwise join the wrong entry of its
+// process.
+func (p *cloudPending) precedes(aux *Entry) bool {
+	if aux.LineNum != 0 && p.lineNum != 0 && aux.LineNum != p.lineNum+1 {
+		return false
 	}
-	// CloudNativePG moves pgAudit messages into an object of their own.
-	var audit map[string]json.RawMessage
-	if raw := record["audit"]; raw != nil && string(raw) != "null" {
-		if err := json.Unmarshal(raw, &audit); err != nil {
-			return Entry{}, false, fmt.Errorf("record.audit: %w", err)
+	return !aux.Timestamp.Before(p.scan.pending.Timestamp)
+}
+
+// extend adds the lines of text, if any, to a pending entry. Services differ
+// in whether they keep the tab that starts a continuation line.
+func (s *CloudScanner) extend(i int, t cloudText, text string, more bool) (bool, error) {
+	p := s.pending[i]
+	p.Repaired = p.Repaired || t.Repaired
+	fillEntry(&p.extra, t.extra)
+	for more {
+		var line string
+		line, text, more = strings.Cut(text, "\n")
+		if more {
+			line = strings.TrimSuffix(line, "\r")
 		}
-		if columns[csvMessage] != "" {
-			return Entry{}, false, errors.New("record has both message and audit")
-		}
-		for _, name := range []string{"audit_type", "statement_id", "substatement_id", "class", "command"} {
-			if v, ok := cloudString(audit[name]); !ok || v == "" {
-				return Entry{}, false, fmt.Errorf("record.audit: missing or invalid %s", name)
-			}
-		}
-		var message strings.Builder
-		message.WriteString("AUDIT: ")
-		names := auditColumns[:]
-		if audit["rows"] != nil && string(audit["rows"]) != "null" {
-			names = append(names[:len(names):len(names)], "rows")
-		}
-		for i, name := range names {
-			v, err := recordValue(audit, name)
+		aux, err := parsePrefixed(line, s.prefix, s.Location)
+		if err == nil && aux != nil {
+			ok, err := p.scan.fold(aux, len(line))
 			if err != nil {
-				return Entry{}, false, fmt.Errorf("record.audit: %w", err)
+				s.drop(i)
+				return false, err
 			}
-			if strings.ContainsAny(v, ",\"\r\n") {
-				v = `"` + strings.ReplaceAll(v, `"`, `""`) + `"`
+			if ok {
+				p.lineNum = aux.LineNum
+				continue
 			}
-			if i > 0 {
-				message.WriteByte(',')
-			}
-			message.WriteString(v)
 		}
-		columns[csvMessage] = message.String()
-	} else if raw, ok := record["message"]; ok {
-		if _, ok := cloudString(raw); !ok {
-			return Entry{}, false, errors.New("record has neither message nor audit")
+		if p.scan.field == nil {
+			s.drop(i)
+			return false, errors.New("unexpected text after a LOCATION line")
 		}
-	} else if columns[csvProcessID] == "" || columns[csvErrorSeverity] == "" {
-		// CloudNativePG omits empty fields, so an empty message is absent.
-		return Entry{}, false, errors.New("record has neither message nor audit")
+		if p.scan.recBytes += 1 + len(line); p.scan.recBytes > maxRecord {
+			s.drop(i)
+			return false, errors.New("text log entry exceeds maximum size")
+		}
+		p.scan.appendLine(strings.TrimPrefix(line, "\t"))
 	}
-	e, err := parseCSVRecord(columns, s.Location)
-	if err != nil {
-		return Entry{}, false, err
+	size := 0
+	for _, p := range s.pending {
+		size += p.scan.recBytes
 	}
-	return *e, true, nil
+	for len(s.pending) > maxStreams || size > maxRecord && len(s.pending) > 1 {
+		size -= s.pending[0].scan.recBytes
+		s.emit(0)
+	}
+	return true, nil
+}
+
+func (s *CloudScanner) drop(i int) { s.pending = slices.Delete(s.pending, i, i+1) }
+
+// emit completes a pending entry.
+func (s *CloudScanner) emit(i int) {
+	p := s.pending[i]
+	s.drop(i)
+	e := p.scan.pending
+	p.scan.flush()
+	finishTextEntry(e)
+	fillEntry(e, p.extra)
+	e.Repaired = p.Repaired
+	s.push(*e, p.Line)
+}
+
+func (s *CloudScanner) emitAll() {
+	for len(s.pending) > 0 {
+		s.emit(0)
+	}
+}
+
+// fillEntry sets the empty fields of e that services parse themselves.
+func fillEntry(e *Entry, extra Entry) {
+	if e.Pid == 0 {
+		e.Pid = extra.Pid
+	}
+	for _, f := range [][2]*string{
+		{&e.StateCode, &extra.StateCode},
+		{&e.Detail, &extra.Detail},
+		{&e.Hint, &extra.Hint},
+		{&e.Context, &extra.Context},
+		{&e.Statement, &extra.Statement},
+		{&e.BackendType, &extra.BackendType},
+	} {
+		if *f[0] == "" {
+			*f[0] = *f[1]
+		}
+	}
 }
 
 // Optional fields can be absent or null. A structured value cannot be
@@ -258,23 +330,10 @@ func recordValue(fields map[string]json.RawMessage, name string) (string, error)
 	if len(raw) == 0 || string(raw) == "null" {
 		return "", nil
 	}
-	if v, ok := cloudString(raw); ok {
+	if v, ok := cloudlog.String(raw); ok {
 		return v, nil
 	}
 	return "", fmt.Errorf("%s: expected string or number", name)
-}
-
-// cloudString returns a JSON string, or the text of a number.
-func cloudString(raw json.RawMessage) (string, bool) {
-	if len(raw) == 0 || string(raw) == "null" {
-		return "", false
-	}
-	if raw[0] != '"' {
-		return string(raw), raw[0] == '-' || raw[0] >= '0' && raw[0] <= '9'
-	}
-	var s string
-	err := json.Unmarshal(raw, &s)
-	return s, err == nil
 }
 
 // parsePrefixed parses a line with a custom prefix, or a detected one if nil.
@@ -283,44 +342,4 @@ func parsePrefixed(line string, prefix *compiledPrefix, loc *time.Location) (*En
 		return prefix.parseLine(line, loc)
 	}
 	return parseTextLine(line, loc)
-}
-
-// parseTextPayload parses one stderr entry held in a single string. Services
-// differ in whether they keep the tab that starts a continuation line. It
-// returns nil if the text does not start with a known prefix.
-func parseTextPayload(text string, prefix *compiledPrefix, loc *time.Location) (*Entry, error) {
-	if trimmed, ok := strings.CutSuffix(text, "\n"); ok {
-		text = strings.TrimSuffix(trimmed, "\r")
-	}
-	first, rest, hasNL := strings.Cut(text, "\n")
-	if hasNL {
-		first = strings.TrimSuffix(first, "\r")
-	}
-	e, err := parseTextOrInterleaved(first, prefix, loc)
-	if e == nil || err != nil {
-		return nil, err
-	}
-	s := TextScanner{pending: e, field: &e.Message}
-	for hasNL {
-		var line string
-		line, rest, hasNL = strings.Cut(rest, "\n")
-		if hasNL {
-			line = strings.TrimSuffix(line, "\r")
-		}
-		aux, err := parsePrefixed(line, prefix, loc)
-		if err == nil && aux != nil {
-			if ok, err := s.fold(aux, len(line)); err != nil {
-				return nil, err
-			} else if ok {
-				continue
-			}
-		}
-		if s.field == nil {
-			return nil, errors.New("unexpected text after a LOCATION line")
-		}
-		s.appendLine(strings.TrimPrefix(line, "\t"))
-	}
-	s.flush()
-	finishTextEntry(e)
-	return e, nil
 }

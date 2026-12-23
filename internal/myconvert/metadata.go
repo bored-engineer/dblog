@@ -94,6 +94,9 @@ const referenceKey = "source.syslog_reference"
 // skippedKey records how many lines or records the conversion dropped.
 const skippedKey = "source.skipped"
 
+// cloudKey names the service whose envelopes were removed, if any.
+const cloudKey = "source.cloud"
+
 const repairedKey = "source.repaired"
 
 // readFooter reads provenance once for both cache and preservation decisions.
@@ -131,6 +134,9 @@ func readFooter(path string, force bool) (metadata, error) {
 }
 
 func (m metadata) matches(previous metadata, digest string, reference time.Time) (current bool, skipped, repaired int64) {
+	if previous[cloudKey] != m[cloudKey] {
+		return false, 0, 0
+	}
 	for k, v := range m {
 		if got, ok := previous[k]; !ok || got != v {
 			return false, 0, 0

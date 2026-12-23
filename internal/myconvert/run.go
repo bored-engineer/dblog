@@ -152,7 +152,7 @@ func run(paths []string, o options, out io.Writer) error {
 			}
 			name := d.Name()
 			// Links are not followed, so say which logs that leaves out.
-			if d.Type()&fs.ModeSymlink != 0 && detect(path) != "" {
+			if d.Type()&fs.ModeSymlink != 0 && o.detect(path) != "" {
 				mu.Lock()
 				fmt.Fprintln(out, "skipped", path, "(symbolic link; name it as an argument to convert it)")
 				mu.Unlock()
@@ -161,7 +161,7 @@ func run(paths []string, o options, out io.Writer) error {
 			if !d.Type().IsRegular() || strings.HasSuffix(strings.ToLower(name), ".parquet") || strings.HasPrefix(name, logfile.TempPrefix) || seen[sourceKey(path)] {
 				return nil
 			}
-			kind := detect(path)
+			kind := o.detect(path)
 			if kind == "" {
 				if !strings.HasPrefix(name, ".") {
 					ignored++
@@ -285,6 +285,9 @@ func process(path, display, relative, kind string, o options, out io.Writer) err
 		return fmt.Errorf("%s: %w", display, err)
 	case result.unrelated > 0:
 		fmt.Fprintf(out, "%s (%d records, %d unrelated syslog lines, %d invalid skipped)\n", dst, n, result.unrelated, skipped-result.unrelated)
+	case skipped > 0 && o.cloud != "":
+		fmt.Fprintf(out, "%s: skipped %d unrecognized lines or records\n", display, skipped)
+		fmt.Fprintf(out, "%s (%d records)\n", dst, n)
 	case skipped > 0 && (kind == "audit" || kind == "json"):
 		fmt.Fprintf(out, "%s (%d records, %d invalid skipped)\n", dst, n, skipped)
 	case skipped > 0:

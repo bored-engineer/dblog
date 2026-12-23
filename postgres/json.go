@@ -10,6 +10,8 @@ import (
 	"time"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"github.com/bored-engineer/dblog/internal/cloudlog"
 )
 
 // JSONScanner reads PostgreSQL jsonlog records.
@@ -18,18 +20,11 @@ type JSONScanner struct {
 	Location *time.Location
 	// SkipInvalid treats each nonblank physical line as one jsonlog record,
 	// and skips and counts those that are malformed or too long.
-	SkipInvalid                      bool
-	input                            *bufio.Reader
-	lineBuf                          []byte
-	skipped, line, startLine, offset int64
-	// Cloud exports can also wrap the object stream in an array.
-	envelope jsonEnvelope
-	// readErr is an error from the reader itself, other than io.EOF.
-	readErr error
-	// lineDone reports whether the last chunk read ended its line.
-	lineDone bool
-	entry    Entry
-	err      error
+	SkipInvalid        bool
+	stream             cloudlog.Objects
+	skipped, startLine int64
+	entry              Entry
+	err                error
 }
 
 var _ Scanner = (*JSONScanner)(nil)
@@ -43,30 +38,10 @@ func NewJSONScanner(r io.Reader) *JSONScanner {
 
 // Reset discards buffered data and starts reading from r.
 func (s *JSONScanner) Reset(r io.Reader) {
-	s.input = bufio.NewReaderSize(stripPreamble(r), 64*1024)
-	if cap(s.lineBuf) > maxRetainedLine {
-		s.lineBuf = nil
-	} else {
-		s.lineBuf = s.lineBuf[:0]
-	}
-	s.envelope = objectStream
-	s.line = 1
-	s.startLine = 0
-	s.offset = 0
-	s.skipped = 0
+	s.stream.Reset(bufio.NewReaderSize(stripPreamble(r), 64*1024))
+	s.startLine, s.skipped = 0, 0
 	s.entry = Entry{}
 	s.err = nil
-	s.readErr = nil
-	s.lineDone = false
-}
-
-// skipLine reads past the rest of the current line.
-func (s *JSONScanner) skipLine() error {
-	if s.lineDone {
-		return nil
-	}
-	s.line++
-	return discardLine(s.input)
 }
 
 // Scan advances to the next record and reports whether one was read.
@@ -77,11 +52,10 @@ func (s *JSONScanner) Scan() bool {
 	if s.SkipInvalid {
 		return s.scanLines()
 	}
-	startLine, startOffset, raw, err := s.readJSONObject()
+	s.stream.Max = maxRecord
+	startLine, startOffset, raw, err := s.stream.Next()
 	if err != nil {
-		if cap(s.lineBuf) > maxRetainedLine {
-			s.lineBuf = nil
-		}
+		s.stream.Trim()
 		if err == io.EOF {
 			return false
 		}
@@ -90,9 +64,7 @@ func (s *JSONScanner) Scan() bool {
 	}
 	var entry Entry
 	unmarshalErr := entry.unmarshal(raw, s.Location)
-	if cap(s.lineBuf) > maxRetainedLine {
-		s.lineBuf = nil
-	}
+	s.stream.Trim()
 	if unmarshalErr != nil {
 		s.err = fmt.Errorf("failed to decode JSON log entry at byte offset %d: %w", startOffset, unmarshalErr)
 		return false
@@ -106,151 +78,6 @@ func (s *JSONScanner) Scan() bool {
 	return true
 }
 
-type jsonEnvelope uint8
-
-const (
-	objectStream jsonEnvelope = iota
-	cloudStart
-	arrayStart
-	arraySeparator
-	arrayRecovery
-	arrayElement
-	arrayEnd
-)
-
-func (s *JSONScanner) readJSONObject() (startLine, startOffset int64, raw []byte, err error) {
-	var first byte
-	for {
-		b, err := s.input.ReadByte()
-		if err != nil {
-			if err == io.EOF && (s.envelope == arrayStart || s.envelope == arraySeparator || s.envelope == arrayRecovery || s.envelope == arrayElement) {
-				s.envelope = arrayEnd
-				err = fmt.Errorf("unterminated JSON array at byte offset %d: %w", s.offset, io.ErrUnexpectedEOF)
-			} else if err != io.EOF {
-				s.readErr = err
-			}
-			return 0, 0, nil, err
-		}
-		s.offset++
-		s.lineDone = false
-		switch b {
-		case ' ', '\t', '\r':
-			continue
-		case '\n':
-			s.line++
-			continue
-		}
-		switch s.envelope {
-		case cloudStart:
-			if b == '[' {
-				s.envelope = arrayStart
-				continue
-			}
-			s.envelope = objectStream
-		case arrayStart, arraySeparator, arrayRecovery, arrayElement:
-			if b == ']' && s.envelope != arrayElement {
-				s.envelope = arrayEnd
-				continue
-			}
-			// When resuming after a broken line the separator may have
-			// been discarded along with the malformed object.
-			if s.envelope == arraySeparator || (s.envelope == arrayRecovery && b != '{') {
-				if b != ',' {
-					return 0, 0, nil, fmt.Errorf("expected ',' or ']' at byte offset %d", s.offset-1)
-				}
-				s.envelope = arrayElement
-				continue
-			}
-			s.envelope = arraySeparator
-		case arrayEnd:
-			return 0, 0, nil, fmt.Errorf("unexpected data after JSON array at byte offset %d", s.offset-1)
-		}
-		first = b
-		break
-	}
-	startLine = s.line
-	startOffset = s.offset - 1
-	if first != '{' {
-		return 0, 0, nil, fmt.Errorf("failed to decode JSON log entry at byte offset %d: unexpected %q, want '{'", startOffset, first)
-	}
-	s.lineBuf = append(s.lineBuf[:0], first)
-	containers := []byte{'{'}
-	inString, escaped := false, false
-	for len(containers) > 0 {
-		b, err := s.input.ReadByte()
-		if err != nil {
-			if err == io.EOF {
-				err = io.ErrUnexpectedEOF
-			} else {
-				s.readErr = err
-			}
-			return 0, 0, nil, fmt.Errorf("failed to decode JSON log entry at byte offset %d: %w", startOffset, err)
-		}
-		s.offset++
-		s.lineDone = b == '\n'
-		if s.lineDone {
-			s.line++
-		}
-		if len(s.lineBuf) >= maxRecord {
-			return 0, 0, nil, fmt.Errorf("JSON log entry at byte offset %d exceeds maximum size", startOffset)
-		}
-		s.lineBuf = append(s.lineBuf, b)
-		switch {
-		case inString && b < 0x20:
-			// A literal newline is invalid even after a backslash.
-			return 0, 0, nil, fmt.Errorf("failed to decode JSON log entry at byte offset %d: control character in string", startOffset)
-		case escaped:
-			escaped = false
-		case inString:
-			if b == '\\' {
-				escaped = true
-			} else if b == '"' {
-				inString = false
-			}
-		case b == '"':
-			inString = true
-		case b == '{' || b == '[':
-			// A nested object must follow ':' inside an object, or '[' / ','
-			// inside an array. Leave a new record for the next Scan after a torn line.
-			if b == '{' && newJSONRecord(s.lineBuf[:len(s.lineBuf)-1], containers[len(containers)-1] == '[') {
-				if err := s.input.UnreadByte(); err != nil {
-					s.readErr = err
-					return 0, 0, nil, err
-				}
-				s.offset--
-				s.lineDone = true
-				return 0, 0, nil, fmt.Errorf("unterminated JSON object at byte offset %d", startOffset)
-			}
-			containers = append(containers, b)
-			if len(containers) > maxJSONDepth+1 {
-				return 0, 0, nil, fmt.Errorf("failed to decode JSON log entry at byte offset %d: exceeded max nesting depth", startOffset)
-			}
-		case b == '}' || b == ']':
-			want := byte('{')
-			if b == ']' {
-				want = '['
-			}
-			if containers[len(containers)-1] != want {
-				return 0, 0, nil, fmt.Errorf("failed to decode JSON log entry at byte offset %d: unexpected %q", startOffset, b)
-			}
-			containers = containers[:len(containers)-1]
-		}
-	}
-	return startLine, startOffset, s.lineBuf, nil
-}
-
-func newJSONRecord(before []byte, inArray bool) bool {
-	tail := bytes.TrimRight(before, " \t\r\n")
-	if len(tail) == 0 || bytes.IndexByte(before[len(tail):], '\n') < 0 {
-		return false
-	}
-	last := tail[len(tail)-1]
-	if inArray {
-		return last != '[' && last != ','
-	}
-	return last != ':'
-}
-
 // Line returns the one-based first physical line of the current entry.
 func (s *JSONScanner) Line() int64 { return s.startLine }
 
@@ -259,9 +86,9 @@ func (s *JSONScanner) Skipped() int64 { return s.skipped }
 
 func (s *JSONScanner) scanLines() bool {
 	for {
-		line, err := readLine(s.input, &s.lineBuf, true)
+		line, err := readLine(s.stream.Input, &s.stream.Buf, true)
 		if errors.Is(err, errLineTooLong) {
-			s.line++
+			s.stream.Line++
 			s.skipped++
 			continue
 		}
@@ -271,21 +98,19 @@ func (s *JSONScanner) scanLines() bool {
 			}
 			return false
 		}
-		s.line++
+		s.stream.Line++
 		if len(bytes.TrimSpace(line)) == 0 {
 			continue
 		}
 		var entry Entry
 		ok := entry.unmarshal(line, s.Location) == nil && !entry.Timestamp.IsZero()
-		if cap(s.lineBuf) > maxRetainedLine {
-			s.lineBuf = nil
-		}
+		s.stream.Trim()
 		if !ok {
 			s.skipped++
 			continue
 		}
 		s.entry = entry
-		s.startLine = s.line - 1
+		s.startLine = s.stream.Line - 1
 		return true
 	}
 }

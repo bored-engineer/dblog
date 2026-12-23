@@ -30,6 +30,32 @@ Slow logs support MySQL's [short format](https://github.com/mysql/mysql-server/b
 
 Symbolic links found in directories are listed but not followed.
 
+### Cloud logs
+
+Pass `--cloud` with the service the logs were exported from, and `--format` with the log they hold.
+
+```sh
+aws logs filter-log-events --log-group-name /aws/rds/instance/mydb/slowquery --output json > slow.json
+dblog mariadb --cloud cloudwatch --format slow slow.json
+
+gcloud logging read 'logName:"mysql.err"' --order=asc --format=json > error.json
+dblog mariadb --cloud cloud-logging --format error error.json
+
+dblog mariadb --cloud azure-monitor --format audit ./insights-logs-mysqlauditlogs
+```
+
+| `--cloud` | `--format` | Inputs |
+| --- | --- | --- |
+| `cloudwatch` | `error`, `general`, `slow`, `audit` | S3 files of a CloudWatch Logs export task; JSON output of `get-log-events` and `filter-log-events`; subscription filter messages, such as those Amazon Data Firehose delivers to S3 |
+| `cloud-logging` | `error`, `general`, `slow`, `audit` | Cloud Storage files of a log sink; JSON output of `gcloud logging read` and `entries.list`. Audit events are the `MysqlAuditEntry` records in Data Access audit logs |
+| `azure-monitor` | `slow`, `audit` | `PT1H.json` files of a diagnostic setting; Event Hubs messages; `MySQLSlowLogs`, `MySQLAuditLogs` and `AzureDiagnostics` rows as JSON objects, such as the output of `az monitor log-analytics query` |
+
+In directories, files with the JSON names above are converted, as are S3 objects named by an export task (`000000.gz`) or Amazon Data Firehose with `--cloud cloudwatch`. Records of other logs are skipped and counted.
+
+A record can take up several events, and take its time or database from the one before, so export logs oldest first. Logs of several servers can be mixed.
+
+Azure exports parsed fields instead of log text. `timestamp` is the time a slow query started, where MySQL's own log has the time it ended. It truncates SQL text to 2,048 characters. For Google Cloud audit events, `operation` is the SQL command, `object` the statement, and `extra_fields` the tables it used.
+
 ```sql
 -- Slowest queries
 SELECT timestamp, user_host, database, query_time_us, message
@@ -46,6 +72,7 @@ WHERE return_code != 0;
 ### Flags
 
 - `--format` — `auto` (default), `error`, `json`, `general`, `slow`, `audit`
+- `--cloud` — service the logs were exported from: `cloudwatch`, `cloud-logging`, `azure-monitor`
 - `-o`, `--out` — output directory
 - `-j`, `--jobs` — number of parallel workers (default: `GOMAXPROCS`)
 - `--timezone` — zone for timestamps without an offset (IANA name, `Local`, `UTC`, or `±HH:MM`; default `UTC`). MySQL Enterprise JSON audit timestamps are always UTC. Repeated local times resolve to the first occurrence. Times skipped by a clock change and invalid numeric offsets follow the same rules as other malformed timestamps
@@ -73,7 +100,7 @@ By default an output mirrors the file now at its source path, so when numbered r
 
 Import `github.com/bored-engineer/dblog/mariadb`.
 
-The `mariadb` parser package has zero third-party dependencies (standard library only): `NewScanner` (`ErrorLog`, `GeneralLog`, `SlowLog`, `JSONLog`) and `NewAuditScanner`. The `mariadb/parquet` subpackage exports the Parquet row schemas (`ErrorRow`, `GeneralRow`, `SlowRow`, `AuditRow`) and `parquet-go` writer options used by `dblog mariadb`.
+The `mariadb` parser package has zero third-party dependencies (standard library only): `NewScanner` (`ErrorLog`, `GeneralLog`, `SlowLog`, `JSONLog`), `NewAuditScanner`, and their cloud counterparts `NewCloudWatchScanner`, `NewCloudLoggingScanner`, `NewAzureMonitorScanner`, `NewCloudWatchAuditScanner`, `NewCloudLoggingAuditScanner` and `NewAzureMonitorAuditScanner`. The `mariadb/parquet` subpackage exports the Parquet row schemas (`ErrorRow`, `GeneralRow`, `SlowRow`, `AuditRow`) and `parquet-go` writer options used by `dblog mariadb`.
 
 ```go
 s := mariadb.NewScanner(r, mariadb.SlowLog)

@@ -15,23 +15,28 @@ const (
 	azureEntry = `{"time":"x","properties":{"errorLevel":"ERROR","sqlerrcode":"22012","message":"2026-07-18 03:10:59.456 UTC-6b297c67.2c-bob-shop-44-7-ERROR:  division by zero"}}`
 )
 
-func TestCloudScanner(t *testing.T) {
+// cloudScanners has a constructor for each service.
+var cloudScanners = map[string]func(io.Reader) *CloudScanner{
+	"cloudwatch":    NewCloudWatchScanner,
+	"cloud-logging": NewCloudLoggingScanner,
+	"azure-monitor": NewAzureMonitorScanner,
+	"cloudnativepg": NewCloudNativePGScanner,
+}
+
+func TestCloudNativePGScanner(t *testing.T) {
 	for name, log := range map[string]string{
-		"lines": strings.Join([]string{cnpgRecord, cnpgAudit, cnpgOther, gcpEntry, azureEntry}, "\n") + "\n",
-		"array": "[\n  " + strings.Join([]string{cnpgRecord, cnpgAudit, cnpgOther, gcpEntry, azureEntry}, ",\n  ") + "\n]\n",
+		"lines": strings.Join([]string{cnpgRecord, cnpgAudit, cnpgOther}, "\n") + "\n",
+		"array": "[\n  " + strings.Join([]string{cnpgRecord, cnpgAudit, cnpgOther}, ",\n  ") + "\n]\n",
 	} {
 		t.Run(name, func(t *testing.T) {
-			s := NewCloudScanner(strings.NewReader(log))
+			s := NewCloudNativePGScanner(strings.NewReader(log))
 			var lines []int64
 			var got []Entry
 			for s.Scan() {
 				got, lines = append(got, s.Entry()), append(lines, s.Line())
 			}
-			if s.Err() != nil || len(got) != 4 || s.Skipped() != 1 || s.Mismatched() != 0 {
-				t.Fatalf("got %d entries, skipped %d, err %v", len(got), s.Skipped(), s.Err())
-			}
-			if lines[1]-lines[0] != 1 || lines[2]-lines[1] != 2 {
-				t.Errorf("lines %v", lines)
+			if s.Err() != nil || len(got) != 2 || s.Skipped() != 1 || s.Mismatched() != 0 || lines[1]-lines[0] != 1 {
+				t.Fatalf("got %d entries at %v, skipped %d, err %v", len(got), lines, s.Skipped(), s.Err())
 			}
 			e := got[0]
 			if e.User != "alice" || e.Dbname != "shop" || e.Pid != 42 || e.RemoteHost != "10.0.0.1" || e.RemotePort != 5000 || e.LineNum != 3 ||
@@ -40,12 +45,6 @@ func TestCloudScanner(t *testing.T) {
 			}
 			if want := `AUDIT: SESSION,1,1,READ,SELECT,,,"SELECT 1, ""a""",<none>,2`; got[1].Message != want {
 				t.Errorf("got %q, want %q", got[1].Message, want)
-			}
-			if e := got[2]; e.User != "bob" || e.Dbname != "shop" || e.Message != "statement: SELECT 1,\n2,\n3" {
-				t.Errorf("%+v", e)
-			}
-			if e := got[3]; e.User != "bob" || e.StateCode != "22012" || e.ErrorSeverity != "ERROR" || e.Message != "division by zero" {
-				t.Errorf("%+v", e)
 			}
 		})
 	}
@@ -56,16 +55,15 @@ func TestCloudScannerInvalid(t *testing.T) {
 		"not json",
 		`{"textPayload":}`,
 		"{\"textPayload\":\"caf\xe9\"}",
-		`{"record":{"log_time":"yesterday"}}`,
 		`{"textPayload":"2026-07-18 03:10:58.123 PDT [43] LOG:  x"}`,
 		"{\"a\":\"b\nc\"}",
 	}
 	for _, b := range bad {
-		if _, err := collect(NewCloudScanner(strings.NewReader(b))); err == nil {
+		if _, err := collect(NewCloudLoggingScanner(strings.NewReader(b))); err == nil {
 			t.Errorf("accepted %q", b)
 		}
 	}
-	s := NewCloudScanner(strings.NewReader(strings.Join(bad, "\n") + "\n" + cnpgRecord + "\n" + `{"cut":"of`))
+	s := NewCloudLoggingScanner(strings.NewReader(strings.Join(bad, "\n") + "\n" + gcpEntry + "\n" + `{"cut":"of`))
 	s.SkipInvalid = true
 	entries, err := collect(s)
 	if err != nil || len(entries) != 1 || s.Skipped() < int64(len(bad))+1 {
@@ -73,7 +71,7 @@ func TestCloudScannerInvalid(t *testing.T) {
 	}
 
 	boom := errors.New("boom")
-	s = NewCloudScanner(io.MultiReader(strings.NewReader(cnpgRecord+"\n{"), errReader{boom}))
+	s = NewCloudLoggingScanner(io.MultiReader(strings.NewReader(gcpEntry+"\n{"), errReader{boom}))
 	s.SkipInvalid = true
 	if entries, err := collect(s); len(entries) != 1 || !errors.Is(err, boom) {
 		t.Errorf("entries=%d err=%v", len(entries), err)
@@ -82,18 +80,18 @@ func TestCloudScannerInvalid(t *testing.T) {
 
 func TestCloudScannerPrefix(t *testing.T) {
 	const log = `{"textPayload":"2026-07-18 03:10:58.123 UTC [43] <bob> LOG:  hi"}`
-	s := NewCloudScanner(strings.NewReader(log))
+	s := NewCloudLoggingScanner(strings.NewReader(log))
 	if entries, err := collect(s); err != nil || len(entries) != 0 || s.Mismatched() != 1 {
 		t.Errorf("entries=%+v mismatched=%d err=%v", entries, s.Mismatched(), err)
 	}
-	s, err := NewCloudScannerWithPrefix(strings.NewReader(log), "%m [%p] <%u> ")
+	s, err := NewCloudLoggingScannerWithPrefix(strings.NewReader(log), "%m [%p] <%u> ")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if entries, err := collect(s); err != nil || len(entries) != 1 || entries[0].User != "bob" {
 		t.Errorf("entries=%+v err=%v", entries, err)
 	}
-	if _, err := NewCloudScannerWithPrefix(strings.NewReader(log), "%Z"); err == nil {
+	if _, err := NewCloudLoggingScannerWithPrefix(strings.NewReader(log), "%Z"); err == nil {
 		t.Error("accepted an invalid prefix")
 	}
 }
@@ -103,7 +101,7 @@ func TestCloudScannerInterleavedCurl(t *testing.T) {
 		`{"textPayload":"* 2026-07-18 03:10:56 UTC:10.0.0.1(54321):alice@mydb:[1334]:LOG:  statement: SELECT 1\n* 2026-07-18 03:10:56 UTC:10.0.0.1(54321):alice@mydb:[1334]:LOG:  not a second entry"}`,
 		`{"textPayload":"* 2026-07-18 03:10:56 UTC [1334] <bob> ERROR:  mismatched"}`,
 	}, "\n") + "\n"
-	s := NewCloudScanner(strings.NewReader(log))
+	s := NewCloudLoggingScanner(strings.NewReader(log))
 	entries, err := collect(s)
 	if err != nil || len(entries) != 1 || s.Skipped() != 1 || s.Mismatched() != 1 {
 		t.Fatalf("entries=%+v skipped=%d mismatched=%d err=%v", entries, s.Skipped(), s.Mismatched(), err)
@@ -116,7 +114,7 @@ func TestCloudScannerInterleavedCurl(t *testing.T) {
 
 func TestCloudArrayFraming(t *testing.T) {
 	for _, in := range []string{"[" + cnpgRecord, "[" + cnpgRecord + ",]", "[" + cnpgRecord + cnpgRecord + "]", "[," + cnpgRecord + "]", "[]]", "[[" + cnpgRecord + "]]"} {
-		s := NewCloudScanner(strings.NewReader(in))
+		s := NewCloudNativePGScanner(strings.NewReader(in))
 		if _, err := collect(s); err == nil {
 			t.Errorf("accepted invalid array %q", in)
 		}
@@ -130,9 +128,9 @@ func TestCloudArrayFraming(t *testing.T) {
 
 func TestCloudRejectsMalformedPayload(t *testing.T) {
 	const head = `{"record":{"log_time":"2026-07-18 03:10:56 UTC","error_severity":"LOG",`
-	for _, field := range []string{`"audit":42`, `"audit":{}`, `"message":null`, `"message":"hi","detail":true`, `"message":"hi","audit":{}`, `"message":{"sql":"lost"}`} {
+	for _, field := range []string{`"audit":42`, `"audit":{}`, `"message":null`, `"message":"hi","detail":true`, `"message":"hi","audit":{}`, `"message":{"sql":"lost"}`, `"log_time":"yesterday"`} {
 		input := head + field + "}}\n" + cnpgRecord
-		s := NewCloudScanner(strings.NewReader(input))
+		s := NewCloudNativePGScanner(strings.NewReader(input))
 		if _, err := collect(s); err == nil {
 			t.Errorf("accepted %s", field)
 		}
@@ -147,12 +145,12 @@ func TestCloudRejectsMalformedPayload(t *testing.T) {
 // CloudNativePG omits empty fields, so an empty message is absent.
 func TestCloudEmptyMessage(t *testing.T) {
 	const log = `{"record":{"log_time":"2026-07-18 03:10:56 UTC","process_id":"42","error_severity":"LOG","query":"DO $$ $$"}}`
-	got, err := collect(NewCloudScanner(strings.NewReader(log)))
+	got, err := collect(NewCloudNativePGScanner(strings.NewReader(log)))
 	if err != nil || len(got) != 1 || got[0].Message != "" || got[0].Pid != 42 || got[0].Statement != "DO $$ $$" {
 		t.Errorf("%+v %v", got, err)
 	}
 	const bare = `{"record":{"log_time":"2026-07-18 03:10:56 UTC"}}`
-	if _, err := collect(NewCloudScanner(strings.NewReader(bare))); err == nil {
+	if _, err := collect(NewCloudNativePGScanner(strings.NewReader(bare))); err == nil {
 		t.Error("accepted a record with only a time")
 	}
 }
@@ -168,7 +166,7 @@ func TestCloudRecoveryAfterCutObject(t *testing.T) {
 		`{"items":[{"k":"v"` + "\n" + cnpgRecord + "\n" + cnpgAudit,
 		`{"tags":[1}` + "\n" + cnpgRecord + "\n" + cnpgAudit,
 	} {
-		s := NewCloudScanner(strings.NewReader(input))
+		s := NewCloudNativePGScanner(strings.NewReader(input))
 		if s.Scan() || s.Err() == nil {
 			t.Fatal("accepted broken JSON")
 		}
@@ -186,7 +184,7 @@ func TestCloudRecoveryAfterCutObject(t *testing.T) {
 	}
 	// A nested object can legitimately start on the next line after a colon.
 	pretty := strings.Replace(cnpgRecord, `"record":{`, "\"record\":\n  {", 1)
-	s := NewCloudScanner(strings.NewReader(pretty))
+	s := NewCloudNativePGScanner(strings.NewReader(pretty))
 	if !s.Scan() || s.Entry().Pid != 42 || s.Scan() || s.Err() != nil {
 		t.Fatal(s.Err())
 	}
@@ -195,7 +193,7 @@ func TestCloudRecoveryAfterCutObject(t *testing.T) {
 func TestCloudTextPayloadPreservesTrailingBlankLines(t *testing.T) {
 	const log = `{"textPayload":"2026-07-18 03:10:56 UTC [1] LOG:  statement: SELECT '\n\t\n\t'\n"}` + "\n" +
 		`{"textPayload":"2026-07-18 03:10:57 UTC [1] LOG:  trailing cr\r\r\n"}` + "\n"
-	got, err := collect(NewCloudScanner(strings.NewReader(log)))
+	got, err := collect(NewCloudLoggingScanner(strings.NewReader(log)))
 	if err != nil || len(got) != 2 {
 		t.Fatalf("got %+v err=%v", got, err)
 	}
@@ -206,7 +204,7 @@ func TestCloudTextPayloadPreservesTrailingBlankLines(t *testing.T) {
 
 func TestCloudAzurePropertiesExtraFields(t *testing.T) {
 	const log = `{"time":"x","properties":{"errorLevel":"ERROR","sqlerrcode":"22012","message":"2026-07-18 03:10:59.456 UTC-6b297c67.2c-bob-shop-44-7-ERROR:  division by zero","detail":"divisor was 0","hint":"avoid dividing by zero","query":"SELECT 1/0"}}` + "\n"
-	got, err := collect(NewCloudScanner(strings.NewReader(log)))
+	got, err := collect(NewAzureMonitorScanner(strings.NewReader(log)))
 	if err != nil || len(got) != 1 {
 		t.Fatalf("got %+v err=%v", got, err)
 	}

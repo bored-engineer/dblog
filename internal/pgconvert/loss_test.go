@@ -137,10 +137,10 @@ func TestSyslogAndCloud(t *testing.T) {
 		t.Errorf("kinds=%v failed=%d", kinds, failed)
 	}
 
-	if code, _, errOut := runMain("--format", "cloud", dir); code != 1 || !strings.Contains(errOut, "log_line_prefix") {
+	if code, _, errOut := runMain("--format", "cloud-logging", dir); code != 1 || !strings.Contains(errOut, "log_line_prefix") {
 		t.Fatalf("exit=%d err=%q", code, errOut)
 	}
-	if code, _, errOut := runMain("--format", "cloud", "--prefix", "%t <%u> ", dir); code != 0 {
+	if code, _, errOut := runMain("--format", "cloud-logging", "--prefix", "%t <%u> ", dir); code != 0 {
 		t.Fatalf("exit=%d err=%q", code, errOut)
 	}
 	if rows := read(t, filepath.Join(dir, "cloud.json")); len(rows) != 1 || rows[0].User != "bob" {
@@ -239,7 +239,7 @@ func TestReadFailures(t *testing.T) {
 	if err := r.preflight(); !errors.Is(err, os.ErrClosed) {
 		t.Errorf("preflight: %v", err)
 	}
-	for _, kind := range []string{"text", "csv", "json", "syslog", "cloud"} {
+	for _, kind := range []string{"text", "csv", "json", "syslog", "cloudwatch", "cloud-logging", "azure-monitor", "cloudnativepg"} {
 		var o output
 		if _, err := writeParquet(context.Background(), r, kind, "db.log", options{}, &o); !errors.Is(err, os.ErrClosed) {
 			t.Errorf("%s: %v", kind, err)
@@ -274,8 +274,8 @@ func TestAmbiguousJSONRemoval(t *testing.T) {
 
 func TestRemovalKeepsUnpairedSurrogates(t *testing.T) {
 	for format, data := range map[string]string{
-		"json":  `{"timestamp":"2026-01-01 12:00:00 UTC","message":"bad\ud800"}`,
-		"cloud": `{"record":{"log_time":"2026-01-01 12:00:00 UTC","message":"bad\uDC00"}}`,
+		"json":          `{"timestamp":"2026-01-01 12:00:00 UTC","message":"bad\ud800"}`,
+		"cloudnativepg": `{"record":{"log_time":"2026-01-01 12:00:00 UTC","message":"bad\uDC00"}}`,
 	} {
 		path := filepath.Join(t.TempDir(), "db.json.1")
 		put(t, path, data)
@@ -295,8 +295,8 @@ func TestRemovalKeepsUnpairedSurrogates(t *testing.T) {
 
 func TestRemovalValidUnicode(t *testing.T) {
 	for format, data := range map[string]string{
-		"json":  `{"timestamp":"2026-01-01 12:00:00 UTC","message":"\uD83D\ude00 \\ud800 \ufffd"}`,
-		"cloud": `{"record":{"log_time":"2026-01-01 12:00:00 UTC","message":"\uD83D\ude00 \\ud800 \ufffd"}}`,
+		"json":          `{"timestamp":"2026-01-01 12:00:00 UTC","message":"\uD83D\ude00 \\ud800 \ufffd"}`,
+		"cloudnativepg": `{"record":{"log_time":"2026-01-01 12:00:00 UTC","message":"\uD83D\ude00 \\ud800 \ufffd"}}`,
 	} {
 		path := filepath.Join(t.TempDir(), "db.json.1")
 		put(t, path, data)
@@ -306,5 +306,34 @@ func TestRemovalValidUnicode(t *testing.T) {
 		if rows := read(t, path); len(rows) != 1 || rows[0].Message != `😀 \ud800 �` {
 			t.Fatal(rows)
 		}
+	}
+}
+
+func TestCloudWatchObjects(t *testing.T) {
+	const event = "2026-07-18T03:10:56.000Z 2026-07-18 03:10:56 UTC::@:[99]:LOG:  hi\n"
+	dir := t.TempDir()
+	names := []string{
+		"task/db.0/000000",
+		"2026/07/18/03/logs-1-2026-07-18-03-10-56-0a1b2c3d-0a1b-0a1b-0a1b-0a1b2c3d4e5f",
+		"events.json",
+	}
+	for _, name := range names {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		put(t, path, event)
+	}
+	put(t, filepath.Join(dir, "aws-logs-write-test"), "Permission Check Successful")
+	if code, out, errOut := runMain("--format", "cloudwatch", dir); code != 0 || !strings.Contains(out, "ignored 1 files") {
+		t.Fatalf("exit=%d out=%q err=%q", code, out, errOut)
+	}
+	for _, name := range names {
+		if rows := read(t, filepath.Join(dir, filepath.FromSlash(name))); len(rows) != 1 || rows[0].PID != 99 {
+			t.Errorf("%s: %+v", name, rows)
+		}
+	}
+	if code, _, errOut := runMain("--format", "cloud", dir); code == 0 || !strings.Contains(errOut, "cloudwatch") {
+		t.Errorf("exit=%d err=%q", code, errOut)
 	}
 }

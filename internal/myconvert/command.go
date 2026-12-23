@@ -25,6 +25,7 @@ func NewCommand() *cobra.Command {
 	flags := cmd.Flags()
 	flags.StringVarP(&o.dir, "out", "o", "", "output directory")
 	flags.StringVar(&o.format, "format", "auto", "input format (auto, error, json, general, slow, audit)")
+	flags.StringVar(&o.cloud, "cloud", "", "service the logs were exported from (cloudwatch, cloud-logging, azure-monitor); requires --format error, general, slow or audit")
 	flags.BoolVar(&o.force, "force", false, "replace existing output after successful conversion")
 	flags.BoolVar(&o.skipInvalid, "skip-invalid", false, "skip and count malformed JSON and audit records instead of failing the file")
 	flags.BoolVar(&o.keepRaw, "keep-raw", false, "keep raw record text in Parquet output")
@@ -41,6 +42,9 @@ func NewCommand() *cobra.Command {
 		default:
 			return fmt.Errorf("unknown --format %q", o.format)
 		}
+		if err := checkCloud(o.cloud, o.format); err != nil {
+			return err
+		}
 		if o.jobs < 1 {
 			return fmt.Errorf("invalid --jobs %d", o.jobs)
 		}
@@ -56,12 +60,34 @@ func NewCommand() *cobra.Command {
 	return cmd
 }
 
+// checkCloud reports combinations that the service does not export.
+func checkCloud(cloud, format string) error {
+	switch cloud {
+	case "":
+		return nil
+	case "cloudwatch", "cloud-logging", "azure-monitor":
+	default:
+		return fmt.Errorf("unknown --cloud %q", cloud)
+	}
+	switch format {
+	case "slow", "audit":
+		return nil
+	case "error", "general":
+		if cloud == "azure-monitor" {
+			return fmt.Errorf("--cloud azure-monitor requires --format slow or audit")
+		}
+		return nil
+	}
+	return fmt.Errorf("--cloud requires --format error, general, slow or audit")
+}
+
 type options struct {
 	input        io.Reader
 	stdin        bool
 	ctx          context.Context
 	dir          string
 	format       string
+	cloud        string
 	force        bool
 	skipInvalid  bool
 	keepRaw      bool

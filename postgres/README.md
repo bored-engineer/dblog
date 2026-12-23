@@ -19,11 +19,41 @@ dblog postgres --prefix '%t [%p]: [%l-1] user=%u,db=%d ' ./postgresql.log
 | `csv` | `*.csv`, `*.csvlog`, `postgresql.csv.*` |
 | `json` | `*.json`, `*.jsonlog`, `*.jsonl`, `*.ndjson`, `postgresql.json.*` |
 | `syslog` | same as `text`, only with `--format syslog` |
-| `cloud` | same as `json`, only with `--format cloud` |
+| `cloudwatch` | same as `json`, and S3 objects named by an export task (`000000.gz`) or Amazon Data Firehose, only with `--format cloudwatch` |
+| `cloud-logging`, `azure-monitor`, `cloudnativepg` | same as `json`, only with the matching `--format` |
 
 `syslog` reads files written with `log_destination = 'syslog'`. It needs `syslog_sequence_numbers = on` (the default) and a `log_line_prefix` with a timestamp. With `syslog_split_messages = off`, the daemon must escape newlines as `#012`, as rsyslog does by default. Lines of other programs are skipped. A gap or duplicate in the chunks of an open message fails conversion. The scanner waits up to 1,000 intervening lines for more chunks. If an unfinished message blocks more than 2,000 queued messages or 128 MiB of buffered text including host, process and sequence identifiers, conversion fails. With `--skip-invalid`, the whole damaged message is dropped. A missing final chunk cannot be detected from the numbering alone.
 
-`cloud` reads CloudNativePG container logs, and Google Cloud Logging and Azure Monitor JSON exports. Objects that hold no PostgreSQL entry are skipped. A CloudNativePG record with a log time must supply a message or a pgAudit object, or a process ID and a severity if its message is empty. Malformed records fail conversion unless you pass `--skip-invalid`.
+### Cloud logs
+
+Each service has a format of its own. Pass it with `--format`, as these files are never detected.
+
+```sh
+aws logs filter-log-events --log-group-name /aws/rds/instance/mydb/postgresql --output json > events.json
+dblog postgres --format cloudwatch events.json
+
+gcloud logging read 'logName:"postgres.log"' --order=asc --format=json > entries.json
+dblog postgres --format cloud-logging entries.json
+
+dblog postgres --format azure-monitor ./insights-logs-postgresqllogs
+```
+
+| Format | Inputs |
+| --- | --- |
+| `cloudwatch` | S3 files of a CloudWatch Logs export task; JSON output of `get-log-events` and `filter-log-events`; subscription filter messages, such as those Amazon Data Firehose delivers to S3 |
+| `cloud-logging` | Cloud Storage files of a log sink; JSON output of `gcloud logging read` and `entries.list`. Reads Cloud SQL and AlloyDB `postgres.log` entries, and pgAudit events from Data Access audit logs |
+| `azure-monitor` | `PT1H.json` files of a diagnostic setting; Event Hubs messages; `PGSQLServerLogs` and `AzureDiagnostics` rows as JSON objects, such as the output of `az monitor log-analytics query` |
+| `cloudnativepg` | CloudNativePG container logs |
+
+JSON objects can follow one another, with or without newlines, or be elements of an array. Records that hold no PostgreSQL entry are skipped. Malformed records fail conversion unless you pass `--skip-invalid`.
+
+Services store the `DETAIL`, `HINT`, `CONTEXT` and `STATEMENT` lines of an entry as separate records. They are folded into the entry when they follow it, so export logs oldest first. In other orders, such as the default of `gcloud logging read`, they can become rows of their own.
+
+If Amazon Data Firehose extracts the messages before delivery, no envelope is left: use `--format text`.
+
+Google Cloud splits long entries into chunks, which are joined in any order. If some are missing from a file, the others are skipped and counted. pgAudit events in Data Access audit logs have no process ID, and `session_id` holds their `databaseSessionId`.
+
+A CloudNativePG record with a log time must supply a message or a pgAudit object, or a process ID and a severity if its message is empty.
 
 ### Output
 
@@ -62,10 +92,10 @@ ORDER BY event.duration_us DESC;
 
 ### Flags
 
-- `--format` — `auto` (default), `text`, `csv`, `json`, `syslog`, `cloud`
+- `--format` — `auto` (default), `text`, `csv`, `json`, `syslog`, `cloudwatch`, `cloud-logging`, `azure-monitor`, `cloudnativepg`
 - `-o`, `--out` — output directory
 - `-j`, `--jobs` — number of parallel workers (default: `GOMAXPROCS`)
-- `--prefix` — custom PostgreSQL `log_line_prefix` for `text`, `syslog` and `cloud` logs; must include `%m`, `%t`, or `%n` before any `%q`
+- `--prefix` — custom PostgreSQL `log_line_prefix` for `text`, `syslog`, `cloudwatch`, `cloud-logging` and `azure-monitor` logs; must include `%m`, `%t`, or `%n` before any `%q`
 - `--timezone` — IANA time zone (e.g. `America/Los_Angeles`) for named abbreviations; UTC and numeric offsets need no flag
 - `--keep-message` — keep raw `message` (and parsed `statement_log` `detail`) when a structured struct is populated
 - `--skip-invalid` — skip and count malformed records, lines over 64 MiB, and text lines with invalid timestamps; also accept files where most records do not match the `log_line_prefix`, which otherwise fail
@@ -106,7 +136,7 @@ log_line_prefix = '%m-%c-%u-%d-%p-%l-'
 
 Import `github.com/bored-engineer/dblog/postgres`.
 
-The parser packages have zero third-party dependencies (standard library only): `postgres` (`NewTextScanner`, `NewTextScannerWithPrefix`, `NewCSVScanner`, `NewJSONScanner`, `NewSyslogScanner`, `NewCloudScanner`) and structured subpackages `pgaudit`, `autoexplain`, `statement`, `connection`, and `event`. The `postgres/parquet` subpackage exports the Parquet row schema (`Row`) and `parquet-go` writer options used by `dblog postgres`.
+The parser packages have zero third-party dependencies (standard library only): `postgres` (`NewTextScanner`, `NewTextScannerWithPrefix`, `NewCSVScanner`, `NewJSONScanner`, `NewSyslogScanner`, `NewCloudWatchScanner`, `NewCloudLoggingScanner`, `NewAzureMonitorScanner`, `NewCloudNativePGScanner`) and structured subpackages `pgaudit`, `autoexplain`, `statement`, `connection`, and `event`. The `postgres/parquet` subpackage exports the Parquet row schema (`Row`) and `parquet-go` writer options used by `dblog postgres`.
 
 ```go
 s := postgres.NewTextScanner(r)

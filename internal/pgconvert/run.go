@@ -73,7 +73,7 @@ func run(ctx context.Context, paths []string, o options, out io.Writer) error {
 		if strings.HasSuffix(strings.ToLower(base), ".parquet") || strings.HasPrefix(base, logfile.TempPrefix) {
 			return
 		}
-		kind := detect(path)
+		kind := detectFor(path, format)
 		if kind == "" && !explicit {
 			if !strings.HasPrefix(filepath.Base(path), ".") {
 				if ignored == 0 {
@@ -153,7 +153,7 @@ func run(ctx context.Context, paths []string, o options, out io.Writer) error {
 				addErr(fmt.Errorf("%s: %w", display, unwrapPathError(err)))
 				return nil
 			}
-			if d.Type()&fs.ModeSymlink != 0 && detect(display) != "" {
+			if d.Type()&fs.ModeSymlink != 0 && detectFor(display, format) != "" {
 				mu.Lock()
 				fmt.Fprintln(out, "skipped", display, "(symbolic link; name it as an argument to convert it)")
 				mu.Unlock()

@@ -23,6 +23,18 @@ var rotation = regexp.MustCompile(`(?:[.-][0-9][-0-9.]*|[.-]old)$`)
 // Audit plugins insert the rotation time after the base name.
 var auditRotation = regexp.MustCompile(`^(audit[^.]*)\.[0-9]{8}t[0-9]{6}(?:-[0-9]+)?\.`)
 
+// detect returns the kind of a file by its name. The names of cloud exports
+// don't tell which log they hold.
+func (o options) detect(path string) string {
+	if o.cloud == "" {
+		return detect(path)
+	}
+	if detect(path) == "json" || o.cloud == "cloudwatch" && logfile.CloudWatchObject(path) {
+		return o.format
+	}
+	return ""
+}
+
 func detect(path string) string {
 	name := strings.ToLower(filepath.Base(path))
 	for _, suffix := range logfile.CompressionSuffixes {

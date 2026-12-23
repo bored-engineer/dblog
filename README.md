@@ -16,13 +16,14 @@ go install github.com/bored-engineer/dblog@latest
 
 | Command | Supported inputs | Aliases |
 | --- | --- | --- |
-| [`dblog postgres`](postgres/README.md) | PostgreSQL text, CSV, JSON, syslog, and cloud exports | `postgresql`, `pg`, `aurora-postgres` |
-| [`dblog mariadb`](mariadb/README.md) | Error, general, slow query, and audit logs from MariaDB, MySQL, Percona Server, and Aurora MySQL | `mysql`, `percona`, `aurora-mysql` |
+| [`dblog postgres`](postgres/README.md) | PostgreSQL text, CSV, JSON and syslog, and exports from CloudWatch Logs, Google Cloud Logging, Azure Monitor, and CloudNativePG | `postgresql`, `pg`, `aurora-postgres` |
+| [`dblog mariadb`](mariadb/README.md) | Error, general, slow query, and audit logs from MariaDB, MySQL, Percona Server, and Aurora MySQL, and their exports from CloudWatch Logs, Google Cloud Logging, and Azure Monitor | `mysql`, `percona`, `aurora-mysql` |
 
 ```sh
 dblog postgres --format csv ./postgres-logs
 dblog mysql --format slow ./slow.log
 dblog mariadb --format json -o ./parquet - < error.json
+dblog mysql --cloud cloudwatch --format slow ./s3-export
 ```
 
 Pass files, directories, or `-` with `--format` to read standard input. By default, each converted file produces a Parquet file alongside the input. Use `-o` to choose an output directory or `--dry-run` to preview outputs. Run `dblog postgres --help` or `dblog mariadb --help` for engine-specific flags.
@@ -43,9 +44,12 @@ Import `github.com/bored-engineer/dblog/postgres`. All scanners return a `postgr
 | `csvlog` | `NewCSVScanner` |
 | `jsonlog` | `NewJSONScanner` |
 | Syslog | `NewSyslogScanner` |
-| CloudNativePG, Google Cloud Logging, and Azure Monitor JSON exports | `NewCloudScanner` |
+| Amazon CloudWatch Logs (API output, S3 exports, and subscriptions) | `NewCloudWatchScanner` |
+| Google Cloud Logging (API output and Cloud Storage sinks) | `NewCloudLoggingScanner` |
+| Azure Monitor (storage accounts, Event Hubs, and Log Analytics) | `NewAzureMonitorScanner` |
+| CloudNativePG container logs | `NewCloudNativePGScanner` |
 
-Text, syslog, and cloud scanners also have `WithPrefix` constructors for custom `log_line_prefix` settings. Pass an entry to the `Parse` function in `pgaudit`, `autoexplain`, `statement`, `connection`, or `event` to extract typed fields from matching messages. Each returns a typed record and a boolean indicating a match.
+Text, syslog, CloudWatch, Cloud Logging, and Azure Monitor scanners also have `WithPrefix` constructors for custom `log_line_prefix` settings. Pass an entry to the `Parse` function in `pgaudit`, `autoexplain`, `statement`, `connection`, or `event` to extract typed fields from matching messages. Each returns a typed record and a boolean indicating a match.
 
 ```go
 import (
@@ -73,6 +77,7 @@ Import `github.com/bored-engineer/dblog/mariadb` for MariaDB, MySQL, Percona Ser
 
 - `NewScanner` accepts `ErrorLog`, `GeneralLog`, `SlowLog`, or `JSONLog`. It returns a scanner whose `Entry()` holds a `mariadb.Entry`. Fields depend on the format and include error codes, SQL text, query duration, and row counts. Optional numeric fields are pointers.
 - `NewAuditScanner` reads MariaDB `server_audit`, MySQL Enterprise, Percona, and RDS/Aurora audit formats. Its `Entry()` returns a `mariadb.AuditEntry` with fields such as user, host, connection ID, operation, object, and return code.
+- `NewCloudWatchScanner` and `NewCloudLoggingScanner` read error, general, and slow logs exported from Amazon CloudWatch Logs and Google Cloud Logging. `NewAzureMonitorScanner` reads slow logs from Azure Monitor. `NewCloudWatchAuditScanner`, `NewCloudLoggingAuditScanner`, and `NewAzureMonitorAuditScanner` read audit logs.
 
 ```go
 import (

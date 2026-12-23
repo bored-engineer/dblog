@@ -60,7 +60,7 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 	} else {
 		meta["source.timezone"] = "strict"
 	}
-	if o.prefix != "" && kind != "csv" && kind != "json" {
+	if o.prefix != "" && kind != "csv" && kind != "json" && kind != "cloudnativepg" {
 		meta["source.prefix"] = o.prefix
 	}
 	protectCompleteArchive := false
@@ -442,6 +442,27 @@ func (r *scanReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
+func newCloudScanner(r io.Reader, kind, prefix string) (*postgres.CloudScanner, error) {
+	switch kind {
+	case "cloudwatch":
+		if prefix != "" {
+			return postgres.NewCloudWatchScannerWithPrefix(r, prefix)
+		}
+		return postgres.NewCloudWatchScanner(r), nil
+	case "cloud-logging":
+		if prefix != "" {
+			return postgres.NewCloudLoggingScannerWithPrefix(r, prefix)
+		}
+		return postgres.NewCloudLoggingScanner(r), nil
+	case "azure-monitor":
+		if prefix != "" {
+			return postgres.NewAzureMonitorScannerWithPrefix(r, prefix)
+		}
+		return postgres.NewAzureMonitorScanner(r), nil
+	}
+	return postgres.NewCloudNativePGScanner(r), nil
+}
+
 func writeParquet(ctx context.Context, input io.Reader, kind, relative string, o options, pg *output) (stats convertStats, err error) {
 	src := &scanReader{Reader: input}
 	var s postgres.Scanner
@@ -466,12 +487,10 @@ func writeParquet(ctx context.Context, input io.Reader, kind, relative string, o
 		scanner.Location = o.location
 		scanner.SkipInvalid = o.skipInvalid
 		s = scanner
-	case "cloud":
-		scanner := postgres.NewCloudScanner(src)
-		if o.prefix != "" {
-			if scanner, err = postgres.NewCloudScannerWithPrefix(src, o.prefix); err != nil {
-				return convertStats{}, err
-			}
+	case "cloudwatch", "cloud-logging", "azure-monitor", "cloudnativepg":
+		scanner, err := newCloudScanner(src, kind, o.prefix)
+		if err != nil {
+			return convertStats{}, err
 		}
 		scanner.Location = o.location
 		scanner.SkipInvalid = o.skipInvalid

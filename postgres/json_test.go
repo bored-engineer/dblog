@@ -160,8 +160,8 @@ func TestJSONScannerReleasesLineBuffer(t *testing.T) {
 	if !s.Scan() || s.Entry().Message != "ok" {
 		t.Fatalf("second scan failed: err=%v", s.Err())
 	}
-	if cap(s.lineBuf) > maxRetainedLine {
-		t.Fatalf("lineBuf retained %d bytes, want <= %d", cap(s.lineBuf), maxRetainedLine)
+	if cap(s.stream.Buf) > maxRetainedLine {
+		t.Fatalf("lineBuf retained %d bytes, want <= %d", cap(s.stream.Buf), maxRetainedLine)
 	}
 	if s.Scan() || s.Err() != nil {
 		t.Fatalf("expected clean EOF, err=%v", s.Err())

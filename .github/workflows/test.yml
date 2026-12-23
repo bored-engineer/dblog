@@ -49,7 +49,7 @@ jobs:
           for target in TextScanner CSVScanner JSONScanner JSONString CustomPrefix SyslogScanner CloudScanner; do
             go test -run '^$' -fuzz "^Fuzz${target}$" -fuzztime 30s ./postgres
           done
-          for target in ParseAudit AuditScanner Scanner; do
+          for target in ParseAudit AuditScanner Scanner CloudScanner; do
             go test -run '^$' -fuzz "^Fuzz${target}$" -fuzztime 30s ./mariadb
           done
           go test -run '^$' -fuzz '^FuzzInput$' -fuzztime 30s ./internal/myconvert

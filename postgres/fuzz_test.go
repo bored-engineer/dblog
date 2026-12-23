@@ -156,18 +156,29 @@ func FuzzSyslogScanner(f *testing.F) {
 }
 
 func FuzzCloudScanner(f *testing.F) {
-	for _, seed := range []string{cnpgRecord, cnpgAudit, gcpEntry, azureEntry, "[" + cnpgOther + ",\n" + gcpEntry + "]"} {
+	events := envelope(`{"events":[`, `{"message":%s}`, `],"nextToken":"x"}`, "\n", rdsEvents)
+	for _, seed := range []string{
+		cnpgRecord, cnpgAudit, gcpEntry, azureEntry, "[" + cnpgOther + ",\n" + gcpEntry + "]", events, "[" + events + "]",
+		"2026-07-18T03:10:56.000Z " + strings.Join(rdsEvents, "\n2026-07-18T03:10:56.000Z "),
+		`{"records":[` + azureEntry + `]}`, `{"textPayload":"x","split":{"uid":"u","index":1,"totalSplits":2}}`,
+		`{"timestamp":"2026-07-18T03:10:58Z","protoPayload":{"request":{"@type":".PgAuditEntry","auditType":"SESSION","statementId":1,"substatementId":1,"auditClass":"READ","command":"SELECT","chunkIndex":1,"chunkCount":2}}}`,
+	} {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, input string) {
-		for _, skip := range []bool{false, true} {
-			s := NewCloudScanner(strings.NewReader(input))
-			s.SkipInvalid = skip
-			for s.Scan() {
-				checkEntry(t, s.Entry())
-			}
-			if skip && s.Err() != nil {
-				t.Fatal(s.Err())
+		for name, open := range cloudScanners {
+			for _, skip := range []bool{false, true} {
+				s := open(strings.NewReader(input))
+				s.SkipInvalid = skip
+				for s.Scan() {
+					checkEntry(t, s.Entry())
+					if s.Line() < 1 || s.Line() > int64(strings.Count(input, "\n")+1) {
+						t.Fatalf("%s: line %d of %q", name, s.Line(), input)
+					}
+				}
+				if skip && s.Err() != nil {
+					t.Fatal(name, s.Err())
+				}
 			}
 		}
 	})

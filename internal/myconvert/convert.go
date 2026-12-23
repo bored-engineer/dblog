@@ -53,6 +53,9 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 	raw := &sourceReader{file: src, ctx: o.ctx, sum: sha256.New()}
 	meta := provenance(kind)
 	meta["source.path"] = relative
+	if o.cloud != "" {
+		meta[cloudKey] = o.cloud
+	}
 	zone := o.location
 	if zone == nil {
 		zone = time.UTC
@@ -128,7 +131,20 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 	}
 	defer logfile.RemoveOwned(tmp.Name(), identity)
 	scanSrc := &scanReader{Reader: input}
-	if kind == "audit" {
+	if o.cloud != "" && kind == "audit" {
+		s := newCloudAuditScanner(scanSrc, o.cloud)
+		s.KeepRaw = o.keepRaw
+		s.SkipInvalid = o.skipInvalid
+		s.Location = o.location
+		n, err = write(tmp, raw, scanSrc, meta, s, result, mysqlparquet.AuditWriterOptions(), func() mysqlparquet.AuditRow {
+			r, rep := mysqlparquet.NewAuditRow(s.Entry(), relative, s.Line())
+			if rep {
+				result.repaired++
+			}
+			return r
+		})
+		skipped = s.Skipped()
+	} else if kind == "audit" {
 		s := mariadb.NewAuditScanner(scanSrc)
 		s.Reference = before.ModTime()
 		s.KeepRaw = o.keepRaw
@@ -151,9 +167,18 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 		skipped = s.Skipped()
 		result.unrelated = s.Unrelated()
 	} else {
-		s := mariadb.NewScanner(scanSrc, "mysql-"+kind)
-		s.SkipInvalid = o.skipInvalid
-		s.Location = o.location
+		var s entryScanner
+		if o.cloud != "" {
+			scanner := newCloudScanner(scanSrc, o.cloud, "mysql-"+kind)
+			scanner.SkipInvalid = o.skipInvalid
+			scanner.Location = o.location
+			s = scanner
+		} else {
+			scanner := mariadb.NewScanner(scanSrc, "mysql-"+kind)
+			scanner.SkipInvalid = o.skipInvalid
+			scanner.Location = o.location
+			s = scanner
+		}
 		opts := mysqlparquet.Options{KeepRaw: o.keepRaw}
 		switch kind {
 		case "general":
@@ -180,10 +205,10 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 	}
 	closeErr := tmp.Close()
 	if errors.Is(err, errEmpty) && skipped > 0 {
-		if kind == "audit" || kind == "json" {
+		if o.cloud == "" && (kind == "audit" || kind == "json") {
 			return 0, skipped, fmt.Errorf("no valid records (%d invalid skipped)", skipped)
 		}
-		return 0, skipped, fmt.Errorf("no %s log records recognized in %d lines; check --format and compression", kind, skipped)
+		return 0, skipped, fmt.Errorf("no %s log records recognized in %d lines; check --format, --cloud and compression", kind, skipped)
 	}
 	if errors.Is(err, errEmpty) && existing != nil {
 		return 0, skipped, errors.New("input has no records; previous output retained")
@@ -317,6 +342,32 @@ type scanner interface {
 	Skipped() int64
 }
 
+type entryScanner interface {
+	scanner
+	Entry() mariadb.Entry
+	Line() int64
+}
+
+func newCloudScanner(r io.Reader, cloud, stream string) *mariadb.CloudScanner {
+	switch cloud {
+	case "cloudwatch":
+		return mariadb.NewCloudWatchScanner(r, stream)
+	case "cloud-logging":
+		return mariadb.NewCloudLoggingScanner(r, stream)
+	}
+	return mariadb.NewAzureMonitorScanner(r)
+}
+
+func newCloudAuditScanner(r io.Reader, cloud string) *mariadb.CloudAuditScanner {
+	switch cloud {
+	case "cloudwatch":
+		return mariadb.NewCloudWatchAuditScanner(r)
+	case "cloud-logging":
+		return mariadb.NewCloudLoggingAuditScanner(r)
+	}
+	return mariadb.NewAzureMonitorAuditScanner(r)
+}
+
 type scanReader struct {
 	io.Reader
 	bytesSinceCheck int64
@@ -328,7 +379,7 @@ func (r *scanReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func writeEntries[T any](dst io.Writer, raw *sourceReader, scanSrc *scanReader, meta metadata, s *mariadb.Scanner, relative string, opts mysqlparquet.Options, result *conversionResult, writerOpts []parquet.WriterOption, makeRow func(mariadb.Entry, string, int64, mysqlparquet.Options) (T, bool)) (int, error) {
+func writeEntries[T any](dst io.Writer, raw *sourceReader, scanSrc *scanReader, meta metadata, s entryScanner, relative string, opts mysqlparquet.Options, result *conversionResult, writerOpts []parquet.WriterOption, makeRow func(mariadb.Entry, string, int64, mysqlparquet.Options) (T, bool)) (int, error) {
 	checkJSON := meta["source.auto_json"] == "true"
 	return write(dst, raw, scanSrc, meta, s, result, writerOpts, func() T {
 		e := s.Entry()
@@ -338,7 +389,7 @@ func writeEntries[T any](dst io.Writer, raw *sourceReader, scanSrc *scanReader, 
 			result.ambiguousJSON = true
 		}
 		r, rep := makeRow(e, relative, s.Line(), opts)
-		if rep || (meta["source.format"] != "json" && !utf8.ValidString(e.Raw)) {
+		if rep || e.Repaired || (meta["source.format"] != "json" && !utf8.ValidString(e.Raw)) {
 			result.repaired++
 		}
 		return r

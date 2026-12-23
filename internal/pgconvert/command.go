@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -37,8 +38,8 @@ func NewCommand() *cobra.Command {
 	flags.StringVarP(&o.dir, "out", "o", "", "output directory")
 	zone := flags.String("timezone", "", "IANA zone for named log abbreviations")
 	flags.BoolVar(&o.skipInvalid, "skip-invalid", false, "skip malformed or oversized records and text lines with invalid timestamps, and accept files that mostly do not match the log_line_prefix")
-	flags.StringVar(&o.format, "format", "auto", "input format (auto, text, csv, json, syslog, cloud)")
-	flags.StringVar(&o.prefix, "prefix", "", "custom PostgreSQL log_line_prefix for text, syslog and cloud logs")
+	flags.StringVar(&o.format, "format", "auto", "input format ("+strings.Join(formats, ", ")+")")
+	flags.StringVar(&o.prefix, "prefix", "", "custom PostgreSQL log_line_prefix for text, syslog, cloudwatch, cloud-logging and azure-monitor logs")
 	flags.BoolVar(&o.keepMessage, "keep-message", false, "keep raw message (and statement detail) columns when parsed into pgaudit, autoexplain, statement_log, or connection")
 	flags.BoolVar(&o.removeSource, "remove-source", false, "remove completely converted rotated or compressed logs")
 	flags.BoolVar(&o.removeActive, "remove-active", false, "with --remove-source, also remove logs without a rotation or compression suffix")
@@ -49,7 +50,7 @@ func NewCommand() *cobra.Command {
 
 	cmd.RunE = func(cmd *cobra.Command, paths []string) error {
 		if !validFormat(o.format) {
-			return fmt.Errorf("unknown --format %q", o.format)
+			return fmt.Errorf("unknown --format %q, want one of %s", o.format, strings.Join(formats, ", "))
 		}
 		if o.jobs < 1 {
 			return fmt.Errorf("invalid --jobs %d", o.jobs)
@@ -95,13 +96,9 @@ func prefixHasTime(prefix string) bool {
 	return false
 }
 
-func validFormat(s string) bool {
-	switch s {
-	case "auto", "text", "csv", "json", "syslog", "cloud":
-		return true
-	}
-	return false
-}
+var formats = []string{"auto", "text", "csv", "json", "syslog", "cloudwatch", "cloud-logging", "azure-monitor", "cloudnativepg"}
+
+func validFormat(s string) bool { return slices.Contains(formats, s) }
 
 // nameKind is the format that detect reports for files of format. Syslog and
 // cloud files share names with the plain ones, so they are never detected.
@@ -109,7 +106,7 @@ func nameKind(format string) string {
 	switch format {
 	case "syslog":
 		return "text"
-	case "cloud":
+	case "cloudwatch", "cloud-logging", "azure-monitor", "cloudnativepg":
 		return "json"
 	}
 	return format
@@ -128,6 +125,14 @@ func activeName(path string) bool {
 		}
 	}
 	return !rotation.MatchString(name)
+}
+
+// detectFor is like detect, but also recognizes names specific to format.
+func detectFor(path, format string) string {
+	if format == "cloudwatch" && logfile.CloudWatchObject(path) {
+		return nameKind(format)
+	}
+	return detect(path)
 }
 
 func detect(path string) string {
