@@ -41,6 +41,7 @@ func (s *AuditScanner) syslogTime(v string) (time.Time, bool) {
 	if t, err := time.Parse(time.RFC3339Nano, v); err == nil {
 		return t.UTC(), true
 	}
+	s.usedReference = true
 	loc, ref := s.Location, s.Reference
 	if loc == nil {
 		loc = time.UTC
@@ -51,7 +52,7 @@ func (s *AuditScanner) syslogTime(v string) (time.Time, bool) {
 	limit := ref.Add(24 * time.Hour)
 	// Eight years covers the gap between leap days around 2100.
 	for year := limit.In(loc).Year(); year > limit.Year()-9; year-- {
-		t, err := time.ParseInLocation("2006 Jan _2 15:04:05", strconv.Itoa(year)+" "+v, loc)
+		t, err := parseLocal("2006 Jan _2 15:04:05", strconv.Itoa(year)+" "+v, loc)
 		if err == nil && !t.After(limit) {
 			return t.UTC(), true
 		}

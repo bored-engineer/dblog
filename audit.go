@@ -79,16 +79,18 @@ type AuditScanner struct {
 	// the current time.
 	Reference time.Time
 
-	br      *bufio.Reader
-	format  auditFormat
-	lines   *bufio.Scanner
-	pos     int64  // physical line of the next JSON or XML byte
-	buf     []byte // current JSON or XML record
-	held    byte   // byte pushed back by the JSON and XML readers, or 0
-	entry   AuditEntry
-	line    int64
-	skipped int64
-	err     error
+	usedReference bool
+	unrelated     int64
+	br            *bufio.Reader
+	format        auditFormat
+	lines         *bufio.Scanner
+	pos           int64  // physical line of the next JSON or XML byte
+	buf           []byte // current JSON or XML record
+	held          byte   // byte pushed back by the JSON and XML readers, or 0
+	entry         AuditEntry
+	line          int64
+	skipped       int64
+	err           error
 }
 
 // NewAuditScanner reads MariaDB, RDS, Aurora, MySQL Enterprise, and Percona audit logs.
@@ -100,7 +102,9 @@ func NewAuditScanner(r io.Reader) *AuditScanner {
 
 // Reset discards buffered data and starts reading from r.
 func (s *AuditScanner) Reset(r io.Reader) {
-	s.br = bufio.NewReaderSize(nulskip.NewReader(r), 64<<10)
+	s.usedReference = false
+	s.unrelated = 0
+	s.br = bufio.NewReaderSize(&auditReader{r: nulskip.NewReader(r)}, 64<<10)
 	s.format = auditFormatAuto
 	s.lines = nil
 	s.pos = 0
@@ -121,7 +125,13 @@ func (s *AuditScanner) Err() error { return s.err }
 // Line returns the one-based physical line of the current audit record.
 func (s *AuditScanner) Line() int64 { return s.line }
 
-// Skipped returns how many malformed records SkipInvalid has dropped.
+// UsedReference reports whether a yearless syslog timestamp needed Reference.
+func (s *AuditScanner) UsedReference() bool { return s.usedReference }
+
+// Unrelated returns the number of skipped lines from other syslog programs.
+func (s *AuditScanner) Unrelated() int64 { return s.unrelated }
+
+// Skipped counts malformed records dropped by SkipInvalid and unrelated syslog lines.
 func (s *AuditScanner) Skipped() int64 { return s.skipped }
 
 // Scan advances to the next event and reports whether one was read.
@@ -161,12 +171,14 @@ func (s *AuditScanner) Scan() bool {
 		}
 		line := string(raw)
 		if s.format == auditFormatSyslog && !syslogAudit.MatchString(line) {
-			continue // Other programs share the syslog file.
+			s.unrelated++
+			s.skipped++ // Shared syslog files must survive --remove-source.
+			continue
 		}
 		e, ok := s.parseLine(line)
 		if ok {
 			if s.KeepRaw {
-				e.Raw = string(raw)
+				e.Raw = line
 			}
 			s.entry = e
 			return true
@@ -221,7 +233,7 @@ func parseAudit(line string, loc *time.Location) (AuditEntry, bool) {
 			loc = time.UTC
 		}
 		var ts time.Time
-		ts, err = time.ParseInLocation("20060102 15:04:05", f[0], loc)
+		ts, err = parseLocal("20060102 15:04:05", f[0], loc)
 		e.Timestamp = ts.UTC()
 	} else {
 		var us int64
@@ -242,4 +254,21 @@ func parseAudit(line string, loc *time.Location) (AuditEntry, bool) {
 	}
 	e.Operation, e.Database, e.Object = f[6], f[7], f[8][:end]
 	return e, e.Operation != ""
+}
+
+// Format detection and framing use Peek for optional lookahead. A short
+// Peek consumes bufio's pending error. Replay it after the buffered bytes
+// so even a one-shot read failure reaches Scan.
+type auditReader struct {
+	r   io.Reader
+	err error
+}
+
+func (r *auditReader) Read(p []byte) (int, error) {
+	if r.err != nil {
+		return 0, r.err
+	}
+	n, err := r.r.Read(p)
+	r.err = err
+	return n, err
 }

@@ -67,9 +67,9 @@ type Entry struct {
 	SourceLine *int32
 	Function   string
 	Priority   *int32
-	// Slow log fields. Database comes from a preceding "use" statement. The
+	// Slow log fields. Database comes from Schema or a preceding "use" on the same connection. The
 	// remaining fields require log_slow_extra or MariaDB slow-log verbosity;
-	// other extra counters stay in Raw.
+	// other counters are stored in Extra.
 	Database             string
 	Errno                *int32
 	Killed               *int32
@@ -108,6 +108,7 @@ var (
 	generalStart = regexp.MustCompile(`^` + anyStamp + `\s+(\d+)\s+([^\t]+)(?:\t(.*))?$`)
 	// MySQL/MariaDB always write a tab after Command (even for Quit); requiring it avoids splitting tab-indented SQL.
 	generalRepeat = regexp.MustCompile(`^(\t\t)[ ]*(\d+) +([^\t]+)\t(.*)$`)
+	shortSlow     = regexp.MustCompile(`^# Query_time: +[0-9.]+ +Lock_time: +[0-9.]+ +Rows_sent: +[0-9]+ +Rows_examined: +[0-9]+(?: |$)`)
 	slowStart     = regexp.MustCompile(`^# Time:\s+` + anyStamp + `\s*$`)
 	// The general and slow logs repeat this banner after every server restart.
 	banner       = regexp.MustCompile(`^.+, Version: .+ started with:$`)
@@ -125,6 +126,7 @@ const (
 	headSafe
 	headCrash
 	headBanner
+	headShort
 	// MySQL 5.6 and MariaDB omit the time until the second changes. The time is
 	// resolved in Scan, after the preceding record has updated lastTime.
 	headInherit
@@ -239,7 +241,7 @@ func parseStamp(v string, loc *time.Location) (time.Time, error) {
 	}
 	if len(v) > 4 && v[4] == '-' {
 		// Parsing accepts a fractional second the layout omits.
-		t, err := time.ParseInLocation("2006-01-02 15:04:05", v, loc)
+		t, err := parseLocal("2006-01-02 15:04:05", v, loc)
 		if err != nil {
 			return time.Time{}, err
 		}
@@ -253,7 +255,7 @@ func parseStamp(v string, loc *time.Location) (time.Time, error) {
 	if clock = strings.TrimSpace(clock); len(clock) == len("1:04:05") {
 		clock = "0" + clock
 	}
-	t, err := time.ParseInLocation("060102 15:04:05", date+" "+clock, loc)
+	t, err := parseLocal("060102 15:04:05", date+" "+clock, loc)
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -290,6 +292,11 @@ func (s *Scanner) head(line string, h *head) (head, bool) {
 		}
 		return s.match(errorLegacy, headRecord, line)
 	case SlowLog:
+		// MySQL --log-short-format omits both Time and User@Host. Only
+		// split on the counters in this mode, never inside normal SQL.
+		if (h == nil || h.kind == headShort) && shortSlow.MatchString(line) {
+			return head{kind: headShort, line: line}, true
+		}
 		// A second User@Host line starts a record that reuses the last
 		// time, unless it directly follows this record's "# Time:" line.
 		if strings.HasPrefix(line, "# User@Host:") && !(h != nil && h.kind == headRecord && s.recLines == 1) {
@@ -326,6 +333,7 @@ func (s *Scanner) Scan() bool {
 	if s.pending != nil {
 		if s.pending.kind == headBanner {
 			s.lastTime = time.Time{}
+			s.entry = Entry{}
 			inBanner = true
 		} else {
 			h = s.pending
@@ -354,6 +362,7 @@ func (s *Scanner) Scan() bool {
 			if isHead {
 				if next.kind == headBanner {
 					s.lastTime = time.Time{}
+					s.entry = Entry{}
 					inBanner = true
 					continue
 				}
@@ -401,8 +410,8 @@ func (s *Scanner) Scan() bool {
 	}
 	e.Timestamp = h.ts
 	switch {
-	case h.kind == headInherit && s.stream == SlowLog:
-		parseSlow(&e, e.Raw)
+	case (h.kind == headInherit || h.kind == headShort) && s.stream == SlowLog:
+		parseSlow(&e, e.Raw, s.entry)
 	default:
 		s.lastTime = h.ts
 		_, tail, multi := strings.Cut(e.Raw, "\n")
@@ -417,7 +426,7 @@ func (s *Scanner) Scan() bool {
 		case s.stream == GeneralLog:
 			e.ThreadID, e.Command, e.Message = m[2], strings.TrimSpace(m[3]), m[4]
 		case s.stream == SlowLog:
-			parseSlow(&e, tail)
+			parseSlow(&e, tail, s.entry)
 		}
 		if multi && s.stream != SlowLog {
 			e.Message += "\n" + tail
@@ -485,12 +494,18 @@ func micros(v string) *int64 {
 	return &us
 }
 
-func parseSlow(e *Entry, tail string) {
+func parseSlow(e *Entry, tail string, previous Entry) {
+	schemaSeen := false
 	// Once a "SET timestamp=" is known to follow, the SET lines before it need
 	// no further lookahead, which keeps parsing linear.
 	inHeader := false
 	extra := make(map[string]string)
 	defer func() {
+		// MySQL only writes use when its cached database changes. Avoid
+		// carrying a database across connections or an explicit empty Schema.
+		if !schemaSeen && e.Database == "" && e.ThreadID != "" && e.ThreadID == previous.ThreadID && e.UserHost == previous.UserHost {
+			e.Database = previous.Database
+		}
 		if len(extra) > 0 {
 			b, _ := json.Marshal(extra) // Strings always marshal.
 			e.Extra = string(b)
@@ -513,7 +528,7 @@ func parseSlow(e *Entry, tail string) {
 			e.Command = strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(line, "# administrator command:")), ";")
 		case strings.HasPrefix(line, "# explain:"):
 		case strings.HasPrefix(line, "# "):
-			parseSlowStats(e, line, extra)
+			schemaSeen = parseSlowStats(e, line, extra) || schemaSeen
 		case strings.HasPrefix(line, "use ") && strings.HasSuffix(line, ";") && hasSlowTimestamp(rest):
 			e.Database = unquoteIdent(strings.TrimSuffix(strings.TrimPrefix(line, "use "), ";"))
 		default:
@@ -628,13 +643,14 @@ func unquoteIdent(v string) string {
 }
 
 // A key immediately followed by another key has an empty value (e.g. Schema).
-func parseSlowStats(e *Entry, line string, extra map[string]string) {
+func parseSlowStats(e *Entry, line string, extra map[string]string) (schemaSeen bool) {
 	f := strings.Fields(strings.TrimPrefix(line, "#"))
 	for i := 0; i < len(f); {
 		key, ok := strings.CutSuffix(f[i], ":")
 		if !ok || key == "" {
 			return
 		}
+		start := i + 1
 		v := ""
 		if i+1 < len(f) && !strings.HasSuffix(f[i+1], ":") {
 			v = f[i+1]
@@ -655,6 +671,12 @@ func parseSlowStats(e *Entry, line string, extra map[string]string) {
 				e.ThreadID = v
 			}
 		case "Schema":
+			schemaSeen = true
+			// Schema names can contain spaces. Stop at the next counter.
+			for i < len(f) && !strings.HasSuffix(f[i], ":") {
+				i++
+			}
+			v = strings.Join(f[start:i], " ")
 			if e.Database == "" {
 				e.Database = unquoteIdent(v)
 			}
@@ -698,4 +720,27 @@ func parseSlowStats(e *Entry, line string, extra map[string]string) {
 			extra[key] = v
 		}
 	}
+	return schemaSeen
+}
+
+// ParseInLocation can choose either occurrence of a repeated wall time.
+// If it chose the second, check the offset just before the transition.
+// This also handles folds that are not one hour long.
+func parseLocal(layout, value string, loc *time.Location) (time.Time, error) {
+	t, err := time.ParseInLocation(layout, value, loc)
+	if err != nil {
+		return time.Time{}, err
+	}
+	start, _ := t.ZoneBounds()
+	if !start.IsZero() && t.Sub(start) < 24*time.Hour {
+		_, before := start.Add(-time.Nanosecond).Zone()
+		_, after := t.Zone()
+		if before > after {
+			earlier := t.Add(time.Duration(after-before) * time.Second)
+			if _, offset := earlier.Zone(); offset == before {
+				return earlier, nil
+			}
+		}
+	}
+	return t, nil
 }

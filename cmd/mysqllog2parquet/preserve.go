@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -87,12 +88,62 @@ func hasPrefixDigest(path string, size int64, digest string) (bool, error) {
 // follows cannot lose it.
 func preserve(dst, archive string) error {
 	err := link(dst, archive)
-	if err == nil || errors.Is(err, fs.ErrExist) {
-		// An existing archive holds the output of the same source.
+	if err == nil {
 		return nil
 	}
-	if _, err := os.Lstat(archive); err == nil {
-		return nil
+	if !errors.Is(err, fs.ErrExist) {
+		// Filesystems without links must still leave dst intact until publication.
+		err = copyArchive(dst, archive)
+		if !errors.Is(err, fs.ErrExist) {
+			return err
+		}
 	}
-	return os.Rename(dst, archive)
+	// The name only contains a digest prefix. Never trust an unrelated file,
+	// symlink, or even a previous conversion with different options.
+	info, err := os.Lstat(archive)
+	if err != nil {
+		return err
+	}
+	if info.Mode().IsRegular() {
+		src, err := os.Open(dst)
+		if err != nil {
+			return err
+		}
+		defer src.Close()
+		h := sha256.New()
+		if _, err := io.Copy(h, src); err != nil {
+			return err
+		}
+		same, err := hasPrefixDigest(archive, -1, hex.EncodeToString(h.Sum(nil)))
+		if err != nil {
+			return err
+		}
+		if same && unchanged(archive, info) {
+			return nil
+		}
+	}
+	return fmt.Errorf("cannot preserve previous output at %s: %w", archive, fs.ErrExist)
+}
+
+func copyArchive(dst, archive string) error {
+	src, err := os.Open(dst)
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	f, err := os.OpenFile(archive, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(f, src)
+	if err == nil {
+		err = f.Sync()
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		_ = os.Remove(archive)
+	}
+	return err
 }

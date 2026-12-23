@@ -10,6 +10,7 @@ import (
 	"os"
 	"runtime/debug"
 	"strconv"
+	"time"
 
 	"github.com/parquet-go/parquet-go"
 )
@@ -110,12 +111,15 @@ func (m metadata) stamp(w interface{ SetKeyValueMetadata(string, string) }, src 
 	return nil
 }
 
+// Only yearless syslog timestamps depend on the source modification time.
+const referenceKey = "source.syslog_reference"
+
 // skippedKey records how many lines or records the conversion dropped.
 const skippedKey = "source.skipped"
 
 // Only replace files identified as our own. Legacy files need explicit --force.
 // For current files, skipped is the count recorded by the conversion.
-func (m metadata) matches(path, digest string) (current bool, skipped int64, err error) {
+func (m metadata) matches(path, digest string, reference time.Time) (current bool, skipped int64, err error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return false, 0, err
@@ -138,6 +142,9 @@ func (m metadata) matches(path, digest string) (current bool, skipped int64, err
 		if got, ok := pf.Lookup(k); !ok || got != v {
 			return false, 0, nil
 		}
+	}
+	if ref, ok := pf.Lookup(referenceKey); ok && ref != reference.UTC().Format(time.RFC3339Nano) {
+		return false, 0, nil
 	}
 	value, _ := pf.Lookup(skippedKey)
 	skipped, err = strconv.ParseInt(value, 10, 64)

@@ -118,6 +118,7 @@ func (s *AuditScanner) nextJSON() (int64, error) {
 
 func (s *AuditScanner) readJSONObject() error {
 	inString, escaped := false, false
+	arrays := 0
 	for depth := 1; depth > 0; {
 		b, err := s.readRecordByte()
 		if err != nil {
@@ -134,8 +135,12 @@ func (s *AuditScanner) readJSONObject() error {
 			inString = b != '"'
 		case b == '"':
 			inString = true
+		case b == '[':
+			arrays++
+		case b == ']' && arrays > 0:
+			arrays--
 		case b == '{':
-			if !precededByColon(s.buf[:len(s.buf)-1]) && s.atJSONRecord() {
+			if arrays == 0 && !precededByColon(s.buf[:len(s.buf)-1]) && s.atJSONRecord() {
 				s.held = b
 				return errAuditRecord
 			}
@@ -160,7 +165,7 @@ func precededByColon(buf []byte) bool {
 }
 
 // atJSONRecord reports whether the "{" just read starts a top-level record.
-// Nested objects never begin with these keys.
+// Only used outside arrays and object values, or during error recovery.
 func (s *AuditScanner) atJSONRecord() bool {
 	head, _ := s.br.Peek(64)
 	head = bytes.TrimLeft(head, " \t\r\n")
@@ -334,7 +339,7 @@ func repairXML(raw []byte) []byte {
 // parseAuditXML decodes attributes (old format) and child elements (new format).
 func parseAuditXML(raw []byte, loc *time.Location) (AuditEntry, bool) {
 	dec := xml.NewDecoder(bytes.NewReader(repairXML(raw)))
-	dec.Strict = false
+
 	fields := make(map[string]string)
 	attrs := make(map[string]string)
 	var name, value string // current connection attribute
@@ -349,6 +354,9 @@ func parseAuditXML(raw []byte, loc *time.Location) (AuditEntry, bool) {
 			depth++
 			text.Reset()
 			if depth == 1 {
+				if !strings.EqualFold(t.Name.Local, "AUDIT_RECORD") {
+					return AuditEntry{}, false
+				}
 				for _, attr := range t.Attr {
 					fields[strings.ToUpper(attr.Name.Local)] = attr.Value
 				}
@@ -378,6 +386,16 @@ func parseAuditXML(raw []byte, loc *time.Location) (AuditEntry, bool) {
 		}
 	}
 
+	// A syslog message must contain exactly one complete record.
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			break
+		}
+		if data, ok := tok.(xml.CharData); err != nil || !ok || len(bytes.TrimSpace(data)) > 0 {
+			return AuditEntry{}, false
+		}
+	}
 	ts, err := parseAuditTimestamp(fields["TIMESTAMP"], loc)
 	if err != nil || fields["NAME"] == "" {
 		return AuditEntry{}, false

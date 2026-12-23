@@ -1,0 +1,135 @@
+package main
+
+import (
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	mysqlparquet "github.com/bored-engineer/mysqllog/parquet"
+	"github.com/parquet-go/parquet-go"
+)
+
+func TestSharedSyslog(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "audit.log.1")
+	writeFile(t, path, "<14>Jan  1 00:00:01 db mysql-server_auditing: db,u,h,1,2,QUERY,d,'q',0\nJan  1 00:00:02 db sshd: unrelated\n")
+	for _, year := range []int{2025, 2025, 2026} {
+		ref := time.Date(year, 1, 2, 0, 0, 0, 0, time.UTC)
+		if err := os.Chtimes(path, ref, ref); err != nil {
+			t.Fatal(err)
+		}
+		out := convertOK(t, path, options{format: "auto", removeSource: true})
+		if !strings.Contains(out, "kept ") {
+			t.Fatal(out)
+		}
+		if _, err := os.Stat(path); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := parquet.ReadFile[mysqlparquet.AuditRow](path + outputSuffix("audit"))
+		if err != nil || len(rows) != 1 || rows[0].Timestamp.UTC().Year() != year {
+			t.Fatal(rows, err)
+		}
+	}
+}
+
+func TestArchiveCollision(t *testing.T) {
+	defer func() { link = os.Link }()
+	for _, fallback := range []bool{false, true} {
+		if fallback {
+			link = func(string, string) error { return errors.ErrUnsupported }
+		}
+		path := filepath.Join(t.TempDir(), "error.log.1")
+		first := errorRecord("first")
+		writeFile(t, path, first)
+		o := options{format: "auto", removeSource: true}
+		convertOK(t, path, o)
+		archive := fmt.Sprintf("%s.%.6x%s", path, sha256.Sum256([]byte(first)), outputSuffix("error"))
+		writeFile(t, archive, "unrelated")
+		writeFile(t, path, errorRecord("second"))
+		if err := run([]string{path}, o, io.Discard); !errors.Is(err, fs.ErrExist) {
+			t.Fatal(err)
+		}
+		if got, err := os.ReadFile(archive); err != nil || string(got) != "unrelated" {
+			t.Fatal(string(got), err)
+		}
+		if _, err := os.Stat(path); err != nil {
+			t.Fatal(err)
+		}
+		verifyFooter(t, path+outputSuffix("error"), []byte(first))
+		if err := os.Remove(archive); err != nil {
+			t.Fatal(err)
+		}
+		convertOK(t, path, o)
+		verifyFooter(t, archive, []byte(first))
+	}
+}
+
+func TestPublicationChanges(t *testing.T) {
+	defer func() { beforePublish = nil }()
+	for _, changeTmp := range []bool{true, false} {
+		path := filepath.Join(t.TempDir(), "error.log.1")
+		writeFile(t, path, errorLine)
+		beforePublish = func(tmp, dst string) {
+			if changeTmp {
+				writeFile(t, tmp, "bad")
+			} else {
+				writeFile(t, dst, "other")
+			}
+		}
+		if err := run([]string{path}, options{format: "auto", force: true, removeSource: true}, io.Discard); err == nil {
+			t.Fatal("unexpected success")
+		}
+		if _, err := os.Stat(path); err != nil {
+			t.Fatal(err)
+		}
+		dst := path + outputSuffix("error")
+		if got, err := os.ReadFile(dst); changeTmp && !os.IsNotExist(err) || !changeTmp && string(got) != "other" {
+			t.Fatal(string(got), err)
+		}
+	}
+}
+
+func TestAmbiguousJSONRemoval(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "app.json.1")
+	writeFile(t, path, `{"msg":"ok","service":"unrelated"}`)
+	out := convertOK(t, path, options{format: "auto", removeSource: true})
+	if !strings.Contains(out, "kept ") {
+		t.Fatal(out)
+	}
+	convertOK(t, path, options{format: "json", removeSource: true})
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+}
+
+func TestRemovalRebuildsDamagedPages(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "error.log.1")
+	o := options{format: "auto", removeSource: true}
+	writeFile(t, path, errorLine)
+	convertOK(t, path, o)
+	dst := path + outputSuffix("error")
+	// Damage a page but leave the provenance footer readable.
+	f, err := os.OpenFile(dst, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.WriteAt(make([]byte, 24), 4)
+	if closeErr := f.Close(); err != nil || closeErr != nil {
+		t.Fatal(err, closeErr)
+	}
+	verifyFooter(t, dst, []byte(errorLine))
+	writeFile(t, path, errorLine)
+	convertOK(t, path, o)
+	if got := messages(t, filepath.Dir(path)); got != "a" {
+		t.Fatal(got)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+}

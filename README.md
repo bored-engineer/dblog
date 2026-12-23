@@ -30,9 +30,11 @@ Each input file writes one Parquet file beside the source (or under `--out` / `-
 | `json` | `*.json`, `*.jsonl`, `*.ndjson` (`log_sink_json`) | `.mysql_error.parquet` |
 | `general` | `mysql-general.log`, `mysql_general.log`, `general.log`, `mysql.log` | `.mysql_general.parquet` |
 | `slow` | `mysql-slowquery.log`, `mysql-slow.log`, `mysql_slow.log`, `slow-query.log`, `slow_query.log`, `slowquery.log`, `slow.log`, `*-slow.log` | `.mysql_slow.parquet` |
-| `audit` | `server_audit.log`, `audit.log`, `mysql-audit.log`, `audit_filter.log`, `audit_log.xml`, `audit.xml`, `*.json`/`*.jsonl`/`*.ndjson` (audit events) | `.mysql_audit.parquet` |
+| `audit` | `server_audit.log`, `audit.log`, `mysql-audit.log`, `audit_filter.log`, `audit.csv`, `audit_log.csv`, `audit_filter.xml`, `audit_log.xml`, `audit.xml`, `*.json`/`*.jsonl`/`*.ndjson` (audit events) | `.mysql_audit.parquet` |
 
-Audit conversion supports MariaDB `server_audit` (CSV and JSON), RDS/Aurora audit CSV, MySQL Enterprise `audit_log`/`audit_log_filter` (JSON and XML), and Percona `audit_log`/`audit_log_filter` (JSON and XML) and `audit_log` CSV. `server_audit` and Percona records sent to syslog under their default identifiers are read too, one record per line; other programs' lines are ignored. `server_audit` leaves the time to syslog, so a timestamp without a year takes it from the file's modification time. Files the server is still writing, without a closing `]` or `</AUDIT>`, are accepted. For table access events, `object` is the table and `query` is the SQL text. `priv_user` (Percona) and `login_user` (MySQL Enterprise) record identities that can differ from `username`. Slow log counters without a column of their own are kept as a JSON object in `extra`. A server crash report becomes its own `ERROR` record in the error log.
+Audit conversion supports MariaDB `server_audit` (CSV and JSON), RDS/Aurora audit CSV, MySQL Enterprise `audit_log`/`audit_log_filter` (JSON and XML), and Percona `audit_log`/`audit_log_filter` (JSON and XML) and `audit_log` CSV. `server_audit` and Percona records sent to syslog under their default identifiers are read too, one record per line. Other programs' lines count as skipped, so mixed syslog files are kept. `server_audit` leaves the time to syslog, so the scanner assigns a missing year by choosing the latest matching date no later than 24 hours after the file's modification time. Files the server is still writing, without a closing `]` or `</AUDIT>`, are accepted. For table access events, `object` is the table and `query` is the SQL text. `priv_user` (Percona) and `login_user` (MySQL Enterprise) record identities that can differ from `username`. A server crash report becomes its own `ERROR` record in the error log.
+
+Slow logs support MySQL's [short format](https://github.com/mysql/mysql-server/blob/8.4/sql/log.cc#L658-L688). When both the time and user headers are absent, the scanner uses the query counters to find record boundaries and `SET timestamp` for the statement start time. If the server omits a repeated `use`, the scanner carries the database forward only across consecutive entries with the same nonempty thread ID and matching user/host. An explicit empty `Schema` or a restart banner clears it. Counters without a column of their own are kept as a JSON object in `extra`.
 
 Symbolic links found in directories are listed but not followed.
 
@@ -64,9 +66,13 @@ WHERE return_code != 0;
 - `--dry-run` — list planned outputs and ignored files without converting
 - `--version` — print the version
 
-With `--format FORMAT -`, stdin is written to `stdin.<suffix>`. Reruns skip files whose SHA-256 digest and conversion flags match the existing Parquet footer. Empty or banner-only inputs are skipped and never overwrite existing outputs.
+With `--format FORMAT -`, stdin is written to `stdin.<suffix>`. Reruns skip files whose SHA-256 digest and conversion flags match the existing Parquet footer. Yearless syslog records also depend on the source modification time. Before deleting a source, the converter rebuilds the output even if its footer matches.
 
-By default an output mirrors the file now at its source path, so when numbered rotation renames logs, the outputs follow. With `--keep-replaced`, `--remove-source` or stdin, an output whose source no longer starts with the bytes it was converted from is first renamed to include that source's digest, such as `error.log.1.0123456789ab.mysql_error.parquet`. Outputs written with `--remove-source` are preserved this way on later runs whatever their flags. Globs like `*.mysql_error.parquet` include the preserved files. When querying outputs from different versions together, use DuckDB's `union_by_name=true`. Invalid UTF-8 bytes are replaced with U+FFFD.
+In auto mode, JSON error logs with only a generic `msg` field are kept. Automatic removal requires every event to include an error identifier or both a timestamp and priority. Use `--format json` on known MySQL logs to override this check.
+
+Empty or banner-only inputs are skipped and never overwrite existing outputs.
+
+By default an output mirrors the file now at its source path, so when numbered rotation renames logs, the outputs follow. With `--keep-replaced`, `--remove-source` or stdin, an output whose source no longer starts with the bytes it was converted from is first preserved under a name that includes that source's digest, such as `error.log.1.0123456789ab.mysql_error.parquet`. Outputs written with `--remove-source` are preserved this way on later runs whatever their flags. If the archive path already exists, conversion stops unless it holds an identical copy. Globs like `*.mysql_error.parquet` include the preserved files. When querying outputs from different versions together, use DuckDB's `union_by_name=true`. Invalid UTF-8 bytes are replaced with U+FFFD.
 
 ## Go library
 

@@ -237,7 +237,7 @@ func parseAuditTimestamp(s string, loc *time.Location) (time.Time, error) {
 	if strings.HasSuffix(s, " UTC") {
 		base := strings.TrimSuffix(s, " UTC")
 		for _, layout := range []string{"2006-01-02T15:04:05", "2006-01-02 15:04:05"} {
-			if t, err := time.ParseInLocation(layout, base, time.UTC); err == nil {
+			if t, err := parseLocal(layout, base, time.UTC); err == nil {
 				return check(t)
 			}
 		}
@@ -249,7 +249,7 @@ func parseAuditTimestamp(s string, loc *time.Location) (time.Time, error) {
 		if loc == nil {
 			loc = time.UTC
 		}
-		if t, err := time.ParseInLocation("2006-01-02T15:04:05", s, loc); err == nil {
+		if t, err := parseLocal("2006-01-02T15:04:05", s, loc); err == nil {
 			return check(t)
 		}
 	}
@@ -257,7 +257,7 @@ func parseAuditTimestamp(s string, loc *time.Location) (time.Time, error) {
 		loc = time.UTC
 	}
 	for _, layout := range []string{"2006-01-02 15:04:05", "20060102 15:04:05"} {
-		if t, err := time.ParseInLocation(layout, s, loc); err == nil {
+		if t, err := parseLocal(layout, s, loc); err == nil {
 			return check(t)
 		}
 	}
@@ -511,6 +511,10 @@ func detectAuditFormat(br *bufio.Reader) (auditFormat, int64, error) {
 			return auditFormatJSON, skippedLines, nil
 		case '<':
 			_ = br.UnreadByte()
+			// A syslog priority prefix such as <14> is not an XML tag.
+			if head, _ := br.Peek(2); len(head) == 2 && head[1] >= '0' && head[1] <= '9' {
+				return detectLineFormat(br), skippedLines, nil
+			}
 			return auditFormatXML, skippedLines, nil
 		default:
 			_ = br.UnreadByte()
@@ -524,12 +528,10 @@ func detectAuditFormat(br *bufio.Reader) (auditFormat, int64, error) {
 func detectLineFormat(br *bufio.Reader) auditFormat {
 	head, _ := br.Peek(br.Size())
 	lines := strings.Split(string(head), "\n")
-	for _, line := range lines {
+	for i, line := range lines {
 		if syslogAudit.MatchString(strings.TrimSuffix(line, "\r")) {
 			return auditFormatSyslog
 		}
-	}
-	for i, line := range lines {
 		line = strings.TrimSpace(line)
 		if i > 0 && strings.HasPrefix(line, "{") {
 			return auditFormatJSON
