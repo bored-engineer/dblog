@@ -217,7 +217,7 @@ func TestWriteFailures(t *testing.T) {
 		raw := &sourceReader{ctx: context.Background(), file: src, sum: sha256.New()}
 		rows := 0
 		s := &countingScanner{n: 1000}
-		_, err = write(&failWriter{after}, raw, provenance("error"), s, &conversionResult{}, mysqlparquet.ErrorWriterOptions(), func() mysqlparquet.ErrorRow {
+		_, err = write(&failWriter{after}, raw, nil, provenance("error"), s, &conversionResult{}, mysqlparquet.ErrorWriterOptions(), func() mysqlparquet.ErrorRow {
 			rows++
 			return mysqlparquet.ErrorRow{Message: "x"}
 		})

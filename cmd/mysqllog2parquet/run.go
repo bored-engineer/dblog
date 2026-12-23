@@ -260,7 +260,7 @@ func process(path, display, relative, kind string, o options, out io.Writer) err
 	if keptActive && skipped == 0 && (err == nil || errors.Is(err, errCurrent)) {
 		defer fmt.Fprintf(out, "kept %s (may still be in use; pass --remove-active to remove it)\n", display)
 	}
-	if o.removeSource && result.repaired > 0 && err == nil && skipped == 0 {
+	if o.removeSource && result.repaired > 0 && (err == nil || errors.Is(err, errCurrent)) && skipped == 0 {
 		defer fmt.Fprintf(out, "kept %s (invalid UTF-8, unpaired JSON surrogates or invalid XML characters)\n", display)
 	} else if result.ambiguousJSON && err == nil && skipped == 0 {
 		defer fmt.Fprintf(out, "kept %s (ambiguous JSON records; specify --format %s to remove)\n", display, kind)

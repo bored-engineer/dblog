@@ -167,17 +167,26 @@ func readFooter(path string, force bool) (metadata, error) {
 	return previous, nil
 }
 
-func (m metadata) matches(previous metadata, digest string, reference time.Time) (current bool, skipped int64) {
+func (m metadata) matches(previous metadata, digest string, reference time.Time) (current bool, skipped, repaired int64) {
 	for k, v := range m {
 		if got, ok := previous[k]; !ok || got != v {
-			return false, 0
+			return false, 0, 0
 		}
 	}
 	if ref, ok := previous[referenceKey]; ok && ref != reference.UTC().Format(time.RFC3339Nano) {
-		return false, 0
+		return false, 0, 0
 	}
 	skipped, err := strconv.ParseInt(previous[skippedKey], 10, 64)
-	return previous["source.sha256"] == digest && err == nil, skipped
+	if err != nil {
+		return false, 0, 0
+	}
+	if v := previous[repairedKey]; v != "" {
+		repaired, err = strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			return false, 0, 0
+		}
+	}
+	return previous["source.sha256"] == digest, skipped, repaired
 }
 
 func unchanged(path string, before os.FileInfo) bool {

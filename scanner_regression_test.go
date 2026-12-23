@@ -196,3 +196,29 @@ func TestMalformedSlowHeaders(t *testing.T) {
 		}
 	}
 }
+
+func TestMariaDBSingleDigitHour(t *testing.T) {
+	// MariaDB formats timestamps with "%04d-%02d-%02d %2d:%02d:%02d", writing
+	// two spaces before single-digit hours (00:00:00 through 09:59:59).
+	errIn := "2026-07-18  3:10:56 0 [Note] started\n2026-07-18  9:05:01.123456 7 [Warning] ok\n"
+	rows, _, s := scanAll(t, ErrorLog, errIn)
+	if s.Err() != nil || s.Skipped() != 0 || len(rows) != 2 {
+		t.Fatalf("error log: rows=%+v skipped=%d err=%v", rows, s.Skipped(), s.Err())
+	}
+	if !rows[0].Timestamp.Equal(time.Date(2026, 7, 18, 3, 10, 56, 0, time.UTC)) ||
+		!rows[1].Timestamp.Equal(time.Date(2026, 7, 18, 9, 5, 1, 123456000, time.UTC)) {
+		t.Errorf("unexpected error timestamps: %v, %v", rows[0].Timestamp, rows[1].Timestamp)
+	}
+
+	genIn := "2026-07-18  4:09:18\t5 Query\tSELECT 1\n"
+	rows, _, s = scanAll(t, GeneralLog, genIn)
+	if s.Err() != nil || s.Skipped() != 0 || len(rows) != 1 || !rows[0].Timestamp.Equal(time.Date(2026, 7, 18, 4, 9, 18, 0, time.UTC)) {
+		t.Fatalf("general log: rows=%+v skipped=%d err=%v", rows, s.Skipped(), s.Err())
+	}
+
+	slowIn := "# Time: 2026-07-18  0:05:09\n# User@Host: root[root] @ localhost []\n# Query_time: 0.100000  Lock_time: 0.000000  Rows_sent: 1  Rows_examined: 1\nSET timestamp=1784333109;\nSELECT 1;\n"
+	rows, _, s = scanAll(t, SlowLog, slowIn)
+	if s.Err() != nil || s.Skipped() != 0 || len(rows) != 1 || !rows[0].Timestamp.Equal(time.Date(2026, 7, 18, 0, 5, 9, 0, time.UTC)) {
+		t.Fatalf("slow log: rows=%+v skipped=%d err=%v", rows, s.Skipped(), s.Err())
+	}
+}

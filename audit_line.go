@@ -11,10 +11,24 @@ import (
 // under their default identifiers. The groups are the time and the record.
 var syslogAudit = regexp.MustCompile(`^(?:<\d+>(?:1 )?)?([A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d|\d{4}-\d\d-\d\dT\S+) +\S+ +(?:mysql-server_auditing|percona-audit)(?:\[\d+\])?: *(.*)$`)
 
+// syslogAudit5424 matches RFC 5424 syslog lines for server_audit and Percona audit_log.
+var syslogAudit5424 = regexp.MustCompile(`^<\d{1,3}>1 (\d{4}-\d\d-\d\dT\S+) \S+ (?:mysql-server_auditing|percona-audit) \S+ \S+ (?:-|(?:\[(?:\\.|[^\]\\])*\])+) (.*)$`)
+
+func isSyslogAudit(line string) bool {
+	return syslogAudit.MatchString(line) || syslogAudit5424.MatchString(line)
+}
+
+func matchSyslogAudit(line string) []string {
+	if m := syslogAudit.FindStringSubmatch(line); m != nil {
+		return m
+	}
+	return syslogAudit5424.FindStringSubmatch(line)
+}
+
 // parseLine parses one record of a line-oriented audit log.
 func (s *AuditScanner) parseLine(line string) (AuditEntry, bool) {
 	if s.format == auditFormatSyslog {
-		m := syslogAudit.FindStringSubmatch(line)
+		m := matchSyslogAudit(line)
 		if m == nil {
 			return AuditEntry{}, false
 		}

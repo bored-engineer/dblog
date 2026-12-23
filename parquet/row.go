@@ -157,8 +157,9 @@ func AuditBloomFilters() goparquet.WriterOption {
 // footer bounds. Keep statistics on the other columns for filtering.
 func baseWriterOptions(filters goparquet.WriterOption, longText ...string) []goparquet.WriterOption {
 	opts := []goparquet.WriterOption{
-		goparquet.DictionaryMaxBytes(1 << 20),
 		goparquet.Compression(&zstd.Codec{}),
+		goparquet.PageBufferSize(1 << 20),
+		goparquet.DictionaryMaxBytes(1 << 20),
 		goparquet.MaxRowsPerRowGroup(128 * 1024),
 		filters,
 	}

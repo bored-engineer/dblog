@@ -562,7 +562,7 @@ func detectLineFormat(br *bufio.Reader) auditFormat {
 			scanned += end
 		}
 		line := strings.TrimSuffix(string(head[start:scanned]), "\r")
-		if syslogAudit.MatchString(line) {
+		if isSyslogAudit(line) {
 			return auditFormatSyslog
 		}
 		line = strings.TrimSpace(line)

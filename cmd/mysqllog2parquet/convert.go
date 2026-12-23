@@ -33,7 +33,7 @@ var (
 )
 
 type conversionResult struct {
-	repaired      int
+	repaired      int64
 	unrelated     int64
 	archived      string
 	keptSymlink   bool
@@ -87,16 +87,18 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 			if err := raw.preflight(); err != nil {
 				return 0, 0, err
 			}
-			current, skipped := meta.matches(previous, raw.expected, before.ModTime())
+			current, skipped, repaired := meta.matches(previous, raw.expected, before.ModTime())
 			// A matching footer cannot prove that the data pages are intact.
-			// Rebuild before deleting a source, even on a digest match.
-			if current && (!o.removeSource || skipped > 0) {
+			// Rebuild before deleting a source, even on a digest match, unless
+			// skipped or repaired records already keep the source on disk.
+			if current && (!o.removeSource || skipped > 0 || repaired > 0) {
 				if err := checkInput(path, before); err != nil {
 					return 0, 0, err
 				}
 				if !unchanged(dst, existing) {
 					return 0, 0, errors.New("output changed during conversion")
 				}
+				result.repaired = repaired
 				return 0, skipped, errCurrent
 			}
 		}
@@ -125,13 +127,14 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 		return 0, 0, err
 	}
 	defer removeOwned(tmp.Name(), identity)
+	scanSrc := &scanReader{Reader: input}
 	if kind == "audit" {
-		s := mysqllog.NewAuditScanner(input)
+		s := mysqllog.NewAuditScanner(scanSrc)
 		s.Reference = before.ModTime()
 		s.KeepRaw = o.keepRaw
 		s.SkipInvalid = o.skipInvalid
 		s.Location = o.location
-		n, err = write(tmp, raw, meta, s, result, mysqlparquet.AuditWriterOptions(), func() mysqlparquet.AuditRow {
+		n, err = write(tmp, raw, scanSrc, meta, s, result, mysqlparquet.AuditWriterOptions(), func() mysqlparquet.AuditRow {
 			if s.UsedReference() && meta[referenceKey] == "" {
 				meta[referenceKey] = s.Reference.UTC().Format(time.RFC3339Nano)
 			}
@@ -148,17 +151,17 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 		skipped = s.Skipped()
 		result.unrelated = s.Unrelated()
 	} else {
-		s := mysqllog.NewScanner(input, "mysql-"+kind)
+		s := mysqllog.NewScanner(scanSrc, "mysql-"+kind)
 		s.SkipInvalid = o.skipInvalid
 		s.Location = o.location
 		opts := mysqlparquet.Options{KeepRaw: o.keepRaw}
 		switch kind {
 		case "general":
-			n, err = writeEntries(tmp, raw, meta, s, relative, opts, result, mysqlparquet.GeneralWriterOptions(), mysqlparquet.NewGeneralRow)
+			n, err = writeEntries(tmp, raw, scanSrc, meta, s, relative, opts, result, mysqlparquet.GeneralWriterOptions(), mysqlparquet.NewGeneralRow)
 		case "slow":
-			n, err = writeEntries(tmp, raw, meta, s, relative, opts, result, mysqlparquet.SlowWriterOptions(), mysqlparquet.NewSlowRow)
+			n, err = writeEntries(tmp, raw, scanSrc, meta, s, relative, opts, result, mysqlparquet.SlowWriterOptions(), mysqlparquet.NewSlowRow)
 		default:
-			n, err = writeEntries(tmp, raw, meta, s, relative, opts, result, mysqlparquet.ErrorWriterOptions(), mysqlparquet.NewErrorRow)
+			n, err = writeEntries(tmp, raw, scanSrc, meta, s, relative, opts, result, mysqlparquet.ErrorWriterOptions(), mysqlparquet.NewErrorRow)
 		}
 		skipped = s.Skipped()
 	}
@@ -314,9 +317,20 @@ type scanner interface {
 	Skipped() int64
 }
 
-func writeEntries[T any](dst io.Writer, raw *sourceReader, meta metadata, s *mysqllog.Scanner, relative string, opts mysqlparquet.Options, result *conversionResult, writerOpts []parquet.WriterOption, makeRow func(mysqllog.Entry, string, int64, mysqlparquet.Options) (T, bool)) (int, error) {
+type scanReader struct {
+	io.Reader
+	bytesSinceCheck int64
+}
+
+func (r *scanReader) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	r.bytesSinceCheck += int64(n)
+	return n, err
+}
+
+func writeEntries[T any](dst io.Writer, raw *sourceReader, scanSrc *scanReader, meta metadata, s *mysqllog.Scanner, relative string, opts mysqlparquet.Options, result *conversionResult, writerOpts []parquet.WriterOption, makeRow func(mysqllog.Entry, string, int64, mysqlparquet.Options) (T, bool)) (int, error) {
 	checkJSON := meta["source.auto_json"] == "true"
-	return write(dst, raw, meta, s, result, writerOpts, func() T {
+	return write(dst, raw, scanSrc, meta, s, result, writerOpts, func() T {
 		e := s.Entry()
 		// Many applications use a generic msg field. It suffices for
 		// conversion, but automatic deletion needs stronger evidence.
@@ -333,12 +347,13 @@ func writeEntries[T any](dst io.Writer, raw *sourceReader, meta metadata, s *mys
 
 var flushBytes int64 = 64 << 20
 
-func write[T any](dst io.Writer, raw *sourceReader, meta metadata, s scanner, result *conversionResult, writerOpts []parquet.WriterOption, current func() T) (int, error) {
+func write[T any](dst io.Writer, raw *sourceReader, scanSrc *scanReader, meta metadata, s scanner, result *conversionResult, writerOpts []parquet.WriterOption, current func() T) (int, error) {
 	opts := append([]parquet.WriterOption{parquet.CreatedBy(repository, version, revision)}, writerOpts...)
 	w := parquet.NewGenericWriter[T](dst, opts...)
 	var buf [1]T
 	var start int64
 	n := 0
+	checkBytes := min(int64(1<<20), flushBytes)
 	for s.Scan() {
 		buf[0] = current()
 		_, err := w.Write(buf[:])
@@ -348,13 +363,18 @@ func write[T any](dst io.Writer, raw *sourceReader, meta metadata, s scanner, re
 			return n, err
 		}
 		n++
-		// A single SQL record can reach 64 MiB. Check after each row so
-		// large statements cannot accumulate between periodic checks.
-		if w.Size()-start >= flushBytes {
-			if err := w.Flush(); err != nil {
-				return n, err
+		// Size walks every column. Check periodically for small rows and after
+		// large reads so large statements cannot accumulate between checks.
+		if n%128 == 0 || (scanSrc != nil && scanSrc.bytesSinceCheck >= checkBytes) {
+			if scanSrc != nil {
+				scanSrc.bytesSinceCheck = 0
 			}
-			start = w.Size()
+			if w.Size()-start >= flushBytes {
+				if err := w.Flush(); err != nil {
+					return n, err
+				}
+				start = w.Size()
+			}
 		}
 	}
 	if err := s.Err(); err != nil {
@@ -366,7 +386,7 @@ func write[T any](dst io.Writer, raw *sourceReader, meta metadata, s scanner, re
 	if err := meta.stamp(w, raw); err != nil {
 		return n, err
 	}
-	w.SetKeyValueMetadata(repairedKey, strconv.Itoa(result.repaired))
+	w.SetKeyValueMetadata(repairedKey, strconv.FormatInt(result.repaired, 10))
 	w.SetKeyValueMetadata(skippedKey, strconv.FormatInt(s.Skipped(), 10))
 	return n, w.Close()
 }

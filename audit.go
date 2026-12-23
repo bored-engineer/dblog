@@ -179,7 +179,7 @@ func (s *AuditScanner) Scan() bool {
 			continue
 		}
 		line := string(raw)
-		if s.format == auditFormatSyslog && !syslogAudit.MatchString(line) {
+		if s.format == auditFormatSyslog && !isSyslogAudit(line) {
 			s.unrelated++
 			s.skipped++ // Shared syslog files must survive --remove-source.
 			continue
@@ -221,6 +221,8 @@ func parseAudit(line string, loc *time.Location) (AuditEntry, bool) {
 		if q := strings.LastIndex(f[8], "',"); q > 0 && !escapedQuote(f[8], q) {
 			end = q + 1
 		} else if rds && !isTableEvent(f[6]) {
+			// Aurora may truncate long queries inside the quotes before ",0",
+			// so only reject unclosed quotes for RDS/MariaDB records.
 			return e, false
 		}
 	case strings.HasPrefix(f[8], ","):

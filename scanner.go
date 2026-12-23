@@ -251,23 +251,17 @@ func parseStamp(v string, loc *time.Location) (time.Time, error) {
 	if loc == nil {
 		loc = time.UTC
 	}
-	if len(v) > 4 && v[4] == '-' {
-		// Parsing accepts a fractional second the layout omits.
-		t, err := parseLocal("2006-01-02 15:04:05", v, loc)
-		if err != nil {
-			return time.Time{}, err
-		}
-		t = t.UTC()
-		if !validYear(t) {
-			return time.Time{}, fmt.Errorf("timestamp out of range")
-		}
-		return t, nil
-	}
 	date, clock, _ := strings.Cut(v, " ")
-	if clock = strings.TrimSpace(clock); len(clock) == len("1:04:05") {
+	clock = strings.TrimSpace(clock)
+	if len(clock) > 1 && clock[1] == ':' {
 		clock = "0" + clock
 	}
-	t, err := parseLocal("060102 15:04:05", date+" "+clock, loc)
+	layout := "060102 15:04:05"
+	if len(date) == len("2006-01-02") {
+		// Parsing accepts a fractional second the layout omits.
+		layout = "2006-01-02 15:04:05"
+	}
+	t, err := parseLocal(layout, date+" "+clock, loc)
 	if err != nil {
 		return time.Time{}, err
 	}

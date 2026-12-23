@@ -234,3 +234,32 @@ func TestArchiveSyncFailureKeepsOriginal(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestRemoveSourceRerunSkipsRepaired(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "error.log.1")
+	writeFile(t, path, "2026-01-01T00:00:00Z 1 [Note] caf\xe9\n")
+	o := options{format: "auto", removeSource: true}
+	out1 := convertOK(t, path, o)
+	if !strings.Contains(out1, "kept ") {
+		t.Fatalf("first run: %s", out1)
+	}
+	dst := path + outputSuffix("error")
+	before, err := os.Stat(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out2 := convertOK(t, path, o)
+	if !strings.Contains(out2, "skipped "+dst) || !strings.Contains(out2, "kept ") {
+		t.Fatalf("second run: %s", out2)
+	}
+	after, err := os.Stat(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !os.SameFile(before, after) {
+		t.Fatalf("rebuilt already-current repaired output")
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("removed repaired source: %v", err)
+	}
+}
