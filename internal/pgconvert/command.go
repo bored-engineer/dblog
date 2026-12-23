@@ -29,7 +29,7 @@ func NewCommand() *cobra.Command {
 	var o options
 	cmd := &cobra.Command{
 		Use:     "postgres FILE|DIRECTORY|- ...",
-		Aliases: []string{"postgresql", "pg"},
+		Aliases: []string{"postgresql", "pg", "aurora-postgres"},
 		Short:   "Convert PostgreSQL logs to Parquet",
 		Args:    cobra.MinimumNArgs(1),
 	}

@@ -19,6 +19,7 @@ func TestEngineCommands(t *testing.T) {
 		{"postgres", "text", "2026-07-18 03:10:56.123 UTC [1] LOG:  test\n", ".postgres.parquet"},
 		{"postgresql", "text", "2026-07-18 03:10:56.123 UTC [1] LOG:  test\n", ".postgres.parquet"},
 		{"pg", "text", "2026-07-18 03:10:56.123 UTC [1] LOG:  test\n", ".postgres.parquet"},
+		{"aurora-postgres", "text", "2026-07-18 03:10:56.123 UTC [1] LOG:  test\n", ".postgres.parquet"},
 		{"mariadb", "error", "2026-07-18T03:10:56.123Z 0 [Note] test\n", ".mysql_error.parquet"},
 		{"mysql", "error", "2026-07-18T03:10:56.123Z 0 [Note] test\n", ".mysql_error.parquet"},
 		{"percona", "error", "2026-07-18T03:10:56.123Z 0 [Note] test\n", ".mysql_error.parquet"},

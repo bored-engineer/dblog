@@ -7,7 +7,7 @@ Convert database server logs to Zstandard-compressed Parquet. The command you ch
 | [`dblog postgres`](pglog/README.md) | PostgreSQL text, CSV, JSON, syslog, and cloud exports |
 | [`dblog mariadb`](mylog/README.md) | MariaDB, MySQL, Percona Server, and Amazon Aurora MySQL error, general, slow query, and audit logs |
 
-`postgresql` and `pg` are aliases for `postgres`. `mysql`, `percona`, and `aurora-mysql` are aliases for `mariadb`.
+`postgresql`, `pg`, and `aurora-postgres` are aliases for `postgres`. `mysql`, `percona`, and `aurora-mysql` are aliases for `mariadb`.
 
 ## Install
 
