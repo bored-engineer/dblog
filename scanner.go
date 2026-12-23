@@ -530,6 +530,8 @@ func parseSlow(e *Entry, tail string, previous Entry) {
 		case strings.HasPrefix(line, "# administrator command:"):
 			e.Command = strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(line, "# administrator command:")), ";")
 		case strings.HasPrefix(line, "# explain:"):
+		case line == "# Warnings":
+			rest = skipSlowWarnings(rest)
 		case strings.HasPrefix(line, "# "):
 			schemaSeen = parseSlowStats(e, line, extra) || schemaSeen
 		case strings.HasPrefix(line, "use ") && strings.HasSuffix(line, ";") && hasSlowTimestamp(rest):
@@ -558,6 +560,29 @@ func parseSlow(e *Entry, tail string, previous Entry) {
 		}
 		tail = rest
 	}
+}
+
+// skipSlowWarnings drops the messages MariaDB lists with
+// log_slow_verbosity=warnings. They quote user data, so one can span lines.
+// The statement header always follows.
+func skipSlowWarnings(tail string) string {
+	hasTimestamp := func(line string) bool {
+		_, hasTS, ok := parseSlowSet(line)
+		return ok && hasTS
+	}
+	for rest := tail; rest != ""; {
+		line, next, _ := strings.Cut(rest, "\n")
+		if hasTimestamp(line) {
+			return rest
+		}
+		if strings.HasPrefix(line, "use ") && strings.HasSuffix(line, ";") {
+			if set, _, _ := strings.Cut(next, "\n"); hasTimestamp(set) {
+				return rest
+			}
+		}
+		rest = next
+	}
+	return tail
 }
 
 // parseSlowSet parses server-injected slow log SET lines, which MySQL and
@@ -674,7 +699,7 @@ func parseSlowStats(e *Entry, line string, extra map[string]string) (schemaSeen 
 			return schemaSeen
 		}
 		rest = values
-		// Schema can span several words. Slice the original string to
+		// Identifiers can span several words. Slice the original string to
 		// preserve whitespace inside the name.
 		for rest != "" {
 			word, next := slowToken(rest)
@@ -682,7 +707,7 @@ func parseSlowStats(e *Entry, line string, extra map[string]string) (schemaSeen 
 				break
 			}
 			rest = next
-			if key != "Schema" {
+			if key != "Schema" && key != "Stored_routine" && key != "Query_tables" {
 				break
 			}
 		}

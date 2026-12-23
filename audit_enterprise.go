@@ -116,8 +116,9 @@ type enterpriseAuditEnvelope struct {
 		Status     flexInt32 `json:"status"`
 	} `json:"query_data"`
 	CommandData *struct {
-		Name   string    `json:"name"`
-		Status flexInt32 `json:"status"`
+		Name    string    `json:"name"`
+		Command string    `json:"command"`
+		Status  flexInt32 `json:"status"`
 	} `json:"command_data"`
 	StoredProgramData *struct {
 		DB   string `json:"db"`
@@ -189,6 +190,7 @@ type perconaAuditRecord struct {
 	PrivUser       string    `json:"priv_user"`
 	Host           string    `json:"host"`
 	OSUser         string    `json:"os_user"`
+	OSLogin        string    `json:"os_login"` // OSUser in connection events
 	IP             string    `json:"ip"`
 	DB             string    `json:"db"`
 	ProxyUser      string    `json:"proxy_user"`
@@ -290,7 +292,10 @@ func parseEnterpriseAuditJSON(raw []byte, loc *time.Location) (AuditEntry, bool)
 		if user == "" {
 			user = r.PrivUser
 		}
-		return AuditEntry{
+		if r.OSUser == "" {
+			r.OSUser = r.OSLogin
+		}
+		e := AuditEntry{
 			ServerID:      r.ServerID.ptr(),
 			ServerVersion: r.MySQLVersion,
 			OSVersion:     r.OSVersion,
@@ -309,7 +314,9 @@ func parseEnterpriseAuditJSON(raw []byte, loc *time.Location) (AuditEntry, bool)
 			IP:            r.IP,
 			OSUser:        r.OSUser,
 			ProxyUser:     r.ProxyUser,
-		}, true
+		}
+		e.splitUserHost()
+		return e, true
 	}
 
 	if env.Class == "" && env.Event == "" {
@@ -408,6 +415,9 @@ func parseEnterpriseAuditJSON(raw []byte, loc *time.Location) (AuditEntry, bool)
 	if d := env.CommandData; d != nil {
 		if e.ExtraFields == "" && d.Name != "" {
 			e.ExtraFields = d.Name
+		}
+		if d.Command != "" {
+			e.SQLCommand = d.Command
 		}
 		e.ReturnCode = int32(d.Status)
 	}

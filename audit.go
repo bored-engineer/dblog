@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -231,11 +232,17 @@ func parseAudit(line string, loc *time.Location) (AuditEntry, bool) {
 		return e, false
 	}
 	rc, extra, _ := strings.Cut(f[8][end+1:], ",")
-	e.ExtraFields = extra
 	code, err := strconv.ParseInt(rc, 10, 32)
 	if err != nil {
-		return e, false
+		// MariaDB ends table events with a comma and no return code.
+		if !isTableEvent(f[6]) || !strings.HasSuffix(f[8], ",") {
+			return e, false
+		}
+		if rc != "" { // The table name contains a comma.
+			end, extra = len(f[8])-1, ""
+		}
 	}
+	e.ExtraFields = extra
 	e.ReturnCode = int32(code)
 	if rds {
 		if loc == nil {
@@ -263,6 +270,38 @@ func parseAudit(line string, loc *time.Location) (AuditEntry, bool) {
 	}
 	e.Operation, e.Database, e.Object = f[6], f[7], f[8][:end]
 	return e, e.Operation != ""
+}
+
+func isTableEvent(operation string) bool {
+	switch operation {
+	case "READ", "WRITE", "CREATE", "ALTER", "DROP", "RENAME":
+		return true
+	}
+	return false
+}
+
+// The server formats a user as "priv_user[user] @ host [ip]" for some events.
+var auditUserHost = regexp.MustCompile(`(?s)^(.*)\[(.*)\] @ (.*) \[(.*)\]$`)
+
+// splitUserHost gives Username the same form in every event. Percona writes
+// only the user in connection events, but the combined form in query events.
+func (e *AuditEntry) splitUserHost() {
+	m := auditUserHost.FindStringSubmatch(e.Username)
+	if m == nil {
+		return
+	}
+	e.Username = m[2]
+	if e.Username == "" {
+		e.Username = m[1]
+	}
+	for _, f := range []struct {
+		field *string
+		value string
+	}{{&e.PrivUser, m[1]}, {&e.Host, m[3]}, {&e.IP, m[4]}} {
+		if *f.field == "" {
+			*f.field = f.value
+		}
+	}
 }
 
 // Format detection and framing use Peek for optional lookahead. A short

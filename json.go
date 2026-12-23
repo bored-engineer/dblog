@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -104,6 +105,10 @@ func (s *Scanner) scanJSON() bool {
 		}
 		if event.Code != nil && (*event.Code != 0 || event.Symbol == "") {
 			e.Code = fmt.Sprintf("MY-%06d", *event.Code)
+		}
+		// The text log writes "ERROR", but log_sink_json writes "Error".
+		if strings.EqualFold(e.Severity, SeverityError) {
+			e.Severity = SeverityError
 		}
 		if event.Priority != nil && e.Severity == "" {
 			switch *event.Priority {

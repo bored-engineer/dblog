@@ -430,6 +430,33 @@ func parseAuditXML(raw []byte, loc *time.Location) (AuditEntry, bool) {
 	if e.Object == "" {
 		e.Object = fields["STARTUP_OPTIONS"]
 	}
+	e.splitUserHost()
+	// audit_log_filter events, mapped like their JSON equivalents.
+	if table := fields["TABLE"]; table != "" {
+		e.Object, e.Query = table, e.Object
+	}
+	if program := fields["STORED_PROGRAM"]; program != "" {
+		e.Object = program
+	}
+	if variable := fields["VARIABLE_NAME"]; variable != "" {
+		e.Object = variable + "=" + fields["VARIABLE_VALUE"]
+	}
+	if message := fields["MESSAGE"]; message != "" {
+		e.Object = message
+	}
+	if rewritten := fields["REWRITTEN_QUERY"]; rewritten != "" {
+		if e.Object == "" {
+			e.Object = rewritten
+		} else {
+			e.Query = rewritten
+		}
+	}
+	if e.ExtraFields == "" {
+		e.ExtraFields = strings.Trim(fields["COMPONENT"]+"/"+fields["PRODUCER"], "/")
+	}
+	if e.ExtraFields == "" {
+		e.ExtraFields = fields["FLAGS"]
+	}
 	if v := strings.TrimSpace(fields["CONNECTION_ID"]); v != "" {
 		if e.ConnectionID, err = strconv.ParseInt(v, 10, 64); err != nil {
 			return AuditEntry{}, false
