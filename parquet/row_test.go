@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -64,7 +65,7 @@ func TestRoundTripRows(t *testing.T) {
 	}
 }
 
-func roundTrip[T any](t *testing.T, row T, opts []goparquet.WriterOption) {
+func roundTrip[T any](t *testing.T, row T, opts []goparquet.WriterOption) int {
 	t.Helper()
 	var buf bytes.Buffer
 	w := goparquet.NewGenericWriter[T](&buf, opts...)
@@ -78,6 +79,7 @@ func roundTrip[T any](t *testing.T, row T, opts []goparquet.WriterOption) {
 	if err != nil || len(got) != 1 || !reflect.DeepEqual(got[0], row) {
 		t.Fatalf("got %+v, want %+v, err=%v", got, row, err)
 	}
+	return buf.Len()
 }
 
 // fill sets every field of an entry, so columns dropped by a constructor fail.
@@ -129,4 +131,21 @@ func TestRoundTripEveryColumn(t *testing.T) {
 	// Missing values must survive as nulls.
 	roundTrip(t, SlowRow{}, SlowWriterOptions())
 	roundTrip(t, AuditRow{}, AuditWriterOptions())
+}
+
+func TestLongTextBounds(t *testing.T) {
+	big := strings.Repeat("SELECT 1; -- padding ", 10000)
+	checkLongText(t, ErrorRow{Message: big, Raw: big}, ErrorWriterOptions(), len(big))
+	checkLongText(t, GeneralRow{Message: big, Raw: big}, GeneralWriterOptions(), len(big))
+	checkLongText(t, SlowRow{Message: big, Raw: big, Extra: big}, SlowWriterOptions(), len(big))
+	checkLongText(t, AuditRow{Object: big, Query: big, Raw: big, ExtraFields: big, ConnectionAttributes: big}, AuditWriterOptions(), len(big))
+}
+
+func checkLongText[T any](t *testing.T, row T, opts []goparquet.WriterOption, limit int) {
+	t.Helper()
+	size := roundTrip(t, row, opts)
+	t.Logf("%T: %d bytes", row, size)
+	if size >= limit {
+		t.Errorf("%T: output contains uncompressed long text", row)
+	}
 }

@@ -31,7 +31,7 @@ func realMain(args []string, stdout, stderr io.Writer) int {
 	flags.BoolVar(&o.force, "force", false, "replace existing output after successful conversion")
 	flags.BoolVar(&o.skipInvalid, "skip-invalid", false, "skip and count malformed JSON and audit records instead of failing the file")
 	flags.BoolVar(&o.keepRaw, "keep-raw", false, "keep raw record text in Parquet output")
-	flags.BoolVar(&o.removeSource, "remove-source", false, "remove each source file after conversion, unless records were skipped or invalid UTF-8 or XML characters were found")
+	flags.BoolVar(&o.removeSource, "remove-source", false, "remove each source file after conversion, unless records were skipped or invalid UTF-8, unpaired JSON surrogates or invalid XML characters were found")
 	flags.BoolVar(&o.removeActive, "remove-active", false, "with --remove-source, also remove files without a rotation or compression suffix, which a server may still be writing")
 	flags.BoolVar(&o.keepReplaced, "keep-replaced", false, "preserve outputs whose source was rotated away or rewritten (always on with --remove-source and stdin)")
 	flags.BoolVar(&o.dryRun, "dry-run", false, "list planned outputs and ignored files without converting")

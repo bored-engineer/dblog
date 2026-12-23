@@ -60,6 +60,8 @@ type Entry struct {
 	Message      string
 	// Raw is the complete record text with newlines normalized to "\n".
 	Raw string
+	// Repaired reports malformed Unicode replaced while decoding JSON.
+	Repaired bool
 	// SourceFile and SourceLine refer to MySQL server code.
 	ErrSymbol  string
 	SQLState   string

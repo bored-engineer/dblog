@@ -153,36 +153,51 @@ func AuditBloomFilters() goparquet.WriterOption {
 	)
 }
 
-func baseWriterOptions(filters goparquet.WriterOption) []goparquet.WriterOption {
-	return []goparquet.WriterOption{
+// Long strings otherwise get copied uncompressed into page headers and
+// footer bounds. Keep statistics on the other columns for filtering.
+func baseWriterOptions(filters goparquet.WriterOption, longText ...string) []goparquet.WriterOption {
+	opts := []goparquet.WriterOption{
+		goparquet.DictionaryMaxBytes(1 << 20),
 		goparquet.Compression(&zstd.Codec{}),
 		goparquet.MaxRowsPerRowGroup(128 * 1024),
 		filters,
 	}
+	for _, name := range longText {
+		opts = append(opts, goparquet.SkipPageStatistics(name), goparquet.SkipPageBounds(name))
+	}
+	return opts
 }
 
 // ErrorWriterOptions returns the standard parquet-go writer options for ErrorRow.
-func ErrorWriterOptions() []goparquet.WriterOption { return baseWriterOptions(ErrorBloomFilters()) }
+func ErrorWriterOptions() []goparquet.WriterOption {
+	return baseWriterOptions(ErrorBloomFilters(), "message", "raw")
+}
 
 // GeneralWriterOptions returns the standard parquet-go writer options for GeneralRow.
-func GeneralWriterOptions() []goparquet.WriterOption { return baseWriterOptions(GeneralBloomFilters()) }
+func GeneralWriterOptions() []goparquet.WriterOption {
+	return baseWriterOptions(GeneralBloomFilters(), "message", "raw")
+}
 
 // SlowWriterOptions returns the standard parquet-go writer options for SlowRow.
-func SlowWriterOptions() []goparquet.WriterOption { return baseWriterOptions(SlowBloomFilters()) }
+func SlowWriterOptions() []goparquet.WriterOption {
+	return baseWriterOptions(SlowBloomFilters(), "message", "extra", "raw")
+}
 
 // AuditWriterOptions returns the standard parquet-go writer options for AuditRow.
-func AuditWriterOptions() []goparquet.WriterOption { return baseWriterOptions(AuditBloomFilters()) }
+func AuditWriterOptions() []goparquet.WriterOption {
+	return baseWriterOptions(AuditBloomFilters(), "object", "query", "extra_fields", "connection_attributes", "raw")
+}
 
 // NewErrorRow converts a MySQL error or JSON error entry into an ErrorRow,
 // replacing invalid UTF-8 bytes with U+FFFD. The boolean reports whether any
-// invalid UTF-8 bytes were replaced.
+// characters were replaced during decoding or conversion.
 func NewErrorRow(e mysqllog.Entry, file string, line int64, opts Options) (ErrorRow, bool) {
 	if !opts.KeepRaw {
 		e.Raw = ""
 	}
 	repaired := repairUTF8(
 		&file, &e.ThreadID, &e.Severity, &e.Code, &e.Component, &e.UserHost, &e.Message, &e.Raw,
-		&e.ErrSymbol, &e.SQLState, &e.SourceFile, &e.Function)
+		&e.ErrSymbol, &e.SQLState, &e.SourceFile, &e.Function) || e.Repaired
 	return ErrorRow{
 		Timestamp:  e.Timestamp,
 		ThreadID:   e.ThreadID,
@@ -264,12 +279,12 @@ func NewSlowRow(e mysqllog.Entry, file string, line int64, opts Options) (SlowRo
 
 // NewAuditRow converts a MySQL audit entry into an AuditRow, replacing invalid
 // UTF-8 bytes with U+FFFD. The boolean reports whether any invalid UTF-8 bytes
-// were replaced.
+// or malformed JSON or XML characters were replaced during decoding or conversion.
 func NewAuditRow(e mysqllog.AuditEntry, file string, line int64) (AuditRow, bool) {
 	repaired := repairUTF8(
 		&file, &e.ServerHost, &e.Username, &e.Host, &e.Operation, &e.Database, &e.Object, &e.ExtraFields,
 		&e.Class, &e.SQLCommand, &e.IP, &e.OSUser, &e.ProxyUser, &e.PrivUser, &e.LoginUser, &e.Query,
-		&e.ConnectionAttributes, &e.ServerVersion, &e.OSVersion, &e.Raw)
+		&e.ConnectionAttributes, &e.ServerVersion, &e.OSVersion, &e.Raw) || e.Repaired
 	return AuditRow{
 		Timestamp:            e.Timestamp,
 		ServerHost:           e.ServerHost,

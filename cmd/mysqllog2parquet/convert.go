@@ -140,7 +140,7 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 				result.ambiguousJSON = true
 			}
 			r, rep := mysqlparquet.NewAuditRow(e, relative, s.Line())
-			if rep || e.Repaired {
+			if rep {
 				result.repaired++
 			}
 			return r
@@ -324,7 +324,7 @@ func writeEntries[T any](dst io.Writer, raw *sourceReader, meta metadata, s *mys
 			result.ambiguousJSON = true
 		}
 		r, rep := makeRow(e, relative, s.Line(), opts)
-		if rep || !utf8.ValidString(e.Raw) {
+		if rep || (meta["source.format"] != "json" && !utf8.ValidString(e.Raw)) {
 			result.repaired++
 		}
 		return r

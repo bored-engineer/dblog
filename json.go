@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // JSONLog selects the MySQL log_sink_json format. Entries share the
@@ -91,7 +92,8 @@ func (s *Scanner) scanJSON() bool {
 		}
 		e := Entry{
 			Stream: ErrorLog, Timestamp: ts, Severity: event.Label, Component: event.Subsystem,
-			Raw: string(raw), Code: event.Symbol, ErrSymbol: event.Symbol, SQLState: event.SQLState,
+			Repaired: !utf8.Valid(raw) || hasUnpairedSurrogate(raw),
+			Raw:      string(raw), Code: event.Symbol, ErrSymbol: event.Symbol, SQLState: event.SQLState,
 			SourceFile: event.SourceFile, SourceLine: event.SourceLine, Function: event.Function, Priority: event.Priority,
 		}
 		if event.Message != nil {

@@ -63,7 +63,7 @@ type AuditEntry struct {
 	OSVersion     string
 	// Raw is the original record text, set only with AuditScanner.KeepRaw.
 	Raw string
-	// Repaired reports invalid UTF-8 or forbidden XML characters in the
+	// Repaired reports invalid UTF-8, unpaired JSON surrogates or forbidden XML characters in the
 	// source, even when KeepRaw is disabled.
 	Repaired bool
 	// AmbiguousJSON marks JSON events missing the audit identifiers that

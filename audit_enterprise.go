@@ -275,6 +275,14 @@ func parseRecordSeq(rec string) int64 {
 }
 
 func parseEnterpriseAuditJSON(raw []byte, loc *time.Location) (AuditEntry, bool) {
+	e, ok := decodeAuditJSON(raw, loc)
+	if ok {
+		e.Repaired = hasUnpairedSurrogate(raw)
+	}
+	return e, ok
+}
+
+func decodeAuditJSON(raw []byte, loc *time.Location) (AuditEntry, bool) {
 	var env enterpriseAuditEnvelope
 	if err := json.Unmarshal(raw, &env); err != nil {
 		return AuditEntry{}, false

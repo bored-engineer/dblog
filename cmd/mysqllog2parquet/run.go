@@ -261,7 +261,7 @@ func process(path, display, relative, kind string, o options, out io.Writer) err
 		defer fmt.Fprintf(out, "kept %s (may still be in use; pass --remove-active to remove it)\n", display)
 	}
 	if o.removeSource && result.repaired > 0 && err == nil && skipped == 0 {
-		defer fmt.Fprintf(out, "kept %s (invalid UTF-8 or XML characters)\n", display)
+		defer fmt.Fprintf(out, "kept %s (invalid UTF-8, unpaired JSON surrogates or invalid XML characters)\n", display)
 	} else if result.ambiguousJSON && err == nil && skipped == 0 {
 		defer fmt.Fprintf(out, "kept %s (ambiguous JSON records; specify --format %s to remove)\n", display, kind)
 	} else if result.keptSymlink {
@@ -270,7 +270,7 @@ func process(path, display, relative, kind string, o options, out io.Writer) err
 		defer fmt.Fprintf(out, "kept %s (%d skipped lines or records are not in the output)\n", display, skipped)
 	}
 	if result.repaired > 0 && err == nil {
-		fmt.Fprintf(out, "%s: found invalid UTF-8 or XML characters in %d records\n", display, result.repaired)
+		fmt.Fprintf(out, "%s: found invalid UTF-8, unpaired JSON surrogates or invalid XML characters in %d records\n", display, result.repaired)
 	}
 	switch {
 	case errors.Is(err, errCurrent):

@@ -347,3 +347,31 @@ func TestFlushBefore128Rows(t *testing.T) {
 		t.Fatalf("groups=%d rows=%d", len(pf.RowGroups()), pf.NumRows())
 	}
 }
+
+func TestRemovalKeepsUnpairedSurrogates(t *testing.T) {
+	for name, data := range map[string]string{
+		"error.json.1": `{"msg":"bad\ud800","err_code":1}`,
+		"audit.json.1": strings.Replace(auditEvent, "startup", `bad\uDC00`, 1),
+		"audit.log.1":  `Jan  1 00:00:00 db percona-audit: {"audit_record":{"name":"Query","timestamp":"2026-01-01T00:00:00Z","sqltext":"\ud800"}}`,
+	} {
+		path := filepath.Join(t.TempDir(), name)
+		writeFile(t, path, data)
+		out := convertOK(t, path, options{format: "auto", removeSource: true})
+		if got, err := os.ReadFile(path); err != nil || string(got) != data || !strings.Contains(out, "kept ") {
+			t.Errorf("%s: %s %v", name, out, err)
+		}
+	}
+}
+
+func TestRemovalValidUnicode(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "error.json.1")
+	writeFile(t, path, `{"msg":"\uD83D\ude00 \\ud800 \ufffd","err_code":1}`)
+	convertOK(t, path, options{format: "auto", removeSource: true})
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("valid log retained: %v", err)
+	}
+	rows, err := parquet.ReadFile[mysqlparquet.ErrorRow](path + outputSuffix("error"))
+	if err != nil || len(rows) != 1 || rows[0].Message != `😀 \ud800 �` {
+		t.Fatal(rows, err)
+	}
+}
