@@ -22,6 +22,8 @@ func openInput(r io.Reader, path string) (io.Reader, func(), error) {
 	}
 	nop := func() {}
 	switch {
+	case len(magic) == 0 && err == io.EOF:
+		return br, nop, nil
 	case bytes.HasPrefix(magic, []byte{0x1f, 0x8b}):
 		gz, err := gzip.NewReader(br)
 		if err != nil {
@@ -43,7 +45,7 @@ func openInput(r io.Reader, path string) (io.Reader, func(), error) {
 		}
 		return xr, nop, nil
 	case bytes.HasPrefix(magic, lz4Magic):
-		return &lz4Reader{src: br}, nop, nil
+		return lz4.NewReader(br), nop, nil
 	}
 	lower := strings.ToLower(path)
 	for _, suffix := range compressionSuffixes {
@@ -55,28 +57,3 @@ func openInput(r io.Reader, path string) (io.Reader, func(), error) {
 }
 
 var lz4Magic = []byte{0x04, 0x22, 0x4d, 0x18}
-
-// lz4Reader reads concatenated frames. lz4.Reader stops after the first and
-// must not be read again once it reports io.EOF.
-type lz4Reader struct {
-	src   *bufio.Reader
-	frame *lz4.Reader
-}
-
-func (r *lz4Reader) Read(p []byte) (int, error) {
-	for {
-		if r.frame == nil {
-			if _, err := r.src.Peek(1); err != nil {
-				return 0, err
-			}
-			r.frame = lz4.NewReader(r.src)
-		}
-		n, err := r.frame.Read(p)
-		if err == io.EOF {
-			r.frame, err = nil, nil
-		}
-		if n > 0 || err != nil || len(p) == 0 {
-			return n, err
-		}
-	}
-}

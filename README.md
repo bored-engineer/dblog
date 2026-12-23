@@ -59,7 +59,7 @@ WHERE return_code != 0;
 - `--timezone` — zone for timestamps without an offset (IANA name, `Local`, `UTC`, or `±HH:MM`; default `UTC`). MySQL Enterprise JSON audit timestamps are always UTC
 - `--keep-raw` — retain the raw record text in the `raw` column (omitted by default)
 - `--skip-invalid` — skip and count malformed JSON or audit records
-- `--remove-source` — remove each source file after successful conversion. Files with skipped lines or records, changed inputs, and symbolic links are kept, as are files without a rotation or compression suffix (`error.log`, `audit.log`), which a server may still be writing
+- `--remove-source` — remove each source file after successful conversion. Files with skipped records, invalid UTF-8, or repaired XML characters are kept. So are changed inputs and symbolic links, along with files without a rotation or compression suffix (`error.log`, `audit.log`), which a server may still be writing
 - `--remove-active` — with `--remove-source`, remove those files too. Only use it once nothing is writing them
 - `--keep-replaced` — preserve outputs whose source was rotated away or rewritten (see below)
 - `--force` — rebuild existing outputs
@@ -68,11 +68,13 @@ WHERE return_code != 0;
 
 With `--format FORMAT -`, stdin is written to `stdin.<suffix>`. Reruns skip files whose SHA-256 digest and conversion flags match the existing Parquet footer. Yearless syslog records also depend on the source modification time. Before deleting a source, the converter rebuilds the output even if its footer matches.
 
-In auto mode, JSON error logs with only a generic `msg` field are kept. Automatic removal requires every event to include an error identifier or both a timestamp and priority. Use `--format json` on known MySQL logs to override this check.
+In auto mode, the converter keeps ambiguous JSON sources. Every error event needs an error identifier or both a timestamp and priority. For audit events the converter looks for a Percona `audit_record` envelope, a MariaDB `connectionid`, or both `id` and `connection_id` alongside the event and class. Use `--format json` or `--format audit` on known logs to override the corresponding check.
+
+Only remove closed logs. A writer can append between the final file check and deletion. Keep the source if you need a byte-for-byte archive, since the parser normalizes line endings and omits unrecognized fields.
 
 Empty or banner-only inputs are skipped and never overwrite existing outputs.
 
-By default an output mirrors the file now at its source path, so when numbered rotation renames logs, the outputs follow. With `--keep-replaced`, `--remove-source` or stdin, an output whose source no longer starts with the bytes it was converted from is first preserved under a name that includes that source's digest, such as `error.log.1.0123456789ab.mysql_error.parquet`. Outputs written with `--remove-source` are preserved this way on later runs whatever their flags. If the archive path already exists, conversion stops unless it holds an identical copy. Globs like `*.mysql_error.parquet` include the preserved files. When querying outputs from different versions together, use DuckDB's `union_by_name=true`. Invalid UTF-8 bytes are replaced with U+FFFD.
+By default an output mirrors the file now at its source path, so when numbered rotation renames logs, the outputs follow. With `--keep-replaced`, `--remove-source` or stdin, an output whose source no longer starts with the bytes it was converted from is first preserved under a name that includes that source's digest, such as `error.log.1.0123456789ab.mysql_error.parquet`. Outputs written with `--remove-source` or from stdin are preserved this way on later runs whatever their flags. If the archive path already exists, conversion stops unless it holds an identical copy. Globs like `*.mysql_error.parquet` include the preserved files. When querying outputs from different versions together, use DuckDB's `union_by_name=true`. Invalid UTF-8 bytes are replaced with U+FFFD.
 
 ## Go library
 

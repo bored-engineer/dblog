@@ -10,7 +10,9 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/bored-engineer/mysqllog"
 	mysqlparquet "github.com/bored-engineer/mysqllog/parquet"
@@ -60,7 +62,7 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 	meta["source.keep_raw"] = strconv.FormatBool(o.keepRaw)
 	// An output must record that its source may be gone before that happens,
 	// so one built without the flag is rebuilt.
-	if o.removeSource {
+	if o.removeSource || o.stdin {
 		meta[removeSourceKey] = "true"
 		if kind == "json" && o.format == "auto" {
 			meta["source.auto_json"] = "true"
@@ -76,14 +78,15 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 		}
 		// Populate the file ID eagerly on Windows before dst can be replaced.
 		_ = os.SameFile(existing, existing)
+		previous, err := readFooter(dst, o.force)
+		if err != nil {
+			return 0, 0, err
+		}
 		if !o.force {
 			if err := raw.preflight(); err != nil {
 				return 0, 0, err
 			}
-			current, skipped, err := meta.matches(dst, raw.expected, before.ModTime())
-			if err != nil {
-				return 0, 0, err
-			}
+			current, skipped := meta.matches(previous, raw.expected, before.ModTime())
 			// A matching footer cannot prove that the data pages are intact.
 			// Rebuild before deleting a source, even on a digest match.
 			if current && (!o.removeSource || skipped > 0) {
@@ -95,6 +98,11 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 				}
 				return 0, skipped, errCurrent
 			}
+		}
+		raw.protected = previous[removeSourceKey] == "true"
+		if raw.protected || o.keepReplaced || o.removeSource {
+			raw.previousDigest = previous["source.sha256"]
+			raw.prefixSize, _ = strconv.ParseInt(previous[sizeKey], 10, 64)
 		}
 	}
 	input, closeInput, err := openInput(raw, display)
@@ -117,8 +125,12 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 			if s.UsedReference() && meta[referenceKey] == "" {
 				meta[referenceKey] = s.Reference.UTC().Format(time.RFC3339Nano)
 			}
-			r, rep := mysqlparquet.NewAuditRow(s.Entry(), relative, s.Line())
-			if rep {
+			e := s.Entry()
+			if o.removeSource && o.format == "auto" && e.AmbiguousJSON {
+				result.ambiguousJSON = true
+			}
+			r, rep := mysqlparquet.NewAuditRow(e, relative, s.Line())
+			if rep || e.Repaired {
 				result.repaired++
 			}
 			return r
@@ -199,21 +211,17 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 		return n, skipped, err
 	}
 	if existing != nil {
-		keep := o.keepReplaced || o.removeSource
-		var archive string
-		archive, err = replacedOutput(dst, outputSuffix(kind), path, keep)
-		if err != nil {
-			return n, skipped, err
-		}
-		if archive != "" {
+		if raw.previousDigest != "" && !raw.containsPrevious() {
+			suffix := outputSuffix(kind)
+			archive := strings.TrimSuffix(dst, suffix) + "." + raw.previousDigest[:archiveDigestLen] + suffix
 			if err := preserve(dst, archive); err != nil {
 				return n, skipped, err
 			}
 			result.archived = archive
-		}
-		// Prefix checks and preservation can take time on large files.
-		if err := checkFiles(); err != nil {
-			return n, skipped, err
+			// Preservation can take time on large files.
+			if err := checkFiles(); err != nil {
+				return n, skipped, err
+			}
 		}
 		err = os.Rename(tmp.Name(), dst)
 	} else {
@@ -223,7 +231,7 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 		return n, skipped, err
 	}
 	syncDir(filepath.Dir(dst))
-	if o.removeSource && skipped == 0 && !result.ambiguousJSON {
+	if o.removeSource && skipped == 0 && result.repaired == 0 && !result.ambiguousJSON {
 		if !unchanged(dst, written) {
 			return n, skipped, errors.New("published output changed; source kept")
 		}
@@ -302,12 +310,14 @@ func writeEntries[T any](dst io.Writer, raw *sourceReader, meta metadata, s *mys
 			result.ambiguousJSON = true
 		}
 		r, rep := makeRow(e, relative, s.Line(), opts)
-		if rep {
+		if rep || !utf8.ValidString(e.Raw) {
 			result.repaired++
 		}
 		return r
 	})
 }
+
+var flushBytes int64 = 64 << 20
 
 func write[T any](dst io.Writer, raw *sourceReader, meta metadata, s scanner, writerOpts []parquet.WriterOption, current func() T) (int, error) {
 	opts := append([]parquet.WriterOption{parquet.CreatedBy(repository, version, revision)}, writerOpts...)
@@ -317,11 +327,16 @@ func write[T any](dst io.Writer, raw *sourceReader, meta metadata, s scanner, wr
 	n := 0
 	for s.Scan() {
 		buf[0] = current()
-		if _, err := w.Write(buf[:]); err != nil {
+		_, err := w.Write(buf[:])
+		var zero T
+		buf[0] = zero
+		if err != nil {
 			return n, err
 		}
 		n++
-		if n%128 == 0 && w.Size()-start >= 64<<20 {
+		// A single SQL record can reach 64 MiB. Check after each row so
+		// large statements cannot accumulate between periodic checks.
+		if w.Size()-start >= flushBytes {
 			if err := w.Flush(); err != nil {
 				return n, err
 			}

@@ -107,3 +107,13 @@ func TestAuditNestedData(t *testing.T) {
 		}
 	}
 }
+
+func TestSlowHeaderBoundaries(t *testing.T) {
+	const header = "# Time: 2026-01-01T00:00:00Z\n# User@Host: u[u] @ h []  Id: 1\n# Thread_id: 1  Schema: north  west  QC_hit: No\n"
+	const sql = "# administrator command: comment\nSELECT 1\n# User@Host: comment\n;"
+	const set = "SET last_insert_id=-9223372036854775808,insert_id=-1,timestamp=1;\n"
+	entries, _, s := scanAll(t, SlowLog, header+set+sql+"\n"+header+set+"# administrator command: Ping;\n")
+	if s.Err() != nil || len(entries) != 2 || entries[0].Message != sql || entries[0].Command != "" || entries[0].Database != "north  west" || entries[1].Command != "Ping" {
+		t.Fatal(entries, s.Err())
+	}
+}

@@ -258,3 +258,92 @@ func FuzzInput(f *testing.F) {
 		_, _ = io.Copy(io.Discard, io.LimitReader(r, 1<<20))
 	})
 }
+
+func TestRemovalKeepsRepairedInput(t *testing.T) {
+	for name, data := range map[string]string{
+		"audit.xml.1":  `<AUDIT_RECORD NAME="Query" TIMESTAMP="2026-01-01T00:00:00Z" SQLTEXT="a&#1;b"/>`,
+		"error.log.1":  errorRecord("bad\xff"),
+		"error.json.1": "{\"msg\":\"bad\xff\",\"err_code\":1}",
+		"audit.json.1": strings.Replace(auditEvent, "startup", "bad\xff", 1),
+	} {
+		path := filepath.Join(t.TempDir(), name)
+		writeFile(t, path, data)
+		for _, raw := range []bool{false, true} {
+			out := convertOK(t, path, options{format: "auto", keepRaw: raw, removeSource: true})
+			if b, err := os.ReadFile(path); err != nil || string(b) != data || !strings.Contains(out, "kept ") || !strings.Contains(out, "invalid UTF-8") {
+				t.Fatal(name, out, err)
+			}
+		}
+	}
+}
+
+func TestAmbiguousAuditRemoval(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "app.json.1")
+	writeFile(t, path, auditEvent+"\n"+`{"timestamp":"2026-01-01 00:00:00","class":"service","event":"start"}`)
+	out := convertOK(t, path, options{format: "auto", removeSource: true})
+	if !strings.Contains(out, "--format audit") {
+		t.Fatal(out)
+	}
+	convertOK(t, path, options{format: "audit", removeSource: true})
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+}
+
+func TestEmptyCompressedInput(t *testing.T) {
+	for _, suffix := range compressionSuffixes {
+		path := filepath.Join(t.TempDir(), "error.log"+suffix)
+		writeFile(t, path, "")
+		if out := convertOK(t, path, options{format: "auto", removeSource: true}); !strings.Contains(out, "(empty)") {
+			t.Fatal(out)
+		}
+	}
+}
+
+func TestProtectionSurvivesRebuild(t *testing.T) {
+	for _, force := range []bool{false, true} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "error.log.1")
+		first := errorRecord("first" + strings.Repeat("x", 100000))
+		writeFile(t, path, first)
+		convertOK(t, path, options{format: "auto", removeSource: true})
+		writeFile(t, path, first+errorRecord("second"))
+		convertOK(t, path, options{format: "auto", keepRaw: true, force: force})
+		if got := names(t, dir); len(got) != 2 {
+			t.Fatal(got)
+		}
+		writeFile(t, path, errorRecord("third"))
+		convertOK(t, path, options{format: "auto"})
+		got := messages(t, dir)
+		for _, want := range []string{"first", "second", "third"} {
+			if strings.Count(got, want) != 1 {
+				t.Fatalf("lost or duplicated %s", want)
+			}
+		}
+	}
+}
+
+func TestFlushBefore128Rows(t *testing.T) {
+	old := flushBytes
+	defer func() { flushBytes = old }()
+	flushBytes = 1
+	path := filepath.Join(t.TempDir(), "error.log")
+	writeFile(t, path, errorRecord("first")+errorRecord("second"))
+	convertOK(t, path, options{format: "auto"})
+	f, err := os.Open(path + outputSuffix("error"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pf, err := parquet.OpenFile(f, info.Size())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pf.RowGroups()) != 2 || pf.NumRows() != 2 {
+		t.Fatalf("groups=%d rows=%d", len(pf.RowGroups()), pf.NumRows())
+	}
+}

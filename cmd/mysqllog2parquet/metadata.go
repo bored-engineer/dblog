@@ -62,6 +62,11 @@ type sourceReader struct {
 	sum      hash.Hash
 	expected string
 	size     int64 // bytes hashed
+	// Snapshot the digest at the previous source length during conversion.
+	protected      bool
+	previousDigest string
+	prefixSize     int64
+	prefixDigest   string
 }
 
 func (r *sourceReader) Read(p []byte) (int, error) {
@@ -69,7 +74,13 @@ func (r *sourceReader) Read(p []byte) (int, error) {
 		return 0, err
 	}
 	n, err := r.file.Read(p)
-	r.sum.Write(p[:n])
+	if remaining := r.prefixSize - r.size; remaining > 0 && remaining <= int64(n) {
+		r.sum.Write(p[:remaining])
+		r.prefixDigest = r.digest()
+		r.sum.Write(p[remaining:n])
+	} else {
+		r.sum.Write(p[:n])
+	}
 	r.size += int64(n)
 	return n, err
 }
@@ -103,6 +114,9 @@ func (m metadata) stamp(w interface{ SetKeyValueMetadata(string, string) }, src 
 	if src.expected != "" && src.expected != digest {
 		return fmt.Errorf("input changed during conversion")
 	}
+	if src.protected && src.containsPrevious() {
+		m[removeSourceKey] = "true"
+	}
 	w.SetKeyValueMetadata("source.sha256", digest)
 	w.SetKeyValueMetadata(sizeKey, strconv.FormatInt(src.size, 10))
 	for k, v := range m {
@@ -117,38 +131,51 @@ const referenceKey = "source.syslog_reference"
 // skippedKey records how many lines or records the conversion dropped.
 const skippedKey = "source.skipped"
 
-// Only replace files identified as our own. Legacy files need explicit --force.
-// For current files, skipped is the count recorded by the conversion.
-func (m metadata) matches(path, digest string, reference time.Time) (current bool, skipped int64, err error) {
+// readFooter reads provenance once for both cache and preservation decisions.
+// Only --force may replace an unrecognized output.
+func readFooter(path string, force bool) (metadata, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return false, 0, err
+		return nil, err
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		return false, 0, err
+		return nil, err
 	}
 	pf, err := parquet.OpenFile(f, info.Size(), parquet.SkipPageIndex(true), parquet.SkipBloomFilters(true))
 	if err != nil {
-		return false, 0, fmt.Errorf("%s: cannot read Parquet footer (use --force to replace): %w", path, err)
+		if force {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("%s: cannot read Parquet footer (use --force to replace): %w", path, err)
 	}
-	name, _ := pf.Lookup("writer.name")
-	stored, _ := pf.Lookup("source.sha256")
+	previous := make(metadata)
+	for _, kv := range pf.Metadata().KeyValueMetadata {
+		previous[kv.Key] = kv.Value
+	}
+	name, stored := previous["writer.name"], previous["source.sha256"]
 	if _, err := hex.DecodeString(stored); name != repository || len(stored) != sha256.Size*2 || err != nil {
-		return false, 0, fmt.Errorf("%s: unrecognized output or missing SHA-256 (use --force to replace)", path)
+		if force {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("%s: unrecognized output or missing SHA-256 (use --force to replace)", path)
 	}
+
+	return previous, nil
+}
+
+func (m metadata) matches(previous metadata, digest string, reference time.Time) (current bool, skipped int64) {
 	for k, v := range m {
-		if got, ok := pf.Lookup(k); !ok || got != v {
-			return false, 0, nil
+		if got, ok := previous[k]; !ok || got != v {
+			return false, 0
 		}
 	}
-	if ref, ok := pf.Lookup(referenceKey); ok && ref != reference.UTC().Format(time.RFC3339Nano) {
-		return false, 0, nil
+	if ref, ok := previous[referenceKey]; ok && ref != reference.UTC().Format(time.RFC3339Nano) {
+		return false, 0
 	}
-	value, _ := pf.Lookup(skippedKey)
-	skipped, err = strconv.ParseInt(value, 10, 64)
-	return stored == digest && err == nil, skipped, nil
+	skipped, err := strconv.ParseInt(previous[skippedKey], 10, 64)
+	return previous["source.sha256"] == digest && err == nil, skipped
 }
 
 func unchanged(path string, before os.FileInfo) bool {

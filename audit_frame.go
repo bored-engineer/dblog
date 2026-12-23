@@ -38,6 +38,7 @@ func (s *AuditScanner) scanFramed(kind string, next func() (int64, error), parse
 		switch {
 		case err == nil:
 			if e, ok := parse(s.buf, s.Location); ok {
+				e.Repaired = e.Repaired || !utf8.Valid(s.buf)
 				if s.KeepRaw {
 					e.Raw = string(s.buf)
 				}
@@ -338,7 +339,8 @@ func repairXML(raw []byte) []byte {
 
 // parseAuditXML decodes attributes (old format) and child elements (new format).
 func parseAuditXML(raw []byte, loc *time.Location) (AuditEntry, bool) {
-	dec := xml.NewDecoder(bytes.NewReader(repairXML(raw)))
+	clean := repairXML(raw)
+	dec := xml.NewDecoder(bytes.NewReader(clean))
 
 	fields := make(map[string]string)
 	attrs := make(map[string]string)
@@ -409,6 +411,7 @@ func parseAuditXML(raw []byte, loc *time.Location) (AuditEntry, bool) {
 		user = fields["PRIV_USER"]
 	}
 	e := AuditEntry{
+		Repaired:      !bytes.Equal(clean, raw),
 		Timestamp:     ts,
 		Username:      user,
 		Host:          fields["HOST"],

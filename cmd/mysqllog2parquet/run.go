@@ -28,7 +28,7 @@ func run(paths []string, o options, out io.Writer) error {
 		if o.dryRun {
 			return errors.New("--dry-run does not support stdin")
 		}
-		o.removeSource, o.keepReplaced = false, true
+		o.stdin, o.removeSource, o.keepReplaced = true, false, true
 		return fromStdin(o.ctx, o.format, o.dir, func(path string) error { return process(path, "stdin", "stdin", o.format, o, out) })
 	}
 	var mu sync.Mutex
@@ -260,15 +260,17 @@ func process(path, display, relative, kind string, o options, out io.Writer) err
 	if keptActive && skipped == 0 && (err == nil || errors.Is(err, errCurrent)) {
 		defer fmt.Fprintf(out, "kept %s (may still be in use; pass --remove-active to remove it)\n", display)
 	}
-	if result.ambiguousJSON && err == nil && skipped == 0 {
-		defer fmt.Fprintf(out, "kept %s (ambiguous JSON records; specify --format json to remove)\n", display)
+	if o.removeSource && result.repaired > 0 && err == nil && skipped == 0 {
+		defer fmt.Fprintf(out, "kept %s (invalid UTF-8 or XML characters)\n", display)
+	} else if result.ambiguousJSON && err == nil && skipped == 0 {
+		defer fmt.Fprintf(out, "kept %s (ambiguous JSON records; specify --format %s to remove)\n", display, kind)
 	} else if result.keptSymlink {
 		defer fmt.Fprintf(out, "kept %s (symbolic link)\n", display)
 	} else if (o.removeSource || keptActive) && skipped > 0 && (err == nil || errors.Is(err, errCurrent)) {
 		defer fmt.Fprintf(out, "kept %s (%d skipped lines or records are not in the output)\n", display, skipped)
 	}
 	if result.repaired > 0 && err == nil {
-		fmt.Fprintf(out, "%s: replaced invalid UTF-8 in %d records\n", display, result.repaired)
+		fmt.Fprintf(out, "%s: found invalid UTF-8 or XML characters in %d records\n", display, result.repaired)
 	}
 	switch {
 	case errors.Is(err, errCurrent):

@@ -321,16 +321,17 @@ func parseEnterpriseAuditJSON(raw []byte, loc *time.Location) (AuditEntry, bool)
 			return AuditEntry{}, false
 		}
 		return AuditEntry{
-			Timestamp:    ts,
-			ServerHost:   env.ServerHost,
-			Username:     env.Username,
-			Host:         env.Host,
-			ConnectionID: env.ConnectionID2.val,
-			QueryID:      env.QueryID.val,
-			Operation:    env.Operation,
-			Database:     env.Database,
-			Object:       env.Object,
-			ReturnCode:   int32(env.RetCode),
+			Timestamp:     ts,
+			AmbiguousJSON: !env.ConnectionID2.set,
+			ServerHost:    env.ServerHost,
+			Username:      env.Username,
+			Host:          env.Host,
+			ConnectionID:  env.ConnectionID2.val,
+			QueryID:       env.QueryID.val,
+			Operation:     env.Operation,
+			Database:      env.Database,
+			Object:        env.Object,
+			ReturnCode:    int32(env.RetCode),
 		}, true
 	}
 	// These timestamps are documented as UTC but carry no suffix.
@@ -339,17 +340,18 @@ func parseEnterpriseAuditJSON(raw []byte, loc *time.Location) (AuditEntry, bool)
 		return AuditEntry{}, false
 	}
 	e := AuditEntry{
-		Timestamp:    ts,
-		Username:     env.Account.User,
-		Host:         env.Account.Host,
-		ConnectionID: env.ConnectionID.val,
-		QueryID:      env.ID.val,
-		Class:        env.Class,
-		Operation:    env.Event,
-		IP:           env.Login.IP,
-		LoginUser:    env.Login.User,
-		OSUser:       env.Login.OS,
-		ProxyUser:    env.Login.Proxy,
+		Timestamp:     ts,
+		AmbiguousJSON: env.Class == "" || env.Event == "" || !env.ConnectionID.set || !env.ID.set,
+		Username:      env.Account.User,
+		Host:          env.Account.Host,
+		ConnectionID:  env.ConnectionID.val,
+		QueryID:       env.ID.val,
+		Class:         env.Class,
+		Operation:     env.Event,
+		IP:            env.Login.IP,
+		LoginUser:     env.Login.User,
+		OSUser:        env.Login.OS,
+		ProxyUser:     env.Login.Proxy,
 	}
 	if e.Username == "" {
 		e.Username = env.Login.User

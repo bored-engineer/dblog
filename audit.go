@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/bored-engineer/mysqllog/internal/nulskip"
 )
@@ -61,6 +62,12 @@ type AuditEntry struct {
 	OSVersion     string
 	// Raw is the original record text, set only with AuditScanner.KeepRaw.
 	Raw string
+	// Repaired reports invalid UTF-8 or forbidden XML characters in the
+	// source, even when KeepRaw is disabled.
+	Repaired bool
+	// AmbiguousJSON marks JSON events missing the audit identifiers that
+	// distinguish them from application logs.
+	AmbiguousJSON bool
 }
 
 // AuditScanner reads MariaDB server_audit CSV, RDS/Aurora audit CSV,
@@ -177,6 +184,7 @@ func (s *AuditScanner) Scan() bool {
 		}
 		e, ok := s.parseLine(line)
 		if ok {
+			e.Repaired = e.Repaired || !utf8.Valid(raw)
 			if s.KeepRaw {
 				e.Raw = line
 			}

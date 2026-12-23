@@ -299,7 +299,10 @@ func (s *Scanner) head(line string, h *head) (head, bool) {
 		}
 		// A second User@Host line starts a record that reuses the last
 		// time, unless it directly follows this record's "# Time:" line.
-		if strings.HasPrefix(line, "# User@Host:") && !(h != nil && h.kind == headRecord && s.recLines == 1) {
+		// Inside SQL, a comment can start with the same label. Require
+		// the server's user/host separator before splitting an open record.
+		afterTime := h != nil && h.kind == headRecord && s.recLines == 1
+		if !afterTime && strings.HasPrefix(line, "# User@Host:") && (h == nil || strings.Contains(line, " @ ")) {
 			return head{kind: headInherit, line: line}, true
 		}
 		fallthrough
@@ -539,7 +542,7 @@ func parseSlow(e *Entry, tail string, previous Entry) {
 						e.Timestamp = ts
 					}
 					// Administrator commands follow SET timestamp in place of a query.
-					if !strings.HasPrefix(rest, "# administrator command:") {
+					if !strings.HasPrefix(rest, "# administrator command:") || strings.Contains(rest, "\n") {
 						e.Message = rest
 						return
 					}
@@ -581,7 +584,17 @@ func parseSlowSet(line string) (ts time.Time, hasTS bool, ok bool) {
 				return time.Time{}, false, false
 			}
 			ts, hasTS = t, true
-		case "last_insert_id", "insert_id", "pseudo_thread_id":
+		case "last_insert_id", "insert_id":
+			// MySQL and MariaDB cast unsigned IDs to signed long long
+			// for slow logs, so the upper half can appear negative.
+			if strings.HasPrefix(val, "-") {
+				if _, err := strconv.ParseInt(val, 10, 64); err != nil {
+					return time.Time{}, false, false
+				}
+				continue
+			}
+			fallthrough
+		case "pseudo_thread_id":
 			if _, err := strconv.ParseUint(val, 10, 64); err != nil {
 				return time.Time{}, false, false
 			}
@@ -642,21 +655,38 @@ func unquoteIdent(v string) string {
 	return v
 }
 
+// slowToken splits on the server's field separators without allocating a
+// slice of every word in a potentially long comment.
+func slowToken(s string) (string, string) {
+	if i := strings.IndexAny(s, " \t"); i >= 0 {
+		return s[:i], strings.TrimLeft(s[i:], " \t")
+	}
+	return s, ""
+}
+
 // A key immediately followed by another key has an empty value (e.g. Schema).
 func parseSlowStats(e *Entry, line string, extra map[string]string) (schemaSeen bool) {
-	f := strings.Fields(strings.TrimPrefix(line, "#"))
-	for i := 0; i < len(f); {
-		key, ok := strings.CutSuffix(f[i], ":")
+	rest := strings.TrimLeft(strings.TrimPrefix(line, "#"), " \t")
+	for rest != "" {
+		label, values := slowToken(rest)
+		key, ok := strings.CutSuffix(label, ":")
 		if !ok || key == "" {
-			return
+			return schemaSeen
 		}
-		start := i + 1
-		v := ""
-		if i+1 < len(f) && !strings.HasSuffix(f[i+1], ":") {
-			v = f[i+1]
-			i++
+		rest = values
+		// Schema can span several words. Slice the original string to
+		// preserve whitespace inside the name.
+		for rest != "" {
+			word, next := slowToken(rest)
+			if strings.HasSuffix(word, ":") {
+				break
+			}
+			rest = next
+			if key != "Schema" {
+				break
+			}
 		}
-		i++
+		v := strings.TrimRight(values[:len(values)-len(rest)], " \t")
 		switch key {
 		case "Query_time":
 			e.QueryTimeUS = micros(v)
@@ -672,11 +702,6 @@ func parseSlowStats(e *Entry, line string, extra map[string]string) (schemaSeen 
 			}
 		case "Schema":
 			schemaSeen = true
-			// Schema names can contain spaces. Stop at the next counter.
-			for i < len(f) && !strings.HasSuffix(f[i], ":") {
-				i++
-			}
-			v = strings.Join(f[start:i], " ")
 			if e.Database == "" {
 				e.Database = unquoteIdent(v)
 			}
