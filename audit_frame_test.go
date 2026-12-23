@@ -340,3 +340,21 @@ func TestAuditHardeningEdgeCases(t *testing.T) {
 		t.Fatalf("extraJSON: %+v %v", entries, s.Err())
 	}
 }
+
+func TestAuditFirstRecordDoesNotWaitForMoreInput(t *testing.T) {
+	for _, line := range []string{
+		"20260101 00:00:00,server,alice,localhost,123,0,CONNECT,,,0",
+		"2026-01-01T00:00:00Z db mysql-server_auditing: db,u,h,1,2,QUERY,d,'q',0",
+		`"Shutdown","1_2026-01-01T00:00:00","2026-01-01T00:00:00Z",1`,
+	} {
+		// A second read on a live pipe would block until another event.
+		next := strings.NewReader(line + "\n")
+		s := NewAuditScanner(io.MultiReader(iotest.OneByteReader(strings.NewReader(line+"\n")), next))
+		if !s.Scan() || next.Len() != len(line)+1 {
+			t.Errorf("%s: read %d bytes past record, err=%v", line, len(line)+1-next.Len(), s.Err())
+		}
+		if !s.Scan() || s.Line() != 2 || s.Scan() || s.Err() != nil {
+			t.Errorf("second event: %d %v", s.Line(), s.Err())
+		}
+	}
+}

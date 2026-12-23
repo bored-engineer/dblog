@@ -199,3 +199,38 @@ func TestCancelAfterPublication(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDirectorySyncFailureKeepsSource(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "error.log.1")
+	if err := os.WriteFile(path, []byte(errorLine), 0600); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { syncDir = syncDirectory }()
+	syncDir = func(string) error { return errors.New("delayed write failure") }
+	var stdout, stderr strings.Builder
+	if code := realMain([]string{"--remove-source", path}, &stdout, &stderr); code == 0 || !strings.Contains(stderr.String(), "delayed write failure") {
+		t.Fatalf("exit=%d stdout=%s stderr=%s", code, stdout.String(), stderr.String())
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != errorLine {
+		t.Fatal(string(got), err)
+	}
+}
+
+func TestArchiveSyncFailureKeepsOriginal(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "error.log.1")
+	first := errorRecord("first")
+	writeFile(t, path, first)
+	o := options{format: "auto", removeSource: true}
+	convertOK(t, path, o)
+	writeFile(t, path, errorRecord("second"))
+	defer func() { syncDir = syncDirectory }()
+	failure := errors.New("archive sync failed")
+	syncDir = func(string) error { return failure }
+	if err := run([]string{path}, o, io.Discard); !errors.Is(err, failure) {
+		t.Fatal(err)
+	}
+	verifyFooter(t, path+outputSuffix("error"), []byte(first))
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal(err)
+	}
+}

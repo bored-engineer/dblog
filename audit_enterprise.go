@@ -538,25 +538,40 @@ func detectAuditFormat(br *bufio.Reader) (auditFormat, int64, error) {
 // detectLineFormat distinguishes the one-record-per-line formats from a JSON or
 // XML file whose first line was cut short, such as by rotation.
 func detectLineFormat(br *bufio.Reader) auditFormat {
-	head, _ := br.Peek(br.Size())
-	lines := strings.Split(string(head), "\n")
-	for i, line := range lines {
-		if syslogAudit.MatchString(strings.TrimSuffix(line, "\r")) {
+	// Peek one refill at a time so a live stream can yield its first
+	// complete record without waiting for a full buffer or EOF.
+	start, scanned := 0, 0
+	for scanned < br.Size() {
+		_, err := br.Peek(scanned + 1)
+		head, _ := br.Peek(br.Buffered())
+		end := bytes.IndexByte(head[scanned:], '\n')
+		if end < 0 {
+			scanned = len(head)
+			if err == nil && scanned < br.Size() {
+				continue
+			}
+		} else {
+			scanned += end
+		}
+		line := strings.TrimSuffix(string(head[start:scanned]), "\r")
+		if syslogAudit.MatchString(line) {
 			return auditFormatSyslog
 		}
 		line = strings.TrimSpace(line)
-		if i > 0 && strings.HasPrefix(line, "{") {
+		if start > 0 && strings.HasPrefix(line, "{") {
 			return auditFormatJSON
 		}
-		if i > 0 && strings.HasPrefix(line, "<AUDIT_RECORD") {
+		if start > 0 && strings.HasPrefix(line, "<AUDIT_RECORD") {
 			return auditFormatXML
 		}
 		if perconaCSVStart.MatchString(line) {
 			return auditFormatPerconaCSV
 		}
-		if _, ok := parseAudit(line, nil); ok {
-			break
+		if _, ok := parseAudit(line, nil); ok || end < 0 {
+			return auditFormatCSV
 		}
+		scanned++
+		start = scanned
 	}
 	return auditFormatCSV
 }

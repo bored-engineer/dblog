@@ -231,6 +231,10 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 				return n, skipped, err
 			}
 			result.archived = archive
+			// Persist the archive name before replacing its original name.
+			if err := syncDir(filepath.Dir(archive)); err != nil {
+				return n, skipped, fmt.Errorf("sync archive directory: %w", err)
+			}
 			// Preservation can take time on large files.
 			if err := checkFiles(); err != nil {
 				return n, skipped, err
@@ -243,7 +247,9 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 	if err != nil {
 		return n, skipped, err
 	}
-	syncDir(filepath.Dir(dst))
+	if err := syncDir(filepath.Dir(dst)); err != nil {
+		return n, skipped, fmt.Errorf("sync output directory: %w", err)
+	}
 	if o.removeSource && skipped == 0 && result.repaired == 0 && !result.ambiguousJSON {
 		if !unchanged(dst, written) {
 			return n, skipped, errors.New("published output changed; source kept")
@@ -300,14 +306,6 @@ func publish(tmp, dst string) error {
 		return err
 	}
 	return nil
-}
-
-// Some filesystems do not support directory sync.
-func syncDir(dir string) {
-	if d, err := os.Open(dir); err == nil {
-		_ = d.Sync()
-		d.Close()
-	}
 }
 
 type scanner interface {
