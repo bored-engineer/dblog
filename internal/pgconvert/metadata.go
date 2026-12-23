@@ -11,6 +11,7 @@ import (
 	"strconv"
 
 	"github.com/bored-engineer/dblog/internal/buildinfo"
+	"github.com/bored-engineer/dblog/internal/sourceflag"
 	"github.com/parquet-go/parquet-go"
 )
 
@@ -157,7 +158,7 @@ func (m metadata) matches(previous metadata, digest string) (match bool, lost lo
 			return false, lost
 		}
 	}
-	if previous["source.prefix"] != m["source.prefix"] {
+	if previous["source.prefix"] != m["source.prefix"] || previous[sourceflag.MetadataKey] != m[sourceflag.MetadataKey] {
 		return false, lost
 	}
 	return previous["source.sha256"] == digest, lost

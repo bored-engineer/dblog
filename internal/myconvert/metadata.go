@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/bored-engineer/dblog/internal/buildinfo"
+	"github.com/bored-engineer/dblog/internal/sourceflag"
 	"github.com/parquet-go/parquet-go"
 )
 
@@ -134,7 +135,7 @@ func readFooter(path string, force bool) (metadata, error) {
 }
 
 func (m metadata) matches(previous metadata, digest string, reference time.Time) (current bool, skipped, repaired int64) {
-	if previous[cloudKey] != m[cloudKey] {
+	if previous[cloudKey] != m[cloudKey] || previous[sourceflag.MetadataKey] != m[sourceflag.MetadataKey] {
 		return false, 0, 0
 	}
 	for k, v := range m {

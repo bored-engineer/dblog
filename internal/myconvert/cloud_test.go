@@ -89,3 +89,71 @@ func TestCloudFlags(t *testing.T) {
 		}
 	}
 }
+
+func TestSourceFlags(t *testing.T) {
+	dir := t.TempDir()
+	flags := []string{"--source-service", "self-hosted", "--source-server", "db1", "--source-attribute", "env=prod"}
+	want := mysqlparquet.Source{Service: "self-hosted", Server: "db1", Attributes: `{"env":"prod"}`}
+	check := func(name string, got *mysqlparquet.Source, want mysqlparquet.Source) {
+		t.Helper()
+		if got == nil || *got != want {
+			t.Errorf("%s: got %+v, want %+v", name, got, want)
+		}
+	}
+	for format, data := range map[string]string{
+		"error":   "2026-07-18T03:10:56.000000Z 12 [Note] [MY-1] [Server] ready\n",
+		"general": "2026-07-18T03:10:56.000000Z\t   12 Query\tSELECT 1\n",
+		"slow":    "# Time: 2026-07-18T03:10:56Z\n# Query_time: 1 Lock_time: 0 Rows_sent: 0 Rows_examined: 1\nSELECT 1;\n",
+		"audit":   "20260718 03:10:56,h,u,l,1,2,QUERY,d,'SELECT 1',0\n",
+		"json":    `{"time":"2026-07-18T03:10:56Z","prio":0,"err_code":1,"msg":"ready"}` + "\n",
+	} {
+		path := filepath.Join(dir, format+".x")
+		writeFile(t, path, data)
+		if out, err := runCommand(append(flags, "--format", format, path)...); err != nil {
+			t.Fatal(err, out)
+		}
+		matches, _ := filepath.Glob(path + ".mysql_*.parquet")
+		if len(matches) != 1 {
+			t.Fatalf("%s: %v", format, matches)
+		}
+		type row struct {
+			Source *mysqlparquet.Source `parquet:"source,optional"`
+		}
+		rows, err := parquet.ReadFile[row](matches[0])
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("%s: %+v %v", format, rows, err)
+		}
+		check(format, rows[0].Source, want)
+	}
+
+	// Values from the input are replaced, and the others kept.
+	path := filepath.Join(dir, "cloud.json")
+	writeFile(t, path, `{"insertId":"7","resource":{"labels":{"database_id":"old"}},"protoPayload":{"request":{"@type":".MysqlAuditEntry","date":"2026-07-18T03:10:56Z","cmd":"select"}}}`)
+	args := []string{"--cloud", "cloud-logging", "--format", "audit", path}
+	read := func() *mysqlparquet.Source {
+		t.Helper()
+		rows, err := parquet.ReadFile[mysqlparquet.AuditRow](path + ".mysql_audit.parquet")
+		if err != nil || len(rows) != 1 {
+			t.Fatal(rows, err)
+		}
+		return rows[0].Source
+	}
+	const original = `"protoPayload":{"request":{"@type":".MysqlAuditEntry"}},"resource":{"labels":{"database_id":"old"}}}`
+	// Each change of the flags rebuilds the output.
+	for _, tc := range []struct {
+		flags []string
+		want  mysqlparquet.Source
+	}{
+		{nil, mysqlparquet.Source{Service: "cloud-logging", Server: "old", EventID: "7", Attributes: "{" + original}},
+		{flags[2:], mysqlparquet.Source{Service: "cloud-logging", Server: "db1", EventID: "7", Attributes: `{"env":"prod",` + original}},
+		{nil, mysqlparquet.Source{Service: "cloud-logging", Server: "old", EventID: "7", Attributes: "{" + original}},
+	} {
+		if out, err := runCommand(append(tc.flags, args...)...); err != nil {
+			t.Fatal(err, out)
+		}
+		check("cloud", read(), tc.want)
+	}
+	if _, err := runCommand("--source-attribute", "x", path); err == nil {
+		t.Error("accepted an attribute without a value")
+	}
+}

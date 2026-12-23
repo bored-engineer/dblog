@@ -15,7 +15,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/bored-engineer/dblog/internal/buildinfo"
+	"github.com/bored-engineer/dblog/internal/cloudlog"
 	"github.com/bored-engineer/dblog/internal/logfile"
+	"github.com/bored-engineer/dblog/internal/sourceflag"
 	"github.com/bored-engineer/dblog/mariadb"
 	mysqlparquet "github.com/bored-engineer/dblog/mariadb/parquet"
 	"github.com/parquet-go/parquet-go"
@@ -55,6 +57,9 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 	meta["source.path"] = relative
 	if o.cloud != "" {
 		meta[cloudKey] = o.cloud
+	}
+	if v := o.source.Metadata(); v != "" {
+		meta[sourceflag.MetadataKey] = v
 	}
 	zone := o.location
 	if zone == nil {
@@ -131,13 +136,16 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 	}
 	defer logfile.RemoveOwned(tmp.Name(), identity)
 	scanSrc := &scanReader{Reader: input}
+	setSource := sourceSetter(o.source)
 	if o.cloud != "" && kind == "audit" {
 		s := newCloudAuditScanner(scanSrc, o.cloud)
 		s.KeepRaw = o.keepRaw
 		s.SkipInvalid = o.skipInvalid
 		s.Location = o.location
 		n, err = write(tmp, raw, scanSrc, meta, s, result, mysqlparquet.AuditWriterOptions(), func() mysqlparquet.AuditRow {
-			r, rep := mysqlparquet.NewAuditRow(s.Entry(), relative, s.Line())
+			e := s.Entry()
+			e.Source = setSource(e.Source)
+			r, rep := mysqlparquet.NewAuditRow(e, relative, s.Line())
 			if rep {
 				result.repaired++
 			}
@@ -155,6 +163,7 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 				meta[referenceKey] = s.Reference.UTC().Format(time.RFC3339Nano)
 			}
 			e := s.Entry()
+			e.Source = setSource(e.Source)
 			if o.removeSource && o.format == "auto" && e.AmbiguousJSON {
 				result.ambiguousJSON = true
 			}
@@ -182,11 +191,11 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 		opts := mysqlparquet.Options{KeepRaw: o.keepRaw}
 		switch kind {
 		case "general":
-			n, err = writeEntries(tmp, raw, scanSrc, meta, s, relative, opts, result, mysqlparquet.GeneralWriterOptions(), mysqlparquet.NewGeneralRow)
+			n, err = writeEntries(tmp, raw, scanSrc, meta, s, setSource, relative, opts, result, mysqlparquet.GeneralWriterOptions(), mysqlparquet.NewGeneralRow)
 		case "slow":
-			n, err = writeEntries(tmp, raw, scanSrc, meta, s, relative, opts, result, mysqlparquet.SlowWriterOptions(), mysqlparquet.NewSlowRow)
+			n, err = writeEntries(tmp, raw, scanSrc, meta, s, setSource, relative, opts, result, mysqlparquet.SlowWriterOptions(), mysqlparquet.NewSlowRow)
 		default:
-			n, err = writeEntries(tmp, raw, scanSrc, meta, s, relative, opts, result, mysqlparquet.ErrorWriterOptions(), mysqlparquet.NewErrorRow)
+			n, err = writeEntries(tmp, raw, scanSrc, meta, s, setSource, relative, opts, result, mysqlparquet.ErrorWriterOptions(), mysqlparquet.NewErrorRow)
 		}
 		skipped = s.Skipped()
 	}
@@ -342,6 +351,14 @@ type scanner interface {
 	Skipped() int64
 }
 
+// sourceSetter applies the source flags. It must not be used concurrently.
+func sourceSetter(v sourceflag.Values) func(*mariadb.Source) *mariadb.Source {
+	apply := v.Applier()
+	return func(s *mariadb.Source) *mariadb.Source {
+		return (*mariadb.Source)(apply((*cloudlog.Source)(s)))
+	}
+}
+
 type entryScanner interface {
 	scanner
 	Entry() mariadb.Entry
@@ -379,10 +396,11 @@ func (r *scanReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func writeEntries[T any](dst io.Writer, raw *sourceReader, scanSrc *scanReader, meta metadata, s entryScanner, relative string, opts mysqlparquet.Options, result *conversionResult, writerOpts []parquet.WriterOption, makeRow func(mariadb.Entry, string, int64, mysqlparquet.Options) (T, bool)) (int, error) {
+func writeEntries[T any](dst io.Writer, raw *sourceReader, scanSrc *scanReader, meta metadata, s entryScanner, setSource func(*mariadb.Source) *mariadb.Source, relative string, opts mysqlparquet.Options, result *conversionResult, writerOpts []parquet.WriterOption, makeRow func(mariadb.Entry, string, int64, mysqlparquet.Options) (T, bool)) (int, error) {
 	checkJSON := meta["source.auto_json"] == "true"
 	return write(dst, raw, scanSrc, meta, s, result, writerOpts, func() T {
 		e := s.Entry()
+		e.Source = setSource(e.Source)
 		// Many applications use a generic msg field. It suffices for
 		// conversion, but automatic deletion needs stronger evidence.
 		if checkJSON && e.Code == "" && (e.Priority == nil || e.Timestamp.IsZero()) {

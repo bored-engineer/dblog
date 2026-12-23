@@ -58,7 +58,7 @@ Azure exports parsed fields instead of log text. `timestamp` is the time a slow 
 
 #### Source columns
 
-For logs exported from a log service, the optional struct column `source` holds what the service recorded besides the log text. It is null for other logs.
+For logs exported from a log service, the optional struct column `source` holds what the service recorded besides the log text. It is null for other logs unless [flags](#flags) set it.
 
 | Column | Contents |
 | --- | --- |
@@ -70,6 +70,14 @@ For logs exported from a log service, the optional struct column `source` holds 
 | `source.attributes` | JSON object of the service's other fields, under their original names, such as the log group, resource labels or category |
 
 A record made up of several events has the values of the first one. Fields that are missing or empty in the export are left out, as are page tokens. The files of a CloudWatch Logs export task hold only the timestamp; `log_file` has their path, which includes the log stream. In CloudWatch and Google Cloud API responses, fields that follow the list of events are not read.
+
+Flags set the service, server and attributes of any input, such as plain log files:
+
+```sh
+dblog mariadb --source-server orders-db --source-attribute env=prod ./logs
+```
+
+They apply to every record of the run and replace values from the input. Attributes with other keys are kept. With `--remove-source`, the replaced values are gone once the source is removed. Rerunning with other values rebuilds the output.
 
 ```sql
 -- Slowest queries
@@ -89,6 +97,8 @@ WHERE return_code != 0;
 - `--format` — `auto` (default), `error`, `json`, `general`, `slow`, `audit`
 - `--cloud` — service the logs were exported from: `cloudwatch`, `cloud-logging`, `azure-monitor`
 - `-o`, `--out` — output directory
+- `--source-service`, `--source-server` — set the `source.service` and `source.server` columns
+- `--source-attribute` — set a `key=value` pair in `source.attributes`; repeat for more
 - `-j`, `--jobs` — number of parallel workers (default: `GOMAXPROCS`)
 - `--timezone` — zone for timestamps without an offset (IANA name, `Local`, `UTC`, or `±HH:MM`; default `UTC`). MySQL Enterprise JSON audit timestamps are always UTC. Repeated local times resolve to the first occurrence. Times skipped by a clock change and invalid numeric offsets follow the same rules as other malformed timestamps
 - `--keep-raw` — retain the raw record text in the `raw` column (omitted by default)

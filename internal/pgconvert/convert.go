@@ -13,7 +13,9 @@ import (
 	"strings"
 
 	"github.com/bored-engineer/dblog/internal/buildinfo"
+	"github.com/bored-engineer/dblog/internal/cloudlog"
 	"github.com/bored-engineer/dblog/internal/logfile"
+	"github.com/bored-engineer/dblog/internal/sourceflag"
 	"github.com/bored-engineer/dblog/postgres"
 	pgparquet "github.com/bored-engineer/dblog/postgres/parquet"
 	"github.com/parquet-go/parquet-go"
@@ -53,6 +55,9 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 		meta[archiveKey] = "true"
 	}
 	meta["source.path"] = filepath.ToSlash(relative)
+	if v := o.source.Metadata(); v != "" {
+		meta[sourceflag.MetadataKey] = v
+	}
 	meta["source.skip_invalid"] = strconv.FormatBool(o.skipInvalid)
 	meta["source.keep_message"] = strconv.FormatBool(o.keepMessage)
 	if o.location != nil {
@@ -510,6 +515,7 @@ func writeParquet(ctx context.Context, input io.Reader, kind, relative string, o
 	}
 	checkBytes := min(int64(1<<20), flushBytes)
 	n := 0
+	setSource := o.source.Applier()
 	for s.Scan() {
 		n++
 		if n%1024 == 0 {
@@ -518,6 +524,7 @@ func writeParquet(ctx context.Context, input io.Reader, kind, relative string, o
 			}
 		}
 		entry := s.Entry()
+		entry.Source = (*postgres.Source)(setSource((*cloudlog.Source)(entry.Source)))
 		// A generic application log can have a timestamp and message too.
 		if o.removeSource && o.format == "auto" && kind == "json" && (entry.Pid <= 0 || entry.ErrorSeverity == "") {
 			stats.ambiguousJSON = true

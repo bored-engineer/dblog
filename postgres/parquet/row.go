@@ -60,10 +60,10 @@ type Row struct {
 	Source           *Source       `parquet:"source,optional"`
 }
 
-// Source holds what a log service recorded about a record. It is null for
-// records that were not read from a cloud export.
+// Source describes where a record came from, as recorded by a log service. It is
+// null for entries without a Source, such as those of plain log files.
 type Source struct {
-	Service       string    `parquet:"service,dict"`
+	Service       string    `parquet:"service,optional,dict"`
 	Server        string    `parquet:"server,optional,dict"`
 	EventID       string    `parquet:"event_id,optional"`
 	Timestamp     time.Time `parquet:"timestamp,optional,timestamp(microsecond:utc),delta"`

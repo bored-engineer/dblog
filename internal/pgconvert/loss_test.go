@@ -12,6 +12,7 @@ import (
 
 	"github.com/bored-engineer/dblog/internal/logfile"
 	pgparquet "github.com/bored-engineer/dblog/postgres/parquet"
+	"github.com/parquet-go/parquet-go"
 )
 
 func TestRemoveSourceKeepsRepairedInput(t *testing.T) {
@@ -335,5 +336,33 @@ func TestCloudWatchObjects(t *testing.T) {
 	}
 	if code, _, errOut := runMain("--format", "cloud", dir); code == 0 || !strings.Contains(errOut, "cloudwatch") {
 		t.Errorf("exit=%d err=%q", code, errOut)
+	}
+}
+
+func TestSourceFlags(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db.log")
+	put(t, path, textLine)
+	set := []string{"--source-service", "self-hosted", "--source-server", "db1", "--source-attribute", "env=prod", path}
+	want := pgparquet.Source{Service: "self-hosted", Server: "db1", Attributes: `{"env":"prod"}`}
+	// Each change of the flags rebuilds the output. Repeating them does not.
+	for i, tc := range []struct {
+		args []string
+		set  bool
+		skip bool
+	}{{[]string{path}, false, false}, {set, true, false}, {set, true, true}, {[]string{path}, false, false}} {
+		code, out, errOut := runMain(tc.args...)
+		if code != 0 || strings.Contains(out, "skipped") != tc.skip {
+			t.Fatalf("run %d: exit=%d out=%q err=%q", i, code, out, errOut)
+		}
+		rows, err := parquet.ReadFile[pgparquet.Row](path + outputSuffix)
+		if err != nil || len(rows) != 1 {
+			t.Fatal(rows, err)
+		}
+		if s := rows[0].Source; tc.set != (s != nil) || s != nil && *s != want {
+			t.Errorf("run %d: source %+v", i, s)
+		}
+	}
+	if code, _, errOut := runMain("--source-server", "", path); code == 0 || !strings.Contains(errOut, "--source-server") {
+		t.Errorf("accepted an empty server: %q", errOut)
 	}
 }

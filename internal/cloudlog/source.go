@@ -92,11 +92,16 @@ func (a attributes) String() string {
 	if len(a) == 0 {
 		return ""
 	}
+	return encode(map[string]json.RawMessage(a))
+}
+
+// encode is json.Marshal without escaping HTML. Its input must be valid.
+func encode(v any) string {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
-	if enc.Encode(a) != nil {
-		return "" // The values come from valid JSON.
+	if enc.Encode(v) != nil {
+		return ""
 	}
 	return strings.TrimSuffix(b.String(), "\n")
 }
@@ -119,4 +124,17 @@ func parseLogTime(s string) (time.Time, error) {
 	}
 	// A float64 holds current times to the microsecond.
 	return time.UnixMicro(int64(seconds * 1e6)), nil
+}
+
+// SetAttributes adds strings to a JSON object of attributes, which can be
+// empty, replacing those with the same key.
+func SetAttributes(object string, values map[string]string) string {
+	a := make(attributes)
+	if object != "" {
+		_ = json.Unmarshal([]byte(object), &a) // It comes from String.
+	}
+	for key, v := range values {
+		a[key] = json.RawMessage(encode(v))
+	}
+	return a.String()
 }

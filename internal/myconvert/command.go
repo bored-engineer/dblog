@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/bored-engineer/dblog/internal/cli"
+	"github.com/bored-engineer/dblog/internal/sourceflag"
 	"github.com/spf13/cobra"
 )
 
@@ -35,6 +36,7 @@ func NewCommand() *cobra.Command {
 	flags.BoolVar(&o.dryRun, "dry-run", false, "list planned outputs and ignored files without converting")
 	flags.IntVarP(&o.jobs, "jobs", "j", runtime.GOMAXPROCS(0), "number of parallel workers")
 	zone := flags.String("timezone", "UTC", "zone for timestamps without an offset (MySQL 5.5/5.6, MariaDB, self-hosted audit): an IANA name, Local or ±HH:MM")
+	source := sourceflag.Register(flags)
 
 	cmd.RunE = func(cmd *cobra.Command, paths []string) error {
 		switch o.format {
@@ -43,6 +45,10 @@ func NewCommand() *cobra.Command {
 			return fmt.Errorf("unknown --format %q", o.format)
 		}
 		if err := checkCloud(o.cloud, o.format); err != nil {
+			return err
+		}
+		var err error
+		if o.source, err = source(); err != nil {
 			return err
 		}
 		if o.jobs < 1 {
@@ -97,6 +103,7 @@ type options struct {
 	dryRun       bool
 	jobs         int
 	location     *time.Location
+	source       sourceflag.Values
 }
 
 var fixedZone = regexp.MustCompile(`^([+-])(\d\d):(\d\d)$`)

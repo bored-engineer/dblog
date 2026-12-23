@@ -12,6 +12,7 @@ import (
 
 	"github.com/bored-engineer/dblog/internal/cli"
 	"github.com/bored-engineer/dblog/internal/logfile"
+	"github.com/bored-engineer/dblog/internal/sourceflag"
 	"github.com/bored-engineer/dblog/postgres"
 	"github.com/spf13/cobra"
 )
@@ -23,6 +24,7 @@ type options struct {
 	force, skipInvalid, keepMessage, removeSource, dryRun bool
 	jobs                                                  int
 	location                                              *time.Location
+	source                                                sourceflag.Values
 }
 
 // NewCommand builds the engine's conversion subcommand.
@@ -47,10 +49,15 @@ func NewCommand() *cobra.Command {
 	flags.BoolVar(&o.dryRun, "dry-run", false, "list planned outputs and ignored files without converting")
 	flags.IntVarP(&o.jobs, "jobs", "j", runtime.GOMAXPROCS(0), "number of parallel workers")
 	flags.BoolVar(&o.force, "force", false, "replace existing output after successful conversion")
+	source := sourceflag.Register(flags)
 
 	cmd.RunE = func(cmd *cobra.Command, paths []string) error {
 		if !validFormat(o.format) {
 			return fmt.Errorf("unknown --format %q, want one of %s", o.format, strings.Join(formats, ", "))
+		}
+		var err error
+		if o.source, err = source(); err != nil {
+			return err
 		}
 		if o.jobs < 1 {
 			return fmt.Errorf("invalid --jobs %d", o.jobs)

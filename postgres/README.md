@@ -71,7 +71,7 @@ These columns are parsed from English messages only. Logs written with another `
 
 ### Source columns
 
-For logs exported from a log service, the optional struct column `source` holds what the service recorded besides the log text. It is null for other logs.
+For logs exported from a log service, the optional struct column `source` holds what the service recorded besides the log text. It is null for other logs unless [flags](#flags) set it.
 
 | Column | Contents |
 | --- | --- |
@@ -83,6 +83,14 @@ For logs exported from a log service, the optional struct column `source` holds 
 | `source.attributes` | JSON object of the service's other fields, under their original names, such as the log group, resource labels or category |
 
 A record made up of several events has the values of the first one. Fields that are missing or empty in the export are left out, as are page tokens. The files of a CloudWatch Logs export task hold only the timestamp; `log_file` has their path, which includes the log stream. In CloudWatch and Google Cloud API responses, fields that follow the list of events are not read.
+
+Flags set the service, server and attributes of any input, such as plain log files:
+
+```sh
+dblog postgres --source-server orders-db --source-attribute env=prod ./logs
+```
+
+They apply to every record of the run and replace values from the input. Attributes with other keys are kept. With `--remove-source`, the replaced values are gone once the source is removed. Rerunning with other values rebuilds the output.
 
 When a message is parsed into one of these structs, `message` is set to `NULL` by default to avoid duplicating the payload (and `detail` is also set to `NULL` when fully parsed into `statement_log.parameters` or `statement_log.prepared_sql`); pass `--keep-message` to retain them. Failed connections and `event` rows always keep `message`, as their structs do not hold all of it.
 
@@ -109,6 +117,8 @@ ORDER BY event.duration_us DESC;
 
 - `--format` — `auto` (default), `text`, `csv`, `json`, `syslog`, `cloudwatch`, `cloud-logging`, `azure-monitor`, `cloudnativepg`
 - `-o`, `--out` — output directory
+- `--source-service`, `--source-server` — set the `source.service` and `source.server` columns
+- `--source-attribute` — set a `key=value` pair in `source.attributes`; repeat for more
 - `-j`, `--jobs` — number of parallel workers (default: `GOMAXPROCS`)
 - `--prefix` — custom PostgreSQL `log_line_prefix` for `text`, `syslog`, `cloudwatch`, `cloud-logging` and `azure-monitor` logs; must include `%m`, `%t`, or `%n` before any `%q`
 - `--timezone` — IANA time zone (e.g. `America/Los_Angeles`) for named abbreviations; UTC and numeric offsets need no flag
