@@ -413,7 +413,7 @@ func TestRealLogs(t *testing.T) {
 			}
 			// The edge capture has a SQL_ASCII database's Latin-1 bytes in
 			// every format, and backtraces in the stderr log.
-			if repaired := strings.Count(out, "replaced invalid UTF-8 with U+FFFD"); (d.Name() == "edge") != (repaired == 3) {
+			if repaired := strings.Count(out, "replaced malformed Unicode with U+FFFD"); (d.Name() == "edge") != (repaired == 3) {
 				t.Errorf("%d files reported repairs:\n%s", repaired, out)
 			}
 			if d.Name() == "edge" {

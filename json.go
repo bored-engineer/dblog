@@ -349,6 +349,7 @@ func (e *Entry) unmarshal(data []byte, loc *time.Location) error {
 	if out.StateCode == "" {
 		out.StateCode = "00000"
 	}
+	out.Repaired = p.repaired
 	*e = out
 	return nil
 }
@@ -479,8 +480,9 @@ func (p *jsonParser) field(e *Entry, key string, timestamp, sessionStart *string
 
 // jsonParser reads the flat objects jsonlog writes.
 type jsonParser struct {
-	data []byte
-	i    int
+	repaired bool
+	data     []byte
+	i        int
 }
 
 func (p *jsonParser) errorf(format string, args ...any) error {
@@ -633,6 +635,7 @@ func (p *jsonParser) string() (string, error) {
 					}
 				}
 				if d == utf8.RuneError {
+					p.repaired = true
 					p.i = save
 				}
 				r = d

@@ -114,7 +114,7 @@ const archiveKey = "source.removal_requested"
 // droppedKey records how many lines or records are missing from the output.
 const droppedKey = "source.dropped"
 
-// repairedKey records how many records had invalid UTF-8 replaced.
+// repairedKey records how many records had malformed Unicode replaced.
 const repairedKey = "source.repaired"
 
 // loss holds what an output's footer says is missing from it.
@@ -127,7 +127,7 @@ func (l loss) reason() string {
 	case l.dropped != "0":
 		return "some lines were not converted"
 	case l.repaired != "0":
-		return "invalid UTF-8 was replaced in the output"
+		return "malformed Unicode was replaced in the output"
 	}
 	return ""
 }

@@ -29,6 +29,8 @@ const (
 // Entry holds one log record. Missing fields take their zero values.
 // [Entry.MarshalJSON] writes PostgreSQL's jsonlog format.
 type Entry struct {
+	// Repaired reports unpaired Unicode surrogates replaced while decoding JSON.
+	Repaired         bool
 	Timestamp        time.Time
 	User             string
 	Dbname           string

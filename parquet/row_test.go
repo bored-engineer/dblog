@@ -180,7 +180,8 @@ func TestSkipLongTextStatistics(t *testing.T) {
 				Plan:            big,
 			},
 			StatementLog: &StatementLog{
-				Kind:        "execute",
+				Kind:          "execute",
+				StatementName: big, PortalName: big,
 				SQL:         big,
 				PreparedSQL: big,
 				Parameters: []StatementParam{
@@ -199,7 +200,7 @@ func TestSkipLongTextStatistics(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 20 rows x 15 columns x 200 KiB = 60 MiB raw, highly compressible with zstd.
+	// 20 rows x 17 columns x 200 KiB ≈ 66 MiB raw, highly compressible with zstd.
 	// Without SkipPageStatistics+SkipPageBounds, uncompressed bounds alone exceed
 	// tens of megabytes; with them, the entire file is well under 1 MiB.
 	if buf.Len() >= len(big) {
@@ -300,7 +301,7 @@ func TestSkipLongTextStatistics(t *testing.T) {
 	if n != len(rows) || (err != nil && err != io.EOF) {
 		t.Fatalf("read n=%d err=%v", n, err)
 	}
-	if got[0].Message != big || got[0].Detail != big || got[0].StatementLog.Parameters[0].Value != big || got[0].AutoExplain.Plan != big || got[0].PGAudit.Parameter != big {
+	if got[0].Message != big || got[0].Detail != big || got[0].StatementLog.StatementName != big || got[0].StatementLog.PortalName != big || got[0].StatementLog.Parameters[0].Value != big || got[0].AutoExplain.Plan != big || got[0].PGAudit.Parameter != big {
 		t.Fatal("round-tripped long text values did not match")
 	}
 

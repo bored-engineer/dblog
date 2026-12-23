@@ -100,6 +100,7 @@ func (s *CloudScanner) Scan() bool {
 			s.skipped++
 			continue
 		}
+		entry.Repaired = hasUnpairedSurrogate(raw)
 		s.entry, s.line = entry, line
 		return true
 	}

@@ -19,7 +19,7 @@ func TestRemoveSourceKeepsRepairedInput(t *testing.T) {
 	// The second run finds the output current and must also keep it.
 	for range 2 {
 		code, out, errOut := runMain("--remove-source", path)
-		if code != 0 || !strings.Contains(out, "source kept, invalid UTF-8 was replaced") || !exists(path) {
+		if code != 0 || !strings.Contains(out, "source kept, malformed Unicode was replaced") || !exists(path) {
 			t.Fatalf("exit=%d out=%q err=%q", code, out, errOut)
 		}
 	}
@@ -268,5 +268,42 @@ func TestAmbiguousJSONRemoval(t *testing.T) {
 	put(t, path, pg)
 	if code, out, errOut := runMain("--remove-source", path); code != 0 || exists(path) {
 		t.Fatal(code, out, errOut)
+	}
+}
+
+func TestRemovalKeepsUnpairedSurrogates(t *testing.T) {
+	for format, data := range map[string]string{
+		"json":  `{"timestamp":"2026-01-01 12:00:00 UTC","message":"bad\ud800"}`,
+		"cloud": `{"record":{"log_time":"2026-01-01 12:00:00 UTC","message":"bad\uDC00"}}`,
+	} {
+		path := filepath.Join(t.TempDir(), "db.json.1")
+		put(t, path, data)
+		for range 2 {
+			code, out, errOut := runMain("--format", format, "--remove-source", path)
+			got, err := os.ReadFile(path)
+			if code != 0 || err != nil || string(got) != data || !strings.Contains(out, "source kept") {
+				t.Errorf("%s: exit=%d out=%s err=%s %v", format, code, out, errOut, err)
+				break
+			}
+			if rows := read(t, path); len(rows) != 1 || rows[0].Message != "bad\uFFFD" {
+				t.Fatal(rows)
+			}
+		}
+	}
+}
+
+func TestRemovalValidUnicode(t *testing.T) {
+	for format, data := range map[string]string{
+		"json":  `{"timestamp":"2026-01-01 12:00:00 UTC","message":"\uD83D\ude00 \\ud800 \ufffd"}`,
+		"cloud": `{"record":{"log_time":"2026-01-01 12:00:00 UTC","message":"\uD83D\ude00 \\ud800 \ufffd"}}`,
+	} {
+		path := filepath.Join(t.TempDir(), "db.json.1")
+		put(t, path, data)
+		if code, out, errOut := runMain("--format", format, "--remove-source", path); code != 0 || exists(path) {
+			t.Errorf("%s: exit=%d out=%s err=%s", format, code, out, errOut)
+		}
+		if rows := read(t, path); len(rows) != 1 || rows[0].Message != `😀 \ud800 �` {
+			t.Fatal(rows)
+		}
 	}
 }

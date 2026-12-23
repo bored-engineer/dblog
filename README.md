@@ -83,19 +83,19 @@ ORDER BY event.duration_us DESC;
 - `--timezone` — IANA time zone (e.g. `America/Los_Angeles`) for named abbreviations; UTC and numeric offsets need no flag
 - `--keep-message` — keep raw `message` (and parsed `statement_log` `detail`) when a structured struct is populated
 - `--skip-invalid` — skip and count malformed records, lines over 64 MiB, and text lines with invalid timestamps; also accept files where most records do not match the `log_line_prefix`, which otherwise fail
-- `--remove-source` — remove completely converted files with a rotation or compression suffix such as `.1`, `.old`, `-20260718` or `.gz`. The converter keeps symbolic links, changed inputs, and sources with skipped lines or repaired UTF-8.
+- `--remove-source` — remove completely converted files with a rotation or compression suffix such as `.1`, `.old`, `-20260718` or `.gz`. The converter keeps symbolic links, changed inputs, and sources with skipped lines or repaired Unicode.
 - `--remove-active` — with `--remove-source`, also allow removal of files without those suffixes, including `postgresql-2026-07-18.log`. A date before the extension can still name the current log.
 - `--force` — rebuild existing outputs
 - `--dry-run` — list planned outputs and ignored files without converting
 - `--version` — print the version
 
-Reruns skip files whose SHA-256 digest and conversion flags match the existing Parquet footer. Before deleting a source, `--remove-source` always rebuilds the output because a matching footer cannot prove that the data pages are intact. If a new log later reuses that filename, the converter protects the previous archive. This protection also applies to `stdin.postgres.parquet` when a later pipe supplies different data. Rebuilding from identical input with different flags keeps the archive protected. If the rebuild would skip records or replace invalid UTF-8 in a previously complete archive, the converter keeps the existing archive. Choose another `--out` directory or use `--force` to replace it.
+Reruns skip files whose SHA-256 digest and conversion flags match the existing Parquet footer. Before deleting a source, `--remove-source` always rebuilds the output because a matching footer cannot prove that the data pages are intact. If a new log later reuses that filename, the converter protects the previous archive. This protection also applies to `stdin.postgres.parquet` when a later pipe supplies different data. Rebuilding from identical input with different flags keeps the archive protected. If the rebuild would skip records or replace malformed Unicode in a previously complete archive, the converter keeps the existing archive. Choose another `--out` directory or use `--force` to replace it.
 
 In auto mode, `--remove-source` keeps JSON files if any record lacks a positive `pid` or a nonempty `error_severity`. Use `--format json` for known PostgreSQL logs to override this check.
 
 Only remove closed logs. A writer can still append between the last file check and deletion. Parquet stores parsed fields and omits transport headers and unknown fields, so keep the originals if you need byte-for-byte archives.
 
-Empty inputs are skipped and never overwrite existing outputs. Invalid UTF-8 bytes are replaced with U+FFFD.
+Empty inputs are skipped and never overwrite existing outputs. Invalid UTF-8 bytes and unpaired JSON surrogates are replaced with U+FFFD.
 
 ### Built-in `log_line_prefix` formats
 

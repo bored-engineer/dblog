@@ -569,7 +569,7 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 		fmt.Fprintf(out, "%s: %d invalid skipped\n", display, stats.invalid)
 	}
 	if stats.repaired > 0 {
-		fmt.Fprintf(out, "%s: replaced invalid UTF-8 with U+FFFD in %d records\n", display, stats.repaired)
+		fmt.Fprintf(out, "%s: replaced malformed Unicode with U+FFFD in %d records\n", display, stats.repaired)
 	}
 	if err := pg.publish(out); err != nil {
 		return err

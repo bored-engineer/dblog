@@ -215,6 +215,8 @@ var longTextColumns = [][]string{
 	{"autoexplain", "query_text"},
 	{"autoexplain", "query_parameters"},
 	{"autoexplain", "plan"},
+	{"statement_log", "statement_name"},
+	{"statement_log", "portal_name"},
 	{"statement_log", "sql"},
 	{"statement_log", "parameters", "list", "element", "value"},
 	{"statement_log", "prepared_sql"},
@@ -241,9 +243,9 @@ func WriterOptions() []goparquet.WriterOption {
 
 // NewRow converts a PostgreSQL log entry into a Parquet Row, replacing invalid
 // UTF-8 bytes with U+FFFD and attaching any matching structured sub-record.
-// The boolean result reports whether any invalid UTF-8 bytes were replaced.
+// The boolean result reports whether decoding or conversion replaced malformed Unicode.
 func NewRow(e pglog.Entry, file string, line int64, opts Options) (Row, bool, error) {
-	repaired := repairUTF8(&e)
+	repaired := repairUTF8(&e) || e.Repaired
 	if !utf8.ValidString(file) {
 		file = strings.ToValidUTF8(file, "\uFFFD")
 		repaired = true
