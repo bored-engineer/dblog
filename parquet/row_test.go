@@ -360,6 +360,14 @@ func TestMalformedStructuredFieldsKeepOriginal(t *testing.T) {
 		}
 	}
 	for _, msg := range []string{
+		"duration: 1. ms  statement: SELECT 1",
+		"connection ready: setup total=.5 ms",
+		"connection authorized: user=",
+		"connection authorized: user=u database=db application_name=x application_name=y",
+		"replication connection authorized: user= application_name=client",
+		"connection authorized: user=alice database=",
+		"disconnection: session time: 0:00:01.123 user= database=db host=h",
+		"disconnection: session time: 0:00:01.+12 user=u database=db host=h",
 		"connection received: host=db port=65536",
 		"connection received: host= port=42",
 		"disconnection: session time: 0:00:01.123 user=u database=db host=h port=",

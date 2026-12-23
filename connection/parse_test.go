@@ -153,3 +153,19 @@ func TestConnectionSuffixes(t *testing.T) {
 		}
 	}
 }
+
+func TestRepeatedConnectionLabels(t *testing.T) {
+	for _, pg := range []pglog.Entry{
+		{User: "alice", Dbname: "shop", ApplicationName: "client application_name=worker", Message: "connection authorized: user=alice database=shop application_name=client application_name=worker"},
+		{User: "alice", Dbname: "shop database=test", Message: "connection authorized: user=alice database=shop database=test"},
+		{User: "alice", Dbname: "shop database=test", Message: "disconnection: session time: 0:00:01.000 user=alice database=shop database=test host=h"},
+		{User: "alice database=test", Dbname: "shop", Message: "connection authorized: user=alice database=test database=shop"},
+	} {
+		if e, ok := Parse(pg); !ok || e.User != pg.User || e.Dbname != pg.Dbname || e.ApplicationName != pg.ApplicationName {
+			t.Errorf("misparsed %q: %+v", pg.Message, e)
+		}
+		if _, ok := Parse(pglog.Entry{Message: pg.Message}); ok {
+			t.Errorf("guessed ambiguous fields in %q", pg.Message)
+		}
+	}
+}

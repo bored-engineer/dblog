@@ -253,6 +253,22 @@ var (
 	gssRE = regexp.MustCompile(`(?s)^authenticated=(yes|no), encrypted=(yes|no)(?:, delegated_credentials=(yes|no))?(?:, principal=(.*))?\)$`)
 )
 
+// Connection fields are unquoted. If the label occurs more than once,
+// use the independently logged field to locate the boundary. Without
+// that evidence, leave the original message for the caller.
+func splitField(s, label, known string) (before, value string, ok bool) {
+	before, value, ok = strings.Cut(s, label)
+	if !ok || !strings.Contains(value, label) {
+		return before, value, ok
+	}
+	if known != "" {
+		if prefix, found := strings.CutSuffix(s, label+known); found {
+			return prefix, known, true
+		}
+	}
+	return "", "", false
+}
+
 func parseAuthorized(e Entry, rest string) (Entry, bool) {
 	if !strings.HasPrefix(rest, "user=") {
 		return Entry{}, false
@@ -282,16 +298,22 @@ func parseAuthorized(e Entry, rest string) (Entry, bool) {
 			e.SSLProtocol, e.SSLCipher, e.SSLBits = m[1], m[2], uint16(bits)
 		}
 	}
-	if before, app, ok := lastCut(rest, " application_name="); ok {
-		rest = before
-		e.ApplicationName = app
+	if strings.Contains(rest, " application_name=") {
+		before, app, ok := splitField(rest, " application_name=", e.ApplicationName)
+		if !ok {
+			return Entry{}, false
+		}
+		rest, e.ApplicationName = before, app
 	}
-	if before, db, ok := lastCut(rest, " database="); ok {
-		rest = before
-		e.Dbname = db
+	if strings.Contains(rest, " database=") {
+		before, db, ok := splitField(rest, " database=", e.Dbname)
+		if !ok || db == "" {
+			return Entry{}, false
+		}
+		rest, e.Dbname = before, db
 	}
 	user, ok := strings.CutPrefix(rest, "user=")
-	if !ok {
+	if !ok || user == "" {
 		return Entry{}, false
 	}
 	e.User = user
@@ -345,7 +367,7 @@ func parseDisconnection(e Entry, rest string) (Entry, bool) {
 			return Entry{}, false
 		}
 	}
-	if user, db, ok := lastCut(after, " database="); ok {
+	if user, db, ok := splitField(after, " database=", e.Dbname); ok && user != "" {
 		e.User = user
 		e.Dbname = db
 		return e, true
@@ -354,6 +376,10 @@ func parseDisconnection(e Entry, rest string) (Entry, bool) {
 }
 
 func parseSessionTime(s string) (time.Duration, bool) {
+	// ParseInt also accepts signs, including negative zero.
+	if strings.ContainsAny(s, "+-") {
+		return 0, false
+	}
 	parts := strings.SplitN(s, ":", 4)
 	if len(parts) != 3 {
 		return 0, false
