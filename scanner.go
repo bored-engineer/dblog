@@ -106,9 +106,9 @@ var (
 	safeStart  = regexp.MustCompile(`^` + anyStamp + `\s+(mysqld_safe|mariadbd[-_]safe)\s+(.*)$`)
 	// Empty groups align legacy captures with errorStart. InnoDB thread IDs can be hex (with or without 0x),
 	// and MySQL 5.7/InnoDB may pair RFC3339 timestamps with hex thread handles.
-	errorLegacy  = regexp.MustCompile(`^` + anyStamp + `\s+(?:(\d+|(?:0x)?[0-9a-fA-F]{8,})\s+)?(?:\[([^\]]+)\]\s+)?()()(.*)$`)
-	generalStart = regexp.MustCompile(`^` + anyStamp + `\s+(\d+)\s+([^\t]+)(?:\t(.*))?$`)
-	// MySQL/MariaDB always write a tab after Command (even for Quit); requiring it avoids splitting tab-indented SQL.
+	errorLegacy = regexp.MustCompile(`^` + anyStamp + `\s+(?:(\d+|(?:0x)?[0-9a-fA-F]{8,})\s+)?(?:\[([^\]]+)\]\s+)?()()(.*)$`)
+	// MySQL/MariaDB always write a tab after Command (even for Quit); requiring it avoids splitting multiline SQL.
+	generalStart  = regexp.MustCompile(`^` + anyStamp + `[ \t]+(\d+) +([^\t]+)\t(.*)$`)
 	generalRepeat = regexp.MustCompile(`^(\t\t)[ ]*(\d+) +([^\t]+)\t(.*)$`)
 	shortSlow     = regexp.MustCompile(`^# Query_time: +[0-9]+(?:\.[0-9]+)? +Lock_time: +[0-9]+(?:\.[0-9]+)? +Rows_sent: +[0-9]+ +Rows_examined: +[0-9]+(?: |$)`)
 	slowStart     = regexp.MustCompile(`^# Time:\s+` + anyStamp + `\s*$`)

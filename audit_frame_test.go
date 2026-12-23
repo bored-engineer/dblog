@@ -362,7 +362,13 @@ func TestAuditFirstRecordDoesNotWaitForMoreInput(t *testing.T) {
 
 func TestAuditRecoveryWithReorderedFields(t *testing.T) {
 	const event = `{"class":"general","event":"status","timestamp":"2026-01-01 03:04:05","general_data":{"query":"SELECT 1"}}`
-	for _, broken := range []string{`{"broken":1`, `{"broken":{"inner":1`} {
+	for _, broken := range []string{
+		`{"broken":1`,
+		`{"broken":{"inner":1`,
+		`{"startup_data":{"args":["mysqld","--x"`,
+		`{"items":[{"k":"v"`,
+		`{"items":[1}`,
+	} {
 		input := broken + "\n" + event + "\n" + jsonRecord
 		got, lines, s := scanAudit(input, skipInvalid)
 		if s.Err() != nil || s.Skipped() != 1 || len(got) != 2 || lines[0] != 2 || lines[1] != 3 || got[0].Object != "SELECT 1" {
@@ -394,5 +400,14 @@ func TestPerconaMultilineLiveRecord(t *testing.T) {
 		if !s.Scan() || s.Line() != 3 || s.Scan() || s.Err() != nil {
 			t.Errorf("second row: line %d err=%v", s.Line(), s.Err())
 		}
+	}
+}
+
+func TestAuditLowercaseXMLRecovery(t *testing.T) {
+	const in = "truncated first line\n" +
+		`<audit_record name="Query" timestamp="2026-01-01T03:04:05Z" sqltext="SELECT 1"/>` + "\n"
+	got, lines, s := scanAudit(in, skipInvalid)
+	if s.Err() != nil || len(got) != 1 || s.Skipped() != 1 || lines[0] != 2 || got[0].Object != "SELECT 1" {
+		t.Fatalf("got=%+v lines=%v skipped=%d err=%v", got, lines, s.Skipped(), s.Err())
 	}
 }

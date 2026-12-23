@@ -203,7 +203,7 @@ func TestRDSQuotedQueryTruncation(t *testing.T) {
 func TestSyslogAuditRFC5424(t *testing.T) {
 	const log = `<14>1 2026-07-18T03:10:56Z db1 mysql-server_auditing 1234 - - db1,alice,localhost,5,9,QUERY,app,'SELECT 1',0
 <14>1 2026-07-18T03:10:57Z db1 sshd 99 - - Accepted publickey
-<14>1 2026-07-18T03:10:58Z db1 percona-audit 1234 - [meta k="a\]b"] {"audit_record":{"name":"Query","timestamp":"2026-07-18T03:10:58Z","sqltext":"SELECT 2"}}
+<14>1 2026-07-18T03:10:58Z db1 percona-audit 1234 - [meta k="a\]b"] ` + "\xef\xbb\xbf" + `{"audit_record":{"name":"Query","timestamp":"2026-07-18T03:10:58Z","sqltext":"SELECT 2"}}
 `
 	got, lines, s := scanAudit(log, nil)
 	if s.Err() != nil || len(got) != 2 || s.Unrelated() != 1 || s.Skipped() != 1 {

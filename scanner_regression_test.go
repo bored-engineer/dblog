@@ -222,3 +222,21 @@ func TestMariaDBSingleDigitHour(t *testing.T) {
 		t.Fatalf("slow log: rows=%+v skipped=%d err=%v", rows, s.Skipped(), s.Err())
 	}
 }
+
+func TestGeneralLogMultilineTimestampNoSplit(t *testing.T) {
+	// Lines inside a multiline SQL string that begin with a timestamp and number
+	// separated by spaces (not tabs) must stay part of the query, not split it.
+	const in = "2026-07-18T03:10:56.000000Z\t    9 Query\tINSERT INTO notes VALUES ('\n" +
+		"2026-07-18 12:00:00 100 items sold\n" +
+		"2026-07-18T12:00:00Z 42 Query SELECT 1\n" +
+		"')\n" +
+		"2026-07-18T03:10:57.000000Z\t    9 Quit\t\n"
+	rows, _, s := scanAll(t, GeneralLog, in)
+	if s.Err() != nil || s.Skipped() != 0 || len(rows) != 2 {
+		t.Fatalf("rows=%+v skipped=%d err=%v", rows, s.Skipped(), s.Err())
+	}
+	want := "INSERT INTO notes VALUES ('\n2026-07-18 12:00:00 100 items sold\n2026-07-18T12:00:00Z 42 Query SELECT 1\n')"
+	if rows[0].Command != "Query" || rows[0].Message != want || rows[1].Command != "Quit" {
+		t.Errorf("unexpected rows: %+v", rows)
+	}
+}

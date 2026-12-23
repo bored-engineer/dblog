@@ -119,8 +119,8 @@ func (s *AuditScanner) nextJSON() (int64, error) {
 
 func (s *AuditScanner) readJSONObject() error {
 	inString, escaped := false, false
-	arrays := 0
-	for depth := 1; depth > 0; {
+	containers := []byte{'{'}
+	for len(containers) > 0 {
 		b, err := s.readRecordByte()
 		if err != nil {
 			return err
@@ -137,28 +137,35 @@ func (s *AuditScanner) readJSONObject() error {
 		case b == '"':
 			inString = true
 		case b == '[':
-			arrays++
-		case b == ']' && arrays > 0:
-			arrays--
+			containers = append(containers, '[')
 		case b == '{':
-			if arrays == 0 && !precededByColon(s.buf[:len(s.buf)-1]) {
+			if !validObjectPredecessor(s.buf[:len(s.buf)-1], containers[len(containers)-1] == '[') {
 				s.held = b
 				return errAuditRecord
 			}
-			depth++
-		case b == '}':
-			depth--
+			containers = append(containers, '{')
+		case b == '}' || b == ']':
+			want := byte('{')
+			if b == ']' {
+				want = '['
+			}
+			if containers[len(containers)-1] != want {
+				return s.skipJSON(false)
+			}
+			containers = containers[:len(containers)-1]
 		}
 	}
 	return nil
 }
 
-// precededByColon reports whether the last non-whitespace byte in buf is ':'.
-// Valid nested objects inside an audit record (including client-controlled
-// connection_attributes) always appear as object values right after ':'.
-func precededByColon(buf []byte) bool {
+// validObjectPredecessor reports whether '{' can legally follow the last
+// non-whitespace byte in buf: ':' inside an object, or '[' / ',' inside an array.
+func validObjectPredecessor(buf []byte, inArray bool) bool {
 	for i := len(buf) - 1; i >= 0; i-- {
 		if !isSpace(buf[i]) {
+			if inArray {
+				return buf[i] == '[' || buf[i] == ','
+			}
 			return buf[i] == ':'
 		}
 	}

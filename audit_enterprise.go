@@ -569,7 +569,7 @@ func detectLineFormat(br *bufio.Reader) auditFormat {
 		if start > 0 && strings.HasPrefix(line, "{") {
 			return auditFormatJSON
 		}
-		if start > 0 && strings.HasPrefix(line, "<AUDIT_RECORD") {
+		if start > 0 && len(line) >= len("<AUDIT_RECORD") && strings.EqualFold(line[:len("<AUDIT_RECORD")], "<AUDIT_RECORD") {
 			return auditFormatXML
 		}
 		if perconaCSVStart.MatchString(line) {
