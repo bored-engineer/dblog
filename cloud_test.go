@@ -156,3 +156,35 @@ func TestCloudEmptyMessage(t *testing.T) {
 		t.Error("accepted a record with only a time")
 	}
 }
+
+func TestCloudRecoveryAfterCutObject(t *testing.T) {
+	for _, input := range []string{
+		`{"record":{"message":"cut"` + "\n" + cnpgRecord + "\n" + cnpgAudit,
+		`[{"broken":"cut` + "\n" + cnpgRecord + ",\n" + cnpgAudit + "]",
+		"{\"broken\":1\n" + cnpgRecord + "\n" + cnpgAudit,
+		"{\"broken\":\"cut\\\n" + cnpgRecord + "\n" + cnpgAudit,
+		"[{\"broken\":1,\n" + cnpgRecord + ",\n" + cnpgAudit + "]",
+	} {
+		s := NewCloudScanner(strings.NewReader(input))
+		if s.Scan() || s.Err() == nil {
+			t.Fatal("accepted broken JSON")
+		}
+		s.Reset(strings.NewReader(input))
+		s.SkipInvalid = true
+		for _, line := range []int64{2, 3} {
+			if !s.Scan() || s.Line() != line {
+				t.Errorf("want line %d, got %d skipped=%d err=%v", line, s.Line(), s.Skipped(), s.Err())
+				break
+			}
+		}
+		if s.Scan() || s.Skipped() != 1 || s.Err() != nil {
+			t.Errorf("skipped=%d err=%v", s.Skipped(), s.Err())
+		}
+	}
+	// A nested object can legitimately start on the next line after a colon.
+	pretty := strings.Replace(cnpgRecord, `"record":{`, "\"record\":\n  {", 1)
+	s := NewCloudScanner(strings.NewReader(pretty))
+	if !s.Scan() || s.Entry().Pid != 42 || s.Scan() || s.Err() != nil {
+		t.Fatal(s.Err())
+	}
+}

@@ -231,3 +231,18 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+func TestParameterEllipsis(t *testing.T) {
+	for _, tc := range []struct {
+		raw      string
+		complete bool
+	}{
+		{"$1 = 'abc...'...", true},
+		{"$1 = 'abc...", false},
+	} {
+		p, ok := parseParameters(tc.raw)
+		if ok != tc.complete || len(p) != 1 || p[0].Value != "abc..." || p[0].Truncated != tc.complete {
+			t.Errorf("%q: %+v %v", tc.raw, p, ok)
+		}
+	}
+}

@@ -181,14 +181,24 @@ func parseReceived(e Entry, rest string) (Entry, bool) {
 		return Entry{}, false
 	}
 	e.Event = EventReceived
-	if host, portStr, ok := lastCut(rest, " port="); ok {
-		if p, err := strconv.ParseUint(portStr, 10, 16); err == nil {
-			e.RemoteHost = host
-			e.RemotePort = uint16(p)
-			return e, true
-		}
+	return parseEndpoint(e, rest)
+}
+
+// Only look for the port inside the host field. A database or user
+// name may itself contain " port=".
+func parseEndpoint(e Entry, rest string) (Entry, bool) {
+	host, port, found := strings.Cut(rest, " port=")
+	if host == "" {
+		return Entry{}, false
 	}
-	e.RemoteHost = rest
+	if found {
+		n, err := strconv.ParseUint(port, 10, 16)
+		if err != nil {
+			return Entry{}, false
+		}
+		e.RemotePort = uint16(n)
+	}
+	e.RemoteHost = host
 	return e, true
 }
 
@@ -215,7 +225,10 @@ func parseAuthenticated(e Entry, rest string) (Entry, bool) {
 	}
 	e.Event = EventAuthenticated
 	e.Identity = id
-	if method, loc, ok := strings.Cut(after, " ("); ok && strings.HasSuffix(loc, ")") {
+	if method, loc, ok := strings.Cut(after, " ("); ok {
+		if !strings.HasSuffix(loc, ")") {
+			return Entry{}, false
+		}
 		e.AuthMethod = method
 		inner := loc[:len(loc)-1]
 		if i := strings.LastIndexByte(inner, ':'); i > 0 {
@@ -230,7 +243,7 @@ func parseAuthenticated(e Entry, rest string) (Entry, bool) {
 	} else {
 		e.AuthMethod = after
 	}
-	return e, e.AuthMethod != ""
+	return e, e.AuthMethod != "" && !strings.ContainsAny(e.AuthMethod, " \t\n")
 }
 
 // Match the full suffixes written by PerformAuthentication in postinit.c.
@@ -325,15 +338,12 @@ func parseDisconnection(e Entry, rest string) (Entry, bool) {
 	}
 	e.Event = EventDisconnected
 	e.SessionTime = &dur
-	if before, portStr, ok := lastCut(after, " port="); ok {
-		if p, err := strconv.ParseUint(portStr, 10, 16); err == nil {
-			after = before
-			e.RemotePort = uint16(p)
-		}
-	}
-	if before, host, ok := lastCut(after, " host="); ok {
+	if before, host, found := lastCut(after, " host="); found {
 		after = before
-		e.RemoteHost = host
+		e, ok = parseEndpoint(e, host)
+		if !ok {
+			return Entry{}, false
+		}
 	}
 	if user, db, ok := lastCut(after, " database="); ok {
 		e.User = user

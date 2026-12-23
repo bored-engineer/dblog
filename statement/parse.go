@@ -210,6 +210,11 @@ func parseParameters(s string) ([]Parameter, bool) {
 			return out, false
 		}
 		name := s[i : i+eq]
+		// A missing assignment must not merge two parameters into
+		// one name and cause the writer to drop the original DETAIL.
+		if len(name) < 2 || name[0] != '$' || name[1] == '0' || strings.Trim(name[1:], "0123456789") != "" {
+			return out, false
+		}
 		i += eq + 3
 		if i >= len(s) {
 			out = append(out, Parameter{Name: name})
@@ -235,10 +240,15 @@ func parseParameters(s string) ([]Parameter, bool) {
 			}
 			// log_parameter_max_length cuts a value and ends it with "..."
 			// inside the quotes, so a whole value that ends that way looks cut.
-			value, truncated := strings.CutSuffix(b.String(), "...")
-			if closed && strings.HasPrefix(s[i:], "...") {
-				truncated = true
-				i += 3
+			value, truncated := b.String(), false
+			if closed {
+				if strings.HasPrefix(s[i:], "...") {
+					// An external marker leaves any literal trailing dots intact.
+					truncated = true
+					i += 3
+				} else {
+					value, truncated = strings.CutSuffix(value, "...")
+				}
 			}
 			out = append(out, Parameter{Name: name, Value: value, Truncated: truncated})
 			if !closed {

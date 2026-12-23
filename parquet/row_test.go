@@ -350,3 +350,23 @@ func TestSkipLongTextStatistics(t *testing.T) {
 		}
 	}
 }
+
+func TestMalformedStructuredFieldsKeepOriginal(t *testing.T) {
+	for _, detail := range []string{"Parameters: $1, $2 = 'x'", "Parameters: $1 = NULL, $2, $3 = 'x'", "Parameters: $1 = 'ok', $2 = 'cut..."} {
+		r, _, err := NewRow(pglog.Entry{Timestamp: time.Unix(1, 0), Message: "execute p: SELECT $1", Detail: detail}, "db.log", 1, Options{})
+		if err != nil || r.Detail != detail {
+			t.Errorf("lost detail %q: %q %v", detail, r.Detail, err)
+		}
+	}
+	for _, msg := range []string{
+		"connection received: host=db port=65536",
+		"connection received: host= port=42",
+		"disconnection: session time: 0:00:01.123 user=u database=db host=h port=",
+		`connection authenticated: identity="alice" method=trust (/tmp/hba.conf:1`,
+	} {
+		r, _, err := NewRow(pglog.Entry{Timestamp: time.Unix(1, 0), Message: msg}, "db.log", 1, Options{})
+		if err != nil || r.Message != msg || r.Connection != nil {
+			t.Errorf("parsed malformed message %q as %+v: %v", msg, r.Connection, err)
+		}
+	}
+}

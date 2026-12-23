@@ -78,6 +78,9 @@ func (s *CloudScanner) Scan() bool {
 			}
 			// Resume at the next line.
 			s.skipped++
+			if s.json.envelope == arraySeparator {
+				s.json.envelope = arrayRecovery
+			}
 			if !errors.Is(err, io.ErrUnexpectedEOF) {
 				if s.err = s.json.skipLine(); s.err != nil {
 					return false
