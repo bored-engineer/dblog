@@ -144,8 +144,8 @@ func (s *AuditScanner) parsePerconaCSV(raw []byte, loc *time.Location) (AuditEnt
 		e.ReturnCode = int32(number(f[5], 32))
 		e.Object, e.Username, e.Host = f[6], f[7], f[8]
 		e.OSUser, e.IP, e.Database = f[9], f[10], f[11]
+		e.splitUserHost()
 	}
-	e.splitUserHost()
 	return e, err == nil
 }
 

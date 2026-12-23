@@ -220,7 +220,7 @@ func parseAudit(line string, loc *time.Location) (AuditEntry, bool) {
 		// after the return code (RDS MySQL 8.4) are preserved.
 		if q := strings.LastIndex(f[8], "',"); q >= 0 {
 			end = q + 1
-		} else if rds {
+		} else if rds && !isTableEvent(f[6]) {
 			return e, false
 		}
 	case strings.HasPrefix(f[8], ","):
@@ -238,9 +238,9 @@ func parseAudit(line string, loc *time.Location) (AuditEntry, bool) {
 		if !isTableEvent(f[6]) || !strings.HasSuffix(f[8], ",") {
 			return e, false
 		}
-		if rc != "" { // The table name contains a comma.
-			end, extra = len(f[8])-1, ""
-		}
+		// Everything before the final comma belongs to the table name.
+		// Discard ParseInt's saturated result on overflow.
+		end, extra, code = len(f[8])-1, "", 0
 	}
 	e.ExtraFields = extra
 	e.ReturnCode = int32(code)
@@ -286,6 +286,10 @@ var auditUserHost = regexp.MustCompile(`(?s)^(.*)\[(.*)\] @ (.*) \[(.*)\]$`)
 // splitUserHost gives Username the same form in every event. Percona writes
 // only the user in connection events, but the combined form in query events.
 func (e *AuditEntry) splitUserHost() {
+	switch e.Operation {
+	case "Connect", "Quit", "Change user", "Change User", "Disconnect":
+		return
+	}
 	m := auditUserHost.FindStringSubmatch(e.Username)
 	if m == nil {
 		return

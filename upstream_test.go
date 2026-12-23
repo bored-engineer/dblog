@@ -10,14 +10,18 @@ import (
 func TestMariaDBTableEvents(t *testing.T) {
 	const prefix = "20260101 00:00:00,srv,root,localhost,5,9,"
 	for record, want := range map[string]string{
-		"READ,db,t1,":           "t1",
-		"WRITE,db,a,b,":         "a,b",
-		"RENAME,db,t1|db.t2,":   "t1|db.t2",
-		"CREATE,db,t1,0":        "t1",
-		"CONNECT,db,TLSv1.3,0":  "TLSv1.3",
-		"PROXY_CONNECT,,`a`,0":  "`a`",
-		"DROP,db,t1,0,SSL":      "t1",
-		"ALTER,db,t1,,trailing": "",
+		"READ,db,t1,":              "t1",
+		"READ,db,a,,b,":            "a,,b",
+		"WRITE,db,a,999999999999,": "a,999999999999",
+		"READ,db,'a,b',0,SSL":      "'a,b'",
+		"WRITE,db,'a,b,":           "'a,b",
+		"WRITE,db,a,b,":            "a,b",
+		"RENAME,db,t1|db.t2,":      "t1|db.t2",
+		"CREATE,db,t1,0":           "t1",
+		"CONNECT,db,TLSv1.3,0":     "TLSv1.3",
+		"PROXY_CONNECT,,`a`,0":     "`a`",
+		"DROP,db,t1,0,SSL":         "t1",
+		"ALTER,db,t1,,trailing":    "",
 	} {
 		e, ok := parseAudit(prefix+record, nil)
 		if ok != (want != "") || ok && (e.Object != want || e.Database == "db" != strings.Contains(record, ",db,") || e.ReturnCode != 0) {
@@ -52,6 +56,20 @@ func TestPerconaUserForms(t *testing.T) {
 	e := AuditEntry{Username: "app[] @ localhost []"}
 	if e.splitUserHost(); e.Username != "app" || e.Host != "localhost" || e.IP != "" {
 		t.Errorf("%+v", e)
+	}
+}
+
+func TestLiteralConnectionUsername(t *testing.T) {
+	const login = "app[alice] @ h []"
+	for _, in := range []string{
+		`{"audit_record":{"name":"Connect","timestamp":"2026-01-01T00:00:00Z","user":"app[alice] @ h []"}}`,
+		`<AUDIT_RECORD NAME="Quit" TIMESTAMP="2026-01-01T00:00:00Z" USER="app[alice] @ h []"/>`,
+		`"Connect","1_2026-01-01T00:00:00","2026-01-01T00:00:00Z","1",0,"app[alice] @ h []","","","","","",""`,
+	} {
+		entries, _, s := scanAudit(in+"\n", nil)
+		if s.Err() != nil || len(entries) != 1 || entries[0].Username != login || entries[0].Host != "" || entries[0].PrivUser != "" {
+			t.Errorf("%s: %+v %v", in, entries, s.Err())
+		}
 	}
 }
 
@@ -103,9 +121,14 @@ func TestMariaDBSlowWarnings(t *testing.T) {
 			t.Errorf("%+v", e)
 		}
 	}
+	s := NewScanner(strings.NewReader(head+warning+"use e;\nSET insert_id=1;\nSET timestamp=1;\nSELECT 1;\n"), SlowLog)
+	if !s.Scan() || s.Entry().Database != "e" || s.Entry().Message != "SELECT 1;" {
+		t.Errorf("%+v", s.Entry())
+	}
 	// Without the statement header, nothing is dropped.
-	s := NewScanner(strings.NewReader(head+"cut"), SlowLog)
-	if !s.Scan() || s.Entry().Message != "cut" {
+	cut := strings.Repeat("# Warnings\n", 20000) + "cut"
+	s = NewScanner(strings.NewReader(head+cut), SlowLog)
+	if !s.Scan() || s.Entry().Message != cut {
 		t.Errorf("%+v", s.Entry())
 	}
 }

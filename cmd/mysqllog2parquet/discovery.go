@@ -22,8 +22,6 @@ var rotation = regexp.MustCompile(`(?:[.-][0-9][-0-9.]*|[.-]old)$`)
 // Audit plugins insert the rotation time after the base name.
 var auditRotation = regexp.MustCompile(`^(audit[^.]*)\.[0-9]{8}t[0-9]{6}(?:-[0-9]+)?\.`)
 
-var compressionSuffixes = []string{".gz", ".bz2", ".zst", ".xz", ".lz4"}
-
 func detect(path string) string {
 	name := strings.ToLower(filepath.Base(path))
 	for _, suffix := range compressionSuffixes {

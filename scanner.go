@@ -531,7 +531,13 @@ func parseSlow(e *Entry, tail string, previous Entry) {
 			e.Command = strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(line, "# administrator command:")), ";")
 		case strings.HasPrefix(line, "# explain:"):
 		case line == "# Warnings":
-			rest = skipSlowWarnings(rest)
+			statement := skipSlowWarnings(rest)
+			if statement == "" {
+				// A truncated warning can itself contain header-like lines.
+				e.Message = rest
+				return
+			}
+			rest = statement
 		case strings.HasPrefix(line, "# "):
 			schemaSeen = parseSlowStats(e, line, extra) || schemaSeen
 		case strings.HasPrefix(line, "use ") && strings.HasSuffix(line, ";") && hasSlowTimestamp(rest):
@@ -575,14 +581,12 @@ func skipSlowWarnings(tail string) string {
 		if hasTimestamp(line) {
 			return rest
 		}
-		if strings.HasPrefix(line, "use ") && strings.HasSuffix(line, ";") {
-			if set, _, _ := strings.Cut(next, "\n"); hasTimestamp(set) {
-				return rest
-			}
+		if strings.HasPrefix(line, "use ") && strings.HasSuffix(line, ";") && hasSlowTimestamp(next) {
+			return rest
 		}
 		rest = next
 	}
-	return tail
+	return ""
 }
 
 // parseSlowSet parses server-injected slow log SET lines, which MySQL and
