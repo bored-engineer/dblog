@@ -31,9 +31,69 @@ Build from a checkout with `go build .`. Verify release archives with `gh attest
 
 ## Go packages
 
-Both parser packages read from an `io.Reader`, produce one record at a time, and depend only on the Go standard library.
+Both parser packages use only the Go standard library. They stream records from an `io.Reader` using `Scan()` and `Entry()`. Check `Err()` when the scan ends.
 
-- **`github.com/bored-engineer/dblog/postgres`** provides a scanner for each PostgreSQL format, such as `NewCSVScanner` and `NewCloudScanner`. Subpackages parse structured messages from pgAudit, auto_explain, statement logging, connection logging, and other server events. [PostgreSQL API reference](https://pkg.go.dev/github.com/bored-engineer/dblog/postgres)
-- **`github.com/bored-engineer/dblog/mariadb`** provides `NewScanner` for error, general, slow query, and JSON error logs, plus `NewAuditScanner` for audit logs. [MariaDB API reference](https://pkg.go.dev/github.com/bored-engineer/dblog/mariadb)
+### PostgreSQL
 
-Each package has a `parquet` subpackage with the row schemas and writer options used by the CLI.
+Import `github.com/bored-engineer/dblog/postgres`. All scanners return a `postgres.Entry` with fields such as timestamp, severity, SQLSTATE, database, session ID, and message. [PostgreSQL API reference](https://pkg.go.dev/github.com/bored-engineer/dblog/postgres)
+
+| Input | Scanner |
+| --- | --- |
+| Server text logs | `NewTextScanner` |
+| `csvlog` | `NewCSVScanner` |
+| `jsonlog` | `NewJSONScanner` |
+| Syslog | `NewSyslogScanner` |
+| CloudNativePG, Google Cloud Logging, and Azure Monitor JSON exports | `NewCloudScanner` |
+
+Text, syslog, and cloud scanners also have `WithPrefix` constructors for custom `log_line_prefix` settings. Pass an entry to the `Parse` function in `pgaudit`, `autoexplain`, `statement`, `connection`, or `event` to extract typed fields from matching messages. Each returns a typed record and a boolean indicating a match.
+
+```go
+import (
+    "fmt"
+    "io"
+
+    "github.com/bored-engineer/dblog/postgres"
+    "github.com/bored-engineer/dblog/postgres/pgaudit"
+)
+
+func printAuditedStatements(r io.Reader) error {
+    s := postgres.NewCSVScanner(r)
+    for s.Scan() {
+        if audit, ok := pgaudit.Parse(s.Entry()); ok {
+            fmt.Println(audit.Command, audit.Statement)
+        }
+    }
+    return s.Err()
+}
+```
+
+### MariaDB and MySQL
+
+Import `github.com/bored-engineer/dblog/mariadb` for MariaDB, MySQL, Percona Server, and Aurora MySQL logs. [MariaDB API reference](https://pkg.go.dev/github.com/bored-engineer/dblog/mariadb)
+
+- `NewScanner` accepts `ErrorLog`, `GeneralLog`, `SlowLog`, or `JSONLog`. It returns a scanner whose `Entry()` holds a `mariadb.Entry`. Fields depend on the format and include error codes, SQL text, query duration, and row counts. Optional numeric fields are pointers.
+- `NewAuditScanner` reads MariaDB `server_audit`, MySQL Enterprise, Percona, and RDS/Aurora audit formats. Its `Entry()` returns a `mariadb.AuditEntry` with fields such as user, host, connection ID, operation, object, and return code.
+
+```go
+import (
+    "fmt"
+    "io"
+
+    "github.com/bored-engineer/dblog/mariadb"
+)
+
+func printSlowQueries(r io.Reader) error {
+    s := mariadb.NewScanner(r, mariadb.SlowLog)
+    for s.Scan() {
+        entry := s.Entry()
+        if entry.QueryTimeUS != nil {
+            fmt.Printf("%d µs %s\n", *entry.QueryTimeUS, entry.Message)
+        }
+    }
+    return s.Err()
+}
+```
+
+### Parquet output
+
+The `postgres/parquet` package provides `NewRow` to turn a PostgreSQL entry into a `Row`. The `mariadb/parquet` package provides separate constructors and schemas for `ErrorRow`, `GeneralRow`, `SlowRow`, and `AuditRow`. Both subpackages expose the Parquet writer options used by the CLI.
