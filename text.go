@@ -76,7 +76,7 @@ func NewTextScanner(r io.Reader) *TextScanner {
 
 // Reset discards buffered data and starts reading from r.
 func (s *TextScanner) Reset(r io.Reader) {
-	s.reader = bufio.NewReaderSize(pgcsv.NormalizeNewlines(stripBOM(r)), 64*1024)
+	s.reader = bufio.NewReaderSize(pgcsv.NormalizeNewlines(stripPreamble(r)), 64*1024)
 	s.lineBuf = s.lineBuf[:0]
 	s.pending = nil
 	s.field = nil

@@ -145,8 +145,8 @@ func TestSymlinks(t *testing.T) {
 	if err := os.Symlink(filepath.Join(real, "a.log"), filepath.Join(real, "b.log")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := runOutput(t, []string{real}, "auto", true); err != nil {
-		t.Fatal(err)
+	if out, err := runOutput(t, []string{real}, "auto", true); err != nil || !strings.Contains(out, "symbolic link") {
+		t.Fatal(out, err)
 	}
 	if exists(filepath.Join(real, "b.log.postgres.parquet")) {
 		t.Fatal("followed a symlink during a directory walk")
@@ -505,5 +505,41 @@ func TestLargeRowsFlushEarly(t *testing.T) {
 	}
 	if pf.NumRows() != 4 || len(pf.RowGroups()) < 2 {
 		t.Fatalf("got %d rows in %d groups", pf.NumRows(), len(pf.RowGroups()))
+	}
+}
+
+func TestRemoveSourceKeepsActiveLogs(t *testing.T) {
+	dir := t.TempDir()
+	active := filepath.Join(dir, "postgresql-2026-07-18.log")
+	put(t, active, textLine)
+	for _, suffix := range []string{".old", ".1", "-20260718"} {
+		put(t, active+suffix, textLine)
+	}
+	for range 2 {
+		code, out, errOut := runMain("--remove-source", dir)
+		if code != 0 || !strings.Contains(out, "--remove-active") || !exists(active) || len(read(t, active)) != 1 {
+			t.Fatal(code, out, errOut)
+		}
+		for _, suffix := range []string{".old", ".1", "-20260718"} {
+			if exists(active + suffix) {
+				t.Fatal("kept rotated file", suffix)
+			}
+		}
+	}
+	if code, out, errOut := runMain("--remove-source", "--remove-active", active); code != 0 || exists(active) {
+		t.Fatal(code, out, errOut)
+	}
+}
+
+func TestCancelAfterPublication(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db.log.1")
+	put(t, path, textLine)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	testHookPublished = func(string) { cancel() }
+	defer func() { testHookPublished = nil }()
+	err := run(ctx, []string{path}, options{format: "auto", removeSource: true}, io.Discard)
+	if !errors.Is(err, context.Canceled) || !exists(path) || !exists(path+".postgres.parquet") {
+		t.Fatal(err)
 	}
 }

@@ -183,6 +183,21 @@ func TestOutputFailures(t *testing.T) {
 			t.Error("flushed to a closed file")
 		}
 	})
+	t.Run("replaced before finish", func(t *testing.T) {
+		o := newOutput(t)
+		path := o.tmp.Name()
+		if err := o.tmp.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(path, path+".moved"); err != nil {
+			t.Fatal(err)
+		}
+		put(t, path, "someone else")
+		o.cleanup()
+		if got, err := os.ReadFile(path); err != nil || string(got) != "someone else" {
+			t.Fatal(err, string(got))
+		}
+	})
 	t.Run("changed source", func(t *testing.T) {
 		o := newOutput(t)
 		if err := o.finish(metadata{}, &sourceReader{sum: sha256.New(), expected: "other"}); err == nil {
@@ -238,7 +253,7 @@ func TestReadFailures(t *testing.T) {
 }
 
 func TestAmbiguousJSONRemoval(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "app.json")
+	path := filepath.Join(t.TempDir(), "app.json.1")
 	const pg = `{"timestamp":"2026-07-18 03:10:56 UTC","pid":1,"error_severity":"LOG","message":"hello"}`
 	put(t, path, pg+"\n"+`{"timestamp":"2026-07-18 03:10:56 UTC","message":"app","payload":"important"}`)
 	for range 2 {
@@ -249,7 +264,7 @@ func TestAmbiguousJSONRemoval(t *testing.T) {
 	if code, out, errOut := runMain("--format", "json", "--remove-source", path); code != 0 || exists(path) {
 		t.Fatal(code, out, errOut)
 	}
-	path = filepath.Join(t.TempDir(), "postgres.json")
+	path = filepath.Join(t.TempDir(), "postgres.json.1")
 	put(t, path, pg)
 	if code, out, errOut := runMain("--remove-source", path); code != 0 || exists(path) {
 		t.Fatal(code, out, errOut)

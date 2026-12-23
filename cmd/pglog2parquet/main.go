@@ -8,8 +8,10 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"io/fs"
 	"os"
@@ -34,7 +36,7 @@ import (
 )
 
 type options struct {
-	stdin                                                 bool
+	stdin, removeActive                                   bool
 	format, dir, prefix                                   string
 	force, skipInvalid, keepMessage, removeSource, dryRun bool
 	jobs                                                  int
@@ -55,7 +57,8 @@ func realMain(args []string, stdout, stderr io.Writer) int {
 	flags.StringVar(&o.format, "format", "auto", "input format (auto, text, csv, json, syslog, cloud)")
 	flags.StringVar(&o.prefix, "prefix", "", "custom PostgreSQL log_line_prefix for text, syslog and cloud logs")
 	flags.BoolVar(&o.keepMessage, "keep-message", false, "keep raw message (and statement detail) columns when parsed into pgaudit, autoexplain, statement_log, or connection")
-	flags.BoolVar(&o.removeSource, "remove-source", false, "remove each source file after converting it completely")
+	flags.BoolVar(&o.removeSource, "remove-source", false, "remove completely converted rotated or compressed logs")
+	flags.BoolVar(&o.removeActive, "remove-active", false, "with --remove-source, also remove logs without a rotation or compression suffix")
 	flags.BoolVar(&o.dryRun, "dry-run", false, "list planned outputs and ignored files without converting")
 	flags.IntVarP(&o.jobs, "jobs", "j", runtime.GOMAXPROCS(0), "number of parallel workers")
 	flags.BoolVar(&o.force, "force", false, "replace existing output after successful conversion")
@@ -168,6 +171,18 @@ var compressionSuffixes = []string{".gz", ".zst", ".bz2", ".xz", ".lz4"}
 
 // rotation matches suffixes such as ".1", logrotate's "-20260718", or ".old".
 var rotation = regexp.MustCompile(`(?:[-.][0-9][-0-9.]*|[-.]old)$`)
+
+// The date in a PostgreSQL filename like postgresql-2026-07-18.log
+// does not mean the server has closed it.
+func activeName(path string) bool {
+	name := strings.ToLower(filepath.Base(path))
+	for _, suffix := range compressionSuffixes {
+		if strings.HasSuffix(name, suffix) {
+			return false
+		}
+	}
+	return !rotation.MatchString(name)
+}
 
 func detect(path string) string {
 	name := strings.ToLower(filepath.Base(path))
@@ -337,6 +352,12 @@ func run(ctx context.Context, paths []string, o options, out io.Writer) error {
 				addErr(fmt.Errorf("%s: %w", display, unwrapPathError(err)))
 				return nil
 			}
+			if d.Type()&fs.ModeSymlink != 0 && detect(display) != "" {
+				mu.Lock()
+				fmt.Fprintln(out, "skipped", display, "(symbolic link; name it as an argument to convert it)")
+				mu.Unlock()
+				return nil
+			}
 			if d.Type().IsRegular() {
 				rel := filepath.Base(root)
 				if path != walkRoot {
@@ -365,7 +386,7 @@ func run(ctx context.Context, paths []string, o options, out io.Writer) error {
 		fmt.Fprintf(out, "ignored %d files with unrecognized names, such as %s\n", ignored, firstIgnored)
 	}
 	if ctx.Err() != nil {
-		errs = append(errs, errors.New("interrupted"))
+		errs = append(errs, fmt.Errorf("interrupted: %w", ctx.Err()))
 	}
 	if matched == 0 && len(errs) == 0 {
 		return errors.New("no matching log files")
@@ -445,11 +466,12 @@ func decompress(path string, r io.Reader) (io.Reader, func(), error) {
 	case bytes.HasPrefix(magic, []byte("BZh")):
 		return bzip2.NewReader(br), nop, nil
 	case bytes.HasPrefix(magic, []byte{0xfd, '7', 'z', 'X', 'Z', 0}):
-		xr, err := xz.NewReader(br)
+		tail := &xzTail{r: br}
+		xr, err := xz.NewReader(tail)
 		if err != nil {
 			return nil, nil, err
 		}
-		return xr, nop, nil
+		return &xzReader{r: xr, tail: tail}, nop, nil
 	case bytes.HasPrefix(magic, lz4Magic):
 		return lz4.NewReader(br), nop, nil
 	}
@@ -462,6 +484,56 @@ func decompress(path string, r io.Reader) (io.Reader, func(), error) {
 	return br, nop, nil
 }
 
+// xzReader rejects truncated files. The decoder takes input that ends between
+// two blocks for a complete stream.
+type xzReader struct {
+	r    io.Reader
+	tail *xzTail
+}
+
+func (x *xzReader) Read(p []byte) (int, error) {
+	n, err := x.r.Read(p)
+	if err == io.EOF && !x.tail.isFooter() {
+		err = io.ErrUnexpectedEOF
+	}
+	return n, err
+}
+
+const xzFooterLen = 12
+
+// xzTail keeps the last bytes read before any NUL stream padding.
+type xzTail struct {
+	r    io.Reader
+	last []byte
+	nuls int
+}
+
+func (t *xzTail) Read(p []byte) (int, error) {
+	n, err := t.r.Read(p)
+	data := bytes.TrimRight(p[:n], "\x00")
+	if len(data) == 0 {
+		t.nuls += n
+		return n, err
+	}
+	if len(data) < xzFooterLen {
+		t.last = append(t.last, make([]byte, min(t.nuls, xzFooterLen))...)
+	} else {
+		t.last = t.last[:0]
+	}
+	t.last = append(t.last, data[max(0, len(data)-xzFooterLen):]...)
+	if extra := len(t.last) - xzFooterLen; extra > 0 {
+		t.last = t.last[:copy(t.last, t.last[extra:])]
+	}
+	t.nuls = n - len(data)
+	return n, err
+}
+
+// isFooter checks the footer's magic bytes and the CRC32 of its other fields.
+func (t *xzTail) isFooter() bool {
+	f := t.last
+	return len(f) == xzFooterLen && string(f[10:]) == "YZ" && crc32.ChecksumIEEE(f[4:10]) == binary.LittleEndian.Uint32(f)
+}
+
 var lz4Magic = []byte{0x04, 0x22, 0x4d, 0x18}
 
 // Rotation can leave empty files, so errEmpty is normally nonfatal.
@@ -469,6 +541,8 @@ var errEmpty = errors.New("empty PostgreSQL log")
 
 func convert(ctx context.Context, path, display, relative, kind string, o options, out io.Writer) error {
 	remove := o.removeSource
+	active := remove && !o.removeActive && activeName(path)
+	const activeReason = "may still be in use (pass --remove-active to remove)"
 	base, err := outputBase(path, relative, o.dir)
 	if err != nil {
 		return err
@@ -516,7 +590,7 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 		protectCompleteArchive = meta[archiveKey] == "true" && lost.reason() == ""
 		// A matching footer tells us nothing about the data pages. Rebuild
 		// before deletion so even a damaged data page cannot cost the source.
-		if match && (!remove || lost.reason() != "") {
+		if match && (!remove || active || lost.reason() != "") {
 			if !unchanged(pg.path, pg.existing) {
 				return fmt.Errorf("output changed during conversion: %s", pg.path)
 			}
@@ -529,7 +603,11 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 			}
 			if remove {
 				_ = src.Close()
-				return pg.removeSource(path, display, before, lost.reason(), out)
+				reason := lost.reason()
+				if reason == "" && active {
+					reason = activeReason
+				}
+				return pg.removeSource(ctx, path, display, before, reason, out)
 			}
 			return nil
 		}
@@ -561,6 +639,9 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 	reason := lost.reason()
 	if protectCompleteArchive && reason != "" {
 		return fmt.Errorf("%s: refusing to replace a complete archive because %s; choose another --out or use --force to replace", pg.path, reason)
+	}
+	if reason == "" && active {
+		reason = activeReason
 	}
 	if reason == "" && stats.ambiguousJSON {
 		reason = "ambiguous JSON records (specify --format json to remove)"
@@ -606,7 +687,7 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 	}
 	if remove {
 		_ = src.Close()
-		return pg.removeSource(path, display, before, reason, out)
+		return pg.removeSource(ctx, path, display, before, reason, out)
 	}
 	return nil
 }
@@ -614,7 +695,7 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 // removeSource deletes a converted file unless that would lose data: when
 // some of it is not in the output, which lost explains, or it is only a link
 // to the log.
-func (o *output) removeSource(path, display string, before os.FileInfo, lost string, out io.Writer) error {
+func (o *output) removeSource(ctx context.Context, path, display string, before os.FileInfo, lost string, out io.Writer) error {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return err
@@ -632,6 +713,9 @@ func (o *output) removeSource(path, display string, before os.FileInfo, lost str
 	}
 	if err := checkInput(path, before); err != nil {
 		return fmt.Errorf("source kept: %w", err)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	return os.Remove(path)
 }
@@ -654,6 +738,7 @@ func checkInput(path string, before os.FileInfo) error {
 type output struct {
 	path     string
 	existing fs.FileInfo
+	identity fs.FileInfo
 	written  fs.FileInfo
 	tmp      *os.File
 	w        *parquet.GenericWriter[pgparquet.Row]
@@ -684,7 +769,7 @@ func (o *output) cleanup() {
 	if o.tmp != nil {
 		o.tmp.Close()
 		if o.written == nil || unchanged(o.tmp.Name(), o.written) {
-			os.Remove(o.tmp.Name())
+			removeOwned(o.tmp.Name(), o.identity)
 		}
 	}
 }
@@ -693,6 +778,11 @@ func (o *output) add(r pgparquet.Row) error {
 	if o.w == nil {
 		tmp, err := os.CreateTemp(filepath.Dir(o.path), ".pglog2parquet.tmp-*")
 		if err != nil {
+			return err
+		}
+		o.identity, err = tmp.Stat()
+		if err != nil {
+			tmp.Close()
 			return err
 		}
 		o.tmp = tmp

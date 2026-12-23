@@ -43,7 +43,7 @@ func NewJSONScanner(r io.Reader) *JSONScanner {
 
 // Reset discards buffered data and starts reading from r.
 func (s *JSONScanner) Reset(r io.Reader) {
-	s.input = bufio.NewReaderSize(stripBOM(r), 64*1024)
+	s.input = bufio.NewReaderSize(stripPreamble(r), 64*1024)
 	if cap(s.lineBuf) > maxRetainedLine {
 		s.lineBuf = nil
 	} else {

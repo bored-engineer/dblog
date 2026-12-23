@@ -25,7 +25,7 @@ pglog2parquet --format json -o ./parquet - < db.json
 pglog2parquet --prefix '%t [%p]: [%l-1] user=%u,db=%d ' ./postgresql.log
 ```
 
-`pglog2parquet` walks directories recursively, handles rotated filenames (e.g. `db.csv.1.gz`, `postgresql.log-20260718`, `db.log.old`), and detects gzip, Zstandard, bzip2, xz, and LZ4 by content (`.gz`, `.zst`, `.bz2`, `.xz`, `.lz4`). Files in a directory with unrecognized names are counted and reported.
+`pglog2parquet` walks directories recursively, handles rotated filenames (e.g. `db.csv.1.gz`, `postgresql.log-20260718`, `db.log.old`), and detects gzip, Zstandard, bzip2, xz, and LZ4 by content (`.gz`, `.zst`, `.bz2`, `.xz`, `.lz4`). Files in a directory with unrecognized names are counted and reported. The converter reports recognized log symlinks found inside directories and follows them only when you pass them explicitly. Scanners skip leading NUL padding left by log rotation before checking for a UTF-8 BOM.
 
 | Format | Recognized filenames |
 | --- | --- |
@@ -35,9 +35,9 @@ pglog2parquet --prefix '%t [%p]: [%l-1] user=%u,db=%d ' ./postgresql.log
 | `syslog` | same as `text`, only with `--format syslog` |
 | `cloud` | same as `json`, only with `--format cloud` |
 
-`syslog` reads files written with `log_destination = 'syslog'`. It needs `syslog_sequence_numbers = on` (the default) and a `log_line_prefix` with a timestamp. Lines of other programs are skipped. A gap or duplicate in the chunks of an open message fails conversion. The scanner waits up to 1,000 intervening lines for more chunks. If an unfinished message blocks more than 2,000 queued messages or 128 MiB of buffered text, conversion fails. With `--skip-invalid`, the whole damaged message is dropped. A missing final chunk cannot be detected from the numbering alone.
+`syslog` reads files written with `log_destination = 'syslog'`. It needs `syslog_sequence_numbers = on` (the default) and a `log_line_prefix` with a timestamp. With `syslog_split_messages = off`, the daemon must escape newlines as `#012`, as rsyslog does by default. Lines of other programs are skipped. A gap or duplicate in the chunks of an open message fails conversion. The scanner waits up to 1,000 intervening lines for more chunks. If an unfinished message blocks more than 2,000 queued messages or 128 MiB of buffered text including host, process and sequence identifiers, conversion fails. With `--skip-invalid`, the whole damaged message is dropped. A missing final chunk cannot be detected from the numbering alone.
 
-`cloud` reads CloudNativePG container logs, and Google Cloud Logging and Azure Monitor JSON exports. Objects that hold no PostgreSQL entry are skipped. A CloudNativePG record with a log time must supply a message or a pgAudit object. Malformed records fail conversion unless you pass `--skip-invalid`.
+`cloud` reads CloudNativePG container logs, and Google Cloud Logging and Azure Monitor JSON exports. Objects that hold no PostgreSQL entry are skipped. A CloudNativePG record with a log time must supply a message or a pgAudit object, or a process ID and a severity if its message is empty. Malformed records fail conversion unless you pass `--skip-invalid`.
 
 ### Output
 
@@ -48,8 +48,8 @@ Every row carries `log_file`, `log_line` (1-based physical line in the decompres
 - `pgaudit` — pgAudit `SESSION` and `OBJECT` events
 - `autoexplain` — `contrib/auto_explain` plans and durations
 - `statement_log` — `log_statement`, `log_duration`, `log_min_duration_statement`, bound parameters in `DETAIL`, the `PREPARE` behind an `EXECUTE`, and fastpath function calls
-- `connection` — `log_connections` and `log_disconnections` lifecycle events, and failed connection attempts (`event = 'failed'`)
-- `event` — lock waits, deadlocks, temporary files, checkpoints, and autovacuum runs
+- `connection` — `log_connections` and `log_disconnections` lifecycle events, and failed connection attempts (`event = 'failed'`), including those refused for a connection limit, a missing privilege or an unavailable database
+- `event` — lock waits, `NOWAIT` lock failures (`log_lock_failures`), deadlocks, temporary files, checkpoints, and autovacuum runs
 
 These columns are parsed from English messages only. Logs written with another `lc_messages` keep their translated text in `message`, although severities and field labels are still recognized. Set `lc_messages = 'C'` to populate them.
 
@@ -83,7 +83,8 @@ ORDER BY event.duration_us DESC;
 - `--timezone` — IANA time zone (e.g. `America/Los_Angeles`) for named abbreviations; UTC and numeric offsets need no flag
 - `--keep-message` — keep raw `message` (and parsed `statement_log` `detail`) when a structured struct is populated
 - `--skip-invalid` — skip and count malformed records, lines over 64 MiB, and text lines with invalid timestamps; also accept files where most records do not match the `log_line_prefix`, which otherwise fail
-- `--remove-source` — remove each source file after successful conversion; a source is kept if any of its lines were skipped, if invalid UTF-8 in it was replaced, if it changed, or if it is a symbolic link
+- `--remove-source` — remove completely converted files with a rotation or compression suffix such as `.1`, `.old`, `-20260718` or `.gz`. The converter keeps symbolic links, changed inputs, and sources with skipped lines or repaired UTF-8.
+- `--remove-active` — with `--remove-source`, also allow removal of files without those suffixes, including `postgresql-2026-07-18.log`. A date before the extension can still name the current log.
 - `--force` — rebuild existing outputs
 - `--dry-run` — list planned outputs and ignored files without converting
 - `--version` — print the version
@@ -92,7 +93,7 @@ Reruns skip files whose SHA-256 digest and conversion flags match the existing P
 
 In auto mode, `--remove-source` keeps JSON files if any record lacks a positive `pid` or a nonempty `error_severity`. Use `--format json` for known PostgreSQL logs to override this check.
 
-Use `--remove-source` only on closed, rotated logs. A writer can still append between the last file check and deletion. Parquet stores parsed fields and omits transport headers and unknown fields, so keep the originals if you need byte-for-byte archives.
+Only remove closed logs. A writer can still append between the last file check and deletion. Parquet stores parsed fields and omits transport headers and unknown fields, so keep the originals if you need byte-for-byte archives.
 
 Empty inputs are skipped and never overwrite existing outputs. Invalid UTF-8 bytes are replaced with U+FFFD.
 

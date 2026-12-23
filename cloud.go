@@ -219,7 +219,12 @@ func (s *CloudScanner) decodeRecord(record map[string]json.RawMessage) (Entry, b
 			message.WriteString(v)
 		}
 		columns[csvMessage] = message.String()
-	} else if _, ok := cloudString(record["message"]); !ok {
+	} else if raw, ok := record["message"]; ok {
+		if _, ok := cloudString(raw); !ok {
+			return Entry{}, false, errors.New("record has neither message nor audit")
+		}
+	} else if columns[csvProcessID] == "" || columns[csvErrorSeverity] == "" {
+		// CloudNativePG omits empty fields, so an empty message is absent.
 		return Entry{}, false, errors.New("record has neither message nor audit")
 	}
 	e, err := parseCSVRecord(columns, s.Location)

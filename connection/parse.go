@@ -32,6 +32,15 @@ const (
 	FailureHBARejected     = "hba_rejected"
 	FailureUnknownRole     = "unknown_role"
 	FailureUnknownDatabase = "unknown_database"
+	// FailureLoginNotPermitted reports a role without the LOGIN attribute.
+	FailureLoginNotPermitted = "login_not_permitted"
+	// FailurePermissionDenied reports a role without CONNECT on the database.
+	FailurePermissionDenied = "permission_denied"
+	// FailureTooManyConnections reports a server, role or database limit.
+	FailureTooManyConnections = "too_many_connections"
+	// FailureDatabaseUnavailable reports a database that is invalid or does
+	// not allow connections.
+	FailureDatabaseUnavailable = "database_unavailable"
 )
 
 // Entry holds session context and structured connection lifecycle details.
@@ -110,6 +119,10 @@ var (
 	authFailedRE = regexp.MustCompile(`(?s)^(?:"?([A-Za-z]+)"?(?: bearer)? )?authentication failed for user "(.*)"(: host rejected|: invalid authentication method)?$`)
 	hbaRE        = regexp.MustCompile(`(?s)^(no pg_hba\.conf entry for|pg_hba\.conf rejects)(?: replication)?(?: connection (?:for|from))? host "([^"]*)", user "(.*?)"(?:, database "(.*)")?, [^"]*$`)
 	unknownRE    = regexp.MustCompile(`(?s)^(role|database) "(.*)" does not exist$`)
+	noLoginRE    = regexp.MustCompile(`(?s)^role "(.*)" is not permitted to log in$`)
+	noConnectRE  = regexp.MustCompile(`(?s)^permission denied for database "(.*)"$`)
+	noDatabaseRE = regexp.MustCompile(`(?s)^(?:database "(.*)" is not currently accepting connections|cannot connect to invalid database "(.*)")$`)
+	limitRE      = regexp.MustCompile(`(?s)^(?:too many connections for (?:role "(.*)"|database "(.*)")|sorry, too many clients already|remaining connection slots are reserved for .*|number of requested standby connections exceeds .*)$`)
 	hbaLineRE    = regexp.MustCompile(`(?m)^Connection matched (?:file "(.*?)"|(pg_hba\.conf)) line (\d+): `)
 )
 
@@ -136,6 +149,20 @@ func parseFailed(e Entry, msg, detail string) (Entry, bool) {
 			e.FailureReason, e.User = FailureUnknownRole, m[2]
 		} else {
 			e.FailureReason, e.Dbname = FailureUnknownDatabase, m[2]
+		}
+	} else if m := noLoginRE.FindStringSubmatch(msg); m != nil {
+		e.FailureReason, e.User = FailureLoginNotPermitted, m[1]
+	} else if m := noConnectRE.FindStringSubmatch(msg); m != nil {
+		e.FailureReason, e.Dbname = FailurePermissionDenied, m[1]
+	} else if m := noDatabaseRE.FindStringSubmatch(msg); m != nil {
+		e.FailureReason, e.Dbname = FailureDatabaseUnavailable, m[1]+m[2]
+	} else if m := limitRE.FindStringSubmatch(msg); m != nil {
+		e.FailureReason = FailureTooManyConnections
+		if m[1] != "" {
+			e.User = m[1]
+		}
+		if m[2] != "" {
+			e.Dbname = m[2]
 		}
 	} else {
 		return Entry{}, false

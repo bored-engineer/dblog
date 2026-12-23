@@ -25,20 +25,32 @@ type Scanner interface {
 	Reset(r io.Reader)
 }
 
-// stripBOM returns a reader that lazily strips a leading UTF-8 BOM without
-// performing I/O during scanner construction.
-func stripBOM(r io.Reader) io.Reader {
-	return &bomReader{r: bufio.NewReader(r)}
+// stripPreamble skips a leading hole left by copytruncate and an optional
+// UTF-8 BOM. Constructors must not block on input.
+func stripPreamble(r io.Reader) io.Reader {
+	return &preambleReader{r: bufio.NewReader(r)}
 }
 
-type bomReader struct {
+type preambleReader struct {
 	r       *bufio.Reader
 	checked bool
 }
 
-func (b *bomReader) Read(p []byte) (int, error) {
+func (b *preambleReader) Read(p []byte) (int, error) {
 	if !b.checked {
 		b.checked = true
+		// Discard whole buffers of NULs without buffering the entire hole.
+		for {
+			first, err := b.r.Peek(1)
+			if err != nil {
+				return 0, err
+			}
+			if first[0] != 0 {
+				break
+			}
+			data, _ := b.r.Peek(b.r.Buffered())
+			_, _ = b.r.Discard(len(data) - len(bytes.TrimLeft(data, "\x00")))
+		}
 		head, err := b.r.Peek(len(utf8BOM))
 		if err != nil && err != io.EOF {
 			return 0, err

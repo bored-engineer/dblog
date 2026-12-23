@@ -70,7 +70,7 @@ func NewCSVScanner(r io.Reader) *CSVScanner {
 
 // Reset discards buffered data and starts reading from r.
 func (s *CSVScanner) Reset(r io.Reader) {
-	s.reader = pgcsv.NewReader(pgcsv.NormalizeNewlines(stripBOM(r)))
+	s.reader = pgcsv.NewReader(pgcsv.NormalizeNewlines(stripPreamble(r)))
 	s.reader.MaxRecordSize = maxRecord
 	// Leave room for future csvlog columns without allocating a string per
 	// separator in arbitrary input.
@@ -127,8 +127,18 @@ func (s *CSVScanner) Scan() bool {
 }
 
 // cutOff reports whether a last record without a newline is incomplete, which
-// shows in it being shorter than the one before it.
-func (s *CSVScanner) cutOff(columns int) bool { return columns < s.columns }
+// shows in it being shorter than the one before it or, if it is the only one,
+// than any server version writes.
+func (s *CSVScanner) cutOff(columns int) bool {
+	if s.columns > 0 {
+		return columns < s.columns
+	}
+	switch columns {
+	case csvApplicationName, csvBackendType, csvLeaderPID: // up to 8.4, 12 and 13
+		return false
+	}
+	return columns < csvNumColumns
+}
 
 // Entry returns the record read by the last successful Scan.
 func (s *CSVScanner) Entry() Entry {

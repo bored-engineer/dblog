@@ -52,7 +52,7 @@ func NewSyslogScannerWithPrefix(r io.Reader, prefix string) (*SyslogScanner, err
 // Reset discards buffered data and starts reading from r.
 func (s *SyslogScanner) Reset(r io.Reader) {
 	s.src = &syslogReader{
-		lines:  bufio.NewReaderSize(stripBOM(r), 64*1024),
+		lines:  bufio.NewReaderSize(stripPreamble(r), 64*1024),
 		prefix: s.text.prefix,
 		open:   make(map[string]*syslogGroup),
 	}
@@ -100,6 +100,9 @@ type syslogGroup struct {
 	discarded   bool
 }
 
+// Even a short message can retain a long hostname or sequence string.
+func (g *syslogGroup) size() int { return len(g.key) + len(g.seq) + g.text.Len() }
+
 type lineMark struct{ out, physical int64 }
 
 // syslogReader yields the entries of a syslog file as a stderr log.
@@ -143,7 +146,7 @@ func (r *syslogReader) Read(p []byte) (int, error) {
 			if g.discarded {
 				continue
 			}
-			r.buffered -= g.text.Len()
+			r.buffered -= g.size()
 			r.out = g.text.String() + "\n"
 			r.marks = append(r.marks, lineMark{r.outLine + 1, g.first})
 			r.outLine += int64(strings.Count(r.out, "\n"))
@@ -196,6 +199,11 @@ func (r *syslogReader) readLine() {
 		r.skipped++
 		return
 	}
+	// PostgreSQL ends every entry with a newline and numbers the chunks it
+	// splits there, so one without a number has syslog_split_messages off.
+	if m[6] < 0 {
+		text = r.unescapeNewlines(text)
+	}
 	if !r.escaped && strings.HasPrefix(text, "#011") {
 		r.escaped = true
 	}
@@ -211,7 +219,7 @@ func (r *syslogReader) readLine() {
 		key, seq = strings.Clone(key), strings.Clone(seq)
 		g = &syslogGroup{key: key, seq: seq, first: r.line, last: r.line, chunks: 1, closed: m[6] < 0}
 		g.text.WriteString(text)
-		r.buffered += len(text)
+		r.buffered += g.size()
 		r.open[key] = g
 		r.queue = append(r.queue, g)
 		return
@@ -257,9 +265,10 @@ func (r *syslogReader) readLine() {
 func (r *syslogReader) discard(g *syslogGroup) {
 	r.skipped += g.chunks
 	g.closed, g.discarded = true, true
-	r.buffered -= g.text.Len()
+	r.buffered -= g.size()
 	g.text.Reset()
 	delete(r.open, g.key)
+	g.key, g.seq = "", ""
 }
 
 func (r *syslogReader) startsRecord(text string) bool {
@@ -279,7 +288,34 @@ func (r *syslogReader) physical(out int64) int64 {
 	return r.marks[0].physical
 }
 
-// unescapeSyslog decodes "#ooo" escapes of control characters.
+// unescapeNewlines decodes each "#012" that PostgreSQL can have written as a
+// newline: before a tab, before a line with its own prefix, or at the end.
+func (r *syslogReader) unescapeNewlines(text string) string {
+	line, rest, ok := strings.Cut(text, "#012")
+	if !ok {
+		return text
+	}
+	var b strings.Builder
+	b.WriteString(line)
+	for ok {
+		line, rest, ok = strings.Cut(rest, "#012")
+		switch {
+		case line == "" && !ok:
+			r.escaped = true
+		case strings.HasPrefix(line, "#011"), r.startsRecord(line):
+			r.escaped = true
+			b.WriteByte('\n')
+			b.WriteString(line)
+		default:
+			b.WriteString("#012")
+			b.WriteString(line)
+		}
+	}
+	return b.String()
+}
+
+// unescapeSyslog decodes "#ooo" escapes of control characters other than
+// newlines, which never occur within a chunk.
 func unescapeSyslog(s string) string {
 	if !strings.Contains(s, "#") {
 		return s
@@ -287,7 +323,7 @@ func unescapeSyslog(s string) string {
 	b := make([]byte, 0, len(s))
 	for i := 0; i < len(s); i++ {
 		if s[i] == '#' && i+3 < len(s) && s[i+1] >= '0' && s[i+1] <= '1' && isOctal(s[i+2]) && isOctal(s[i+3]) {
-			if c := (s[i+1]-'0')<<6 | (s[i+2]-'0')<<3 | (s[i+3] - '0'); c < 0x20 || c == 0x7f {
+			if c := (s[i+1]-'0')<<6 | (s[i+2]-'0')<<3 | (s[i+3] - '0'); c < 0x20 && c != '\n' || c == 0x7f {
 				b = append(b, c)
 				i += 3
 				continue

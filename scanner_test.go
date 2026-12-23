@@ -42,12 +42,12 @@ func TestScannerReset(t *testing.T) {
 				t.Fatalf("got %+v, want a single entry with pid 1", entries)
 			}
 
-			tc.s.Reset(strings.NewReader(tc.b))
+			tc.s.Reset(strings.NewReader(strings.Repeat("\x00", 100000) + "\ufeff" + tc.b))
 			entries, err = collect(tc.s)
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			if len(entries) != 1 || entries[0].Pid != 2 {
+			if len(entries) != 1 || entries[0].Pid != 2 || tc.s.Line() != 1 || tc.s.Skipped() != 0 {
 				t.Fatalf("got %+v, want a single entry with pid 2", entries)
 			}
 		})

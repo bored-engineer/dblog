@@ -233,7 +233,7 @@ func TestRemoveSourceAndParallelJobs(t *testing.T) {
 	put(t, empty, "")
 
 	var stdout, stderr bytes.Buffer
-	code := realMain([]string{"-j", "4", "--remove-source", dir}, &stdout, &stderr)
+	code := realMain([]string{"-j", "4", "--remove-source", "--remove-active", dir}, &stdout, &stderr)
 	if code != 1 || !strings.Contains(stderr.String(), "bad.json") {
 		t.Fatalf("exit=%d stderr=%q", code, stderr.String())
 	}
@@ -264,10 +264,36 @@ func TestRemoveSourceAndParallelJobs(t *testing.T) {
 	}
 	stdout.Reset()
 	stderr.Reset()
-	if code := realMain([]string{"--remove-source", rerun}, &stdout, &stderr); code != 0 {
+	if code := realMain([]string{"--remove-source", "--remove-active", rerun}, &stdout, &stderr); code != 0 {
 		t.Fatalf("rerun exit=%d stderr=%q", code, stderr.String())
 	}
 	if exists(rerun) || !exists(rerun+".postgres.parquet") {
 		t.Fatal("rerun with --remove-source did not remove already-current source")
+	}
+}
+
+func TestStdinCleanupKeepsReplacement(t *testing.T) {
+	dir := t.TempDir()
+	in, err := os.CreateTemp(t.TempDir(), "in")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.Close()
+	old := os.Stdin
+	os.Stdin = in
+	defer func() { os.Stdin = old }()
+	var replaced string
+	err = fromStdin(context.Background(), "json", dir, func(path string) error {
+		replaced = path
+		if err := os.Rename(path, path+".moved"); err != nil {
+			return err
+		}
+		return os.WriteFile(path, []byte("other"), 0600)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(replaced); err != nil || string(got) != "other" {
+		t.Fatal(string(got), err)
 	}
 }

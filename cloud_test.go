@@ -143,3 +143,16 @@ func TestCloudRejectsMalformedPayload(t *testing.T) {
 		}
 	}
 }
+
+// CloudNativePG omits empty fields, so an empty message is absent.
+func TestCloudEmptyMessage(t *testing.T) {
+	const log = `{"record":{"log_time":"2026-07-18 03:10:56 UTC","process_id":"42","error_severity":"LOG","query":"DO $$ $$"}}`
+	got, err := collect(NewCloudScanner(strings.NewReader(log)))
+	if err != nil || len(got) != 1 || got[0].Message != "" || got[0].Pid != 42 || got[0].Statement != "DO $$ $$" {
+		t.Errorf("%+v %v", got, err)
+	}
+	const bare = `{"record":{"log_time":"2026-07-18 03:10:56 UTC"}}`
+	if _, err := collect(NewCloudScanner(strings.NewReader(bare))); err == nil {
+		t.Error("accepted a record with only a time")
+	}
+}

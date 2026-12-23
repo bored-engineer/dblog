@@ -32,7 +32,7 @@ func TestPostgresEnvelopes(t *testing.T) {
 	csvlog := encode(ts, "alice", "db", "123", "", "", "", "", "", "", "", "LOG", "00000", msg)
 	for format, scanner := range map[string]pglog.Scanner{
 		"text": pglog.NewTextScanner(strings.NewReader(text)),
-		"csv":  pglog.NewCSVScanner(strings.NewReader(csvlog)),
+		"csv":  pglog.NewCSVScanner(strings.NewReader(csvlog + "\n")),
 		"json": pglog.NewJSONScanner(bytes.NewReader(raw)),
 	} {
 		t.Run(format, func(t *testing.T) {

@@ -152,3 +152,40 @@ func TestSyslogSeparateHosts(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 }
+
+func TestSyslogInterleavingCountsHeaders(t *testing.T) {
+	old := maxRecord
+	maxRecord = 200
+	defer func() { maxRecord = old }()
+	input := "Jul 18 03:10:56 db postgres[1]: [1-1] pending\n" +
+		strings.Repeat("Jul 18 03:10:56 "+strings.Repeat("a", 100)+" postgres[2]: [2] x\n", 4)
+	s := NewSyslogScanner(strings.NewReader(input))
+	if _, err := collect(s); err == nil || !strings.Contains(err.Error(), "too many interleaved") {
+		t.Fatal(err)
+	}
+	s.Reset(strings.NewReader(input))
+	s.SkipInvalid = true
+	if _, err := collect(s); err != nil || s.src.buffered != 0 || s.Skipped() != 5 {
+		t.Fatal(err, s.src.buffered, s.Skipped())
+	}
+}
+
+// With syslog_split_messages off, rsyslog escapes the newlines of an entry.
+func TestSyslogUnsplit(t *testing.T) {
+	const (
+		head = "Jul 18 03:10:56 db1 postgres[8]: "
+		pre  = "2026-07-18 03:10:56.123 UTC [8] "
+	)
+	for _, end := range []string{"", "#012"} {
+		log := head + "[1] " + pre + "ERROR:  boom#012" + pre + "STATEMENT:  SELECT '#012',#012#0112#012#011#012#0113" + end + "\n" +
+			head + "[2] " + pre + "LOG:  literal #012 kept" + end + "\n"
+		s := NewSyslogScanner(strings.NewReader(log))
+		got, err := collect(s)
+		if err != nil || len(got) != 2 || s.Skipped() != 0 || s.Line() != 2 {
+			t.Fatalf("got %+v skipped=%d line=%d err=%v", got, s.Skipped(), s.Line(), err)
+		}
+		if got[0].Message != "boom" || got[0].Statement != "SELECT '#012',\n2\n\n3" || got[1].Message != "literal #012 kept" {
+			t.Errorf("got %+v", got)
+		}
+	}
+}

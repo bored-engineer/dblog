@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/pierrec/lz4/v4"
 	"github.com/ulikunitz/xz"
@@ -46,7 +48,7 @@ func TestRemoveSourceKeepsUnconvertedLines(t *testing.T) {
 }
 
 func TestRemoveSourceKeepsChangedInput(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "db.log")
+	path := filepath.Join(t.TempDir(), "db.log.1")
 	put(t, path, textLine)
 	testHookPublished = func(string) { put(t, path, textLine+textLine) }
 	t.Cleanup(func() { testHookPublished = nil })
@@ -102,7 +104,7 @@ func TestPublishWithoutHardLinks(t *testing.T) {
 func TestSameInputTwice(t *testing.T) {
 	for _, args := range [][]string{{"--jobs=1"}, {"--jobs=4"}, {"--remove-source"}, {"--jobs=1", "--remove-source"}} {
 		dir := t.TempDir()
-		path := filepath.Join(dir, "db.log")
+		path := filepath.Join(dir, "db.log.1")
 		put(t, path, textLine)
 		full := append(append([]string(nil), args...), dir, path, path)
 		if code, out, errOut := runMain(full...); code != 0 || strings.Count(out, "records)") != 1 {
@@ -221,7 +223,7 @@ func TestXZAndLZ4(t *testing.T) {
 }
 
 func TestRemoveSourceChecksPublishedOutput(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "db.log")
+	path := filepath.Join(t.TempDir(), "db.log.1")
 	put(t, path, textLine)
 	testHookPublished = func(string) { put(t, path+".postgres.parquet", "replaced") }
 	t.Cleanup(func() { testHookPublished = nil })
@@ -244,7 +246,7 @@ func TestForcePreservesConcurrentOutput(t *testing.T) {
 }
 
 func TestRemovalRebuildsAndProtectsArchive(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "db.log")
+	path := filepath.Join(t.TempDir(), "db.log.1")
 	dst := path + ".postgres.parquet"
 	put(t, path, textLine)
 	if code, _, errOut := runMain(path); code != 0 {
@@ -279,7 +281,7 @@ func TestRemovalRebuildsAndProtectsArchive(t *testing.T) {
 }
 
 func TestArchiveProtectionSurvivesRebuild(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "db.log")
+	path := filepath.Join(t.TempDir(), "db.log.1")
 	put(t, path, textLine)
 	if code, _, msg := runMain("--remove-source", path); code != 0 {
 		t.Fatal(msg)
@@ -295,7 +297,7 @@ func TestArchiveProtectionSurvivesRebuild(t *testing.T) {
 }
 
 func TestArchiveRejectsPartialRebuild(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "db.log")
+	path := filepath.Join(t.TempDir(), "db.log.1")
 	const input = textLine + "2026-07-18 03:10:56 UTC [2] LOG:  second\n"
 	put(t, path, input)
 	if code, _, msg := runMain("--remove-source", path); code != 0 {
@@ -308,4 +310,43 @@ func TestArchiveRejectsPartialRebuild(t *testing.T) {
 		t.Fatalf("exit=%d err=%s", code, msg)
 	}
 	assertNoTemps(t, filepath.Dir(path))
+}
+
+// The decoder reads a file cut between two blocks or just after a stream
+// header as complete, which would let --remove-source delete it.
+func TestXZTruncatedAtBoundary(t *testing.T) {
+	var x bytes.Buffer
+	cfg := xz.WriterConfig{BlockSize: int64(len(textLine))}
+	w, err := cfg.NewWriter(&x)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write([]byte(strings.Repeat(textLine, 3))); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	full := x.Bytes()
+	decode := func(data []byte) (string, error) {
+		r, done, err := decompress("db.log.xz", iotest.OneByteReader(bytes.NewReader(data)))
+		if err != nil {
+			return "", err
+		}
+		defer done()
+		out, err := io.ReadAll(r)
+		return string(out), err
+	}
+	for cut := 6; cut < len(full); cut++ {
+		if _, err := decode(full[:cut]); err == nil {
+			t.Errorf("accepted %d of %d bytes", cut, len(full))
+		}
+		if _, err := decode(append(bytes.Clone(full), full[:cut]...)); err == nil {
+			t.Errorf("accepted %d of %d bytes in a second stream", cut, len(full))
+		}
+	}
+	padded := append(append(bytes.Clone(full), make([]byte, 8)...), full...)
+	if out, err := decode(append(padded, make([]byte, 4)...)); err != nil || out != strings.Repeat(textLine, 6) {
+		t.Errorf("padded streams: %d bytes, err=%v", len(out), err)
+	}
 }

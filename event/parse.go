@@ -20,6 +20,9 @@ const (
 	KindLockAcquired = "lock_acquired"
 	// KindLockFailed reports a wait that ended without the lock.
 	KindLockFailed = "lock_failed"
+	// KindLockUnavailable reports a lock that NOWAIT found taken
+	// (log_lock_failures, from PostgreSQL 18).
+	KindLockUnavailable = "lock_unavailable"
 	// KindDeadlockAvoided reports a deadlock resolved by reordering the queue.
 	KindDeadlockAvoided = "deadlock_avoided"
 	// KindDeadlockDetected is the log_lock_waits entry for a deadlock. The
@@ -67,8 +70,8 @@ type Entry struct {
 	Path string
 	Size *int64
 
-	// Reason lists the flags of a starting checkpoint, such as "time" or
-	// "immediate force wait".
+	// Reason lists the flags of a checkpoint, such as "time" or "immediate
+	// force wait". Before PostgreSQL 19 only a starting checkpoint has them.
 	Reason         string
 	BuffersWritten *int64
 	WALAdded       *int64
@@ -106,14 +109,15 @@ type Wait struct {
 
 var (
 	lockRE       = regexp.MustCompile(`^process (\d+) (still waiting for|acquired|failed to acquire|avoided deadlock for|detected deadlock while waiting for) (\S+) on (.+?)(?: by rearranging queue order)? after (\d+\.\d{3}) ms$`)
-	holdersRE    = regexp.MustCompile(`^Process(?:es)? holding the lock: ([\d, ]*)\. Wait queue: ([\d, ]*)\.$`)
+	lockBusyRE   = regexp.MustCompile(`^process (\d+) could not obtain (\S+) on (.+)$`)
+	holdersRE    = regexp.MustCompile(`^Process(?:es)? holding the lock: ([\d, ]*)[.,] Wait queue: ([\d, ]*)\.$`)
 	waitRE       = regexp.MustCompile(`(?m)^Process (\d+) waits for (\S+) on (.+); blocked by process (\d+)\.$`)
 	tempRE       = regexp.MustCompile(`(?s)^temporary file: path "(.*)", size (\d+)$`)
-	checkpointRE = regexp.MustCompile(`^(checkpoint|restartpoint) (starting:|complete: wrote (\d+) buffers)`)
+	checkpointRE = regexp.MustCompile(`^(checkpoint|restartpoint) (starting:|complete:(?:([a-z -]*):)? wrote (\d+) buffers)`)
 	walFilesRE   = regexp.MustCompile(`(\d+) (?:WAL|transaction log) file\(s\) added, (\d+) removed, (\d+) recycled`)
 	timesRE      = regexp.MustCompile(`write=(\d+\.\d+) s, sync=(\d+\.\d+) s, total=(\d+\.\d+) s`)
 	distanceRE   = regexp.MustCompile(`distance=(\d+) kB, estimate=(\d+) kB`)
-	vacuumRE     = regexp.MustCompile(`^automatic (aggressive )?(vacuum|analyze)( to prevent wraparound)? of table "(.+)"(?:: index scans: (\d+)| system usage: .*)?$`)
+	vacuumRE     = regexp.MustCompile(`^automatic (aggressive )?(vacuum|analyze)( to prevent wraparound)? of table "(.+)"(?: inheritance tree)?(?:: index scans: (\d+)| system usage: .*)?$`)
 	pagesRE      = regexp.MustCompile(`(?m)^pages: (\d+) removed, (\d+) remain`)
 	tuplesRE     = regexp.MustCompile(`(?m)^tuples: (\d+) removed, (\d+) remain, (\d+) are dead`)
 	buffersRE    = regexp.MustCompile(`(?m)^buffer usage: (\d+) hits, (\d+) (?:reads|misses), (\d+) dirtied`)
@@ -178,16 +182,20 @@ var lockKinds = map[string]string{
 }
 
 func parseLock(e *Entry, msg, detail string) bool {
-	m := lockRE.FindStringSubmatch(msg)
-	if m == nil {
+	var pid, kind string
+	if m := lockRE.FindStringSubmatch(msg); m != nil {
+		pid, kind, e.LockMode, e.LockTarget = m[1], lockKinds[m[2]], m[3], m[4]
+		e.Duration = duration(m[5], "ms")
+	} else if m := lockBusyRE.FindStringSubmatch(msg); m != nil {
+		pid, kind, e.LockMode, e.LockTarget = m[1], KindLockUnavailable, m[2], m[3]
+	} else {
 		return false
 	}
-	pid, ok := parsePID(m[1])
-	if !ok {
+	var ok bool
+	if e.ProcessID, ok = parsePID(pid); !ok {
 		return false
 	}
-	e.Kind, e.ProcessID, e.LockMode, e.LockTarget = lockKinds[m[2]], pid, m[3], m[4]
-	e.Duration = duration(m[5], "ms")
+	e.Kind = kind
 	if d := holdersRE.FindStringSubmatch(detail); d != nil {
 		e.Holders, e.WaitQueue = parsePIDs(d[1]), parsePIDs(d[2])
 	}
@@ -205,7 +213,8 @@ func parseCheckpoint(e *Entry, msg string) bool {
 		return true
 	}
 	e.Kind = m[1] + "_complete"
-	e.BuffersWritten = number(m[3])
+	e.Reason = strings.TrimSpace(m[3])
+	e.BuffersWritten = number(m[4])
 	if f := walFilesRE.FindStringSubmatch(msg); f != nil {
 		e.WALAdded, e.WALRemoved, e.WALRecycled = number(f[1]), number(f[2]), number(f[3])
 	}

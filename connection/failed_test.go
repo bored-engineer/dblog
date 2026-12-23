@@ -25,6 +25,16 @@ func TestParseFailed(t *testing.T) {
 		{`pg_hba.conf rejects replication connection for host "h", user "a", SSL encryption`, "", Entry{FailureReason: FailureHBARejected, User: "a", RemoteHost: "h"}},
 		{`role "a" does not exist`, "", Entry{FailureReason: FailureUnknownRole, User: "a"}},
 		{`database "d" does not exist`, "", Entry{FailureReason: FailureUnknownDatabase, Dbname: "d"}},
+		{`role "a" is not permitted to log in`, "", Entry{FailureReason: FailureLoginNotPermitted, User: "a"}},
+		{`permission denied for database "d"`, "User does not have CONNECT privilege.", Entry{FailureReason: FailurePermissionDenied, Dbname: "d"}},
+		{`database "d" is not currently accepting connections`, "", Entry{FailureReason: FailureDatabaseUnavailable, Dbname: "d"}},
+		{`cannot connect to invalid database "d"`, "", Entry{FailureReason: FailureDatabaseUnavailable, Dbname: "d"}},
+		{`too many connections for role "a"`, "", Entry{FailureReason: FailureTooManyConnections, User: "a"}},
+		{`too many connections for database "d"`, "", Entry{FailureReason: FailureTooManyConnections, Dbname: "d"}},
+		{`sorry, too many clients already`, "", Entry{FailureReason: FailureTooManyConnections}},
+		{`remaining connection slots are reserved for non-replication superuser connections`, "", Entry{FailureReason: FailureTooManyConnections}},
+		{`remaining connection slots are reserved for roles with the SUPERUSER attribute`, "", Entry{FailureReason: FailureTooManyConnections}},
+		{`number of requested standby connections exceeds "max_wal_senders" (currently 1)`, "", Entry{FailureReason: FailureTooManyConnections}},
 	} {
 		tc.want.Event = EventFailed
 		if got, ok := Parse(pglog.Entry{ErrorSeverity: "FATAL", Message: tc.msg, Detail: tc.detail}); !ok || got != tc.want {

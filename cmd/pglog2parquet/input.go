@@ -60,7 +60,12 @@ func fromStdin(ctx context.Context, format, dir string, convert func(string) err
 	if err != nil {
 		return err
 	}
-	defer os.Remove(f.Name())
+	identity, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return err
+	}
+	defer removeOwned(f.Name(), identity)
 	stdin := os.Stdin
 	// A blocked read from an inherited pipe can outlive Close.
 	done := make(chan error, 1)
@@ -84,5 +89,19 @@ func fromStdin(ctx context.Context, format, dir string, convert func(string) err
 	if closeErr != nil {
 		return closeErr
 	}
+	info, err := os.Lstat(f.Name())
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(identity, info) {
+		return fmt.Errorf("temporary stdin file replaced")
+	}
 	return convert(f.Name())
+}
+
+// A temporary name can be reused after a rename. Only unlink our own file.
+func removeOwned(path string, identity os.FileInfo) {
+	if info, err := os.Lstat(path); err == nil && os.SameFile(identity, info) {
+		_ = os.Remove(path)
+	}
 }

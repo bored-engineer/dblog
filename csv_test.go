@@ -271,3 +271,15 @@ func TestParseLocation(t *testing.T) {
 		})
 	}
 }
+
+// A lone record cannot be compared with the one before it.
+func TestCSVFirstRecordCutOff(t *testing.T) {
+	const head = `2026-07-18 03:10:56.123 UTC,"u","d",8,"[local]",6a.8,1,"SELECT",2026-07-18 03:10:56 UTC,1/2,0,LOG,00000,"m"`
+	for columns := csvMinColumns; columns <= csvNumColumns+1; columns++ {
+		record := head + strings.Repeat(",", columns-csvMinColumns)
+		want := columns == 22 || columns == 23 || columns == 24 || columns >= 26
+		if got, err := collect(NewCSVScanner(strings.NewReader(record))); (err == nil && len(got) == 1) != want {
+			t.Errorf("%d columns: entries=%d err=%v", columns, len(got), err)
+		}
+	}
+}
