@@ -189,6 +189,38 @@ func TestParseInvalid(t *testing.T) {
 	}
 }
 
+func TestDetailParsed(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		detail string
+		want   bool
+	}{
+		{"parameters quoted and null", "Parameters: $1 = 'it''s, a test', $2 = NULL, $3 = ''", true},
+		{"parameters lowercase", "parameters: $1 = 'ok'", true},
+		{"parameters truncated inside quotes", "Parameters: $1 = 'abc...'", true},
+		{"parameters truncated outside quotes", "Parameters: $1 = 'abc'...", true},
+		{"prepare detail", "prepare: PREPARE p AS SELECT 1", true},
+		{"empty detail", "", false},
+		{"empty parameters", "Parameters: ", false},
+		{"unclosed quote", "Parameters: $1 = 'unclosed", false},
+		{"trailing junk", "Parameters: $1 = 'ok' extra", false},
+		{"trailing comma", "Parameters: $1 = 'ok', ", false},
+		{"missing value", "Parameters: $1 = 'ok', $2 = ", false},
+		{"unquoted non-null", "Parameters: $1 = 42", false},
+		{"unrelated detail", "something else", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, ok := Parse(pglog.Entry{ErrorSeverity: "LOG", Message: "execute s1: SELECT $1", Detail: tc.detail})
+			if !ok {
+				t.Fatalf("Parse returned false")
+			}
+			if e.DetailParsed != tc.want {
+				t.Errorf("DetailParsed=%v, want %v (params=%+v)", e.DetailParsed, tc.want, e.Parameters)
+			}
+		})
+	}
+}
+
 func FuzzParse(f *testing.F) {
 	f.Add("duration: 1.234 ms  execute s1/p1: SELECT $1", "parameters: $1 = 'a''b, c', $2 = NULL")
 	f.Add("statement: SELECT 1", "")

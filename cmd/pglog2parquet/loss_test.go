@@ -47,6 +47,49 @@ func TestMismatchedPrefix(t *testing.T) {
 	if code, out, errOut := runMain("--force", path); code != 0 || !strings.Contains(out, "1 of them look like") {
 		t.Fatalf("exit=%d out=%q err=%q", code, out, errOut)
 	}
+
+	// An unsupported prefix interleaved with a curl marker still counts as mismatched.
+	put(t, path, textLine+textLine+"* "+other)
+	if code, out, errOut := runMain("--force", path); code != 0 || !strings.Contains(out, "1 of them look like") {
+		t.Fatalf("exit=%d out=%q err=%q", code, out, errOut)
+	}
+}
+
+func TestInterleavedCurlOutput(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "postgresql.log")
+	const p = "2026-07-18 03:10:56 UTC:10.0.0.1(54321):alice@mydb:[1334]:"
+	log := strings.Join([]string{
+		"* Connected to rdsauthproxy (127.0.0.1) port 1108",
+		"> POST /authenticateRequest HTTP/1.1",
+		"Host: rdsauthproxy:1108",
+		"< HTTP/1.1 200 OK",
+		"* " + p + "LOG:  execute s1: SELECT * FROM users WHERE id = $1",
+		p + "DETAIL:  parameters: $1 = '42'",
+		"Connection #0 to host rdsauthproxy left intact",
+		"< " + p + "LOG:  AUDIT: SESSION,1,1,DDL,CREATE TABLE,,,CREATE TABLE t (id int),<not logged>",
+		"Content-Length: 0",
+	}, "\n") + "\n"
+	put(t, path, log)
+
+	code, out, errOut := runMain(path)
+	if code != 0 {
+		t.Fatalf("exit=%d out=%q err=%q", code, out, errOut)
+	}
+	if !strings.Contains(out, "skipped 6 unrecognized lines") || strings.Contains(out, "look like PostgreSQL") {
+		t.Fatalf("unexpected output: %q", out)
+	}
+	rows := read(t, path)
+	if len(rows) != 2 {
+		t.Fatalf("got %d rows, want 2: %+v", len(rows), rows)
+	}
+	if rows[0].LogLine != 5 || rows[0].StatementLog == nil || rows[0].StatementLog.Kind != "execute" ||
+		len(rows[0].StatementLog.Parameters) != 1 || rows[0].StatementLog.Parameters[0].Value != "42" {
+		t.Errorf("row 0: %+v (stmt=%+v)", rows[0], rows[0].StatementLog)
+	}
+	if rows[1].LogLine != 8 || rows[1].PGAudit == nil || rows[1].PGAudit.Command != "CREATE TABLE" {
+		t.Errorf("row 1: %+v (audit=%+v)", rows[1], rows[1].PGAudit)
+	}
 }
 
 func TestEmptyCompressedInput(t *testing.T) {

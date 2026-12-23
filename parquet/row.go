@@ -68,7 +68,7 @@ type PGAudit struct {
 	Command        string `parquet:"command,dict"`
 	ObjectType     string `parquet:"object_type,optional,dict"`
 	ObjectName     string `parquet:"object_name,optional,dict"`
-	Statement      string `parquet:"statement"`
+	Statement      string `parquet:"statement,dict"`
 	Parameter      string `parquet:"parameter"`
 	Rows           *int64 `parquet:"rows"`
 }
@@ -96,11 +96,11 @@ type StatementLog struct {
 	DurationUS    *int64           `parquet:"duration_us"`
 	StatementName string           `parquet:"statement_name,optional,dict"`
 	PortalName    string           `parquet:"portal_name,optional,dict"`
-	SQL           string           `parquet:"sql,optional"`
+	SQL           string           `parquet:"sql,optional,dict"`
 	Parameters    []StatementParam `parquet:"parameters,list,optional"`
 	FunctionName  string           `parquet:"function_name,optional,dict"`
 	FunctionOID   uint32           `parquet:"function_oid,optional"`
-	PreparedSQL   string           `parquet:"prepared_sql,optional"`
+	PreparedSQL   string           `parquet:"prepared_sql,optional,dict"`
 }
 
 // Connection holds parsed log_connections/log_disconnections fields nested under Row.Connection.
@@ -178,9 +178,10 @@ type Event struct {
 
 // Options controls conversion from pglog.Entry to Row.
 type Options struct {
-	// KeepMessage retains Row.Message when a structured sub-record is populated.
-	// It is always retained for events and failed connections, whose
-	// sub-records do not hold all of it.
+	// KeepMessage retains Row.Message (and Row.Detail when fully parsed into
+	// Row.StatementLog) when a structured sub-record is populated. Message is
+	// always retained for events and failed connections, whose sub-records do
+	// not hold all of it.
 	KeepMessage bool
 }
 
@@ -196,13 +197,46 @@ func BloomFilters() goparquet.WriterOption {
 	)
 }
 
+// longTextColumns holds the Parquet leaf paths of free-text columns whose
+// values can be arbitrarily long (messages, details, SQL text, parameters,
+// plans, backtraces). Omitting page statistics and footer min/max bounds for
+// these columns avoids writing uncompressed copies of long values into page
+// headers and the file footer.
+var longTextColumns = [][]string{
+	{"message"},
+	{"detail"},
+	{"hint"},
+	{"internal_query"},
+	{"context"},
+	{"statement"},
+	{"backtrace"},
+	{"pgaudit", "statement"},
+	{"pgaudit", "parameter"},
+	{"autoexplain", "query_text"},
+	{"autoexplain", "query_parameters"},
+	{"autoexplain", "plan"},
+	{"statement_log", "sql"},
+	{"statement_log", "parameters", "list", "element", "value"},
+	{"statement_log", "prepared_sql"},
+}
+
 // WriterOptions returns the standard parquet-go writer options for Row.
 func WriterOptions() []goparquet.WriterOption {
-	return []goparquet.WriterOption{
+	opts := make([]goparquet.WriterOption, 0, 5+2*len(longTextColumns))
+	opts = append(opts,
 		goparquet.Compression(&zstd.Codec{}),
-		goparquet.MaxRowsPerRowGroup(128 * 1024),
+		goparquet.PageBufferSize(1<<20),
+		goparquet.DictionaryMaxBytes(1<<20),
+		goparquet.MaxRowsPerRowGroup(128*1024),
 		BloomFilters(),
+	)
+	for _, path := range longTextColumns {
+		opts = append(opts,
+			goparquet.SkipPageStatistics(path...),
+			goparquet.SkipPageBounds(path...),
+		)
 	}
+	return opts
 }
 
 // NewRow converts a PostgreSQL log entry into a Parquet Row, replacing invalid
@@ -325,6 +359,9 @@ func attachParsed(r *Row, e pglog.Entry, keepMessage bool) {
 		}
 		r.StatementLog = sr
 		parsed = true
+		if st.DetailParsed && !keepMessage {
+			r.Detail = ""
+		}
 	} else if c, ok := connection.Parse(e); ok {
 		cr := &Connection{
 			Event:           c.Event,

@@ -32,7 +32,9 @@ import (
 //
 // Scan buffers an entry until the next one starts or input ends. It folds
 // tab-indented continuations and auxiliary lines from the same process
-// into the entry. Unattached auxiliary lines become separate entries.
+// into the entry, and recovers entries preceded on the same line by libcurl
+// verbose trace prefixes ("* ", "< ", "> ", "{ ", "} "). Unattached auxiliary
+// lines become separate entries.
 //
 // Severities are reported in English. SQLSTATE and cursor positions are
 // extracted from messages, and localized [unknown] placeholders become empty.
@@ -150,7 +152,7 @@ func (s *TextScanner) Scan() bool {
 		s.line++
 
 		var entry *Entry
-		entry, err = parsePrefixed(line, s.prefix, s.Location)
+		entry, err = parseTextOrInterleaved(line, s.prefix, s.Location)
 		if err != nil {
 			if s.SkipInvalid {
 				s.skipped++
@@ -210,6 +212,9 @@ func (s *TextScanner) Scan() bool {
 		// Close any open field so tab-indented lines from foreign stderr do not fold into pending.
 		s.flush()
 		s.skipped++
+		if trimmed, ok := trimCurlPrefix(line); ok {
+			line = trimmed
+		}
 		if looksLikeRecord(line) {
 			s.mismatched++
 		}
@@ -236,6 +241,48 @@ func (s *TextScanner) dropPending() {
 	s.skipped += s.line - s.pendingLine + 1
 	s.pending = nil
 	s.flush()
+}
+
+// trimCurlPrefix strips one or more two-byte libcurl verbose trace prefixes
+// ("* ", "< ", "> ", "{ ", "} "). libcurl writes the prefix and the trace body
+// in separate calls to unbuffered stderr, so a PostgreSQL log entry can land
+// between them on the same line (for example during RDS IAM authentication).
+func trimCurlPrefix(line string) (string, bool) {
+	trimmed := line
+	for len(trimmed) >= 2 && trimmed[1] == ' ' {
+		switch trimmed[0] {
+		case '*', '<', '>', '{', '}':
+			trimmed = trimmed[2:]
+		default:
+			return trimmed, len(trimmed) != len(line)
+		}
+	}
+	return trimmed, len(trimmed) != len(line)
+}
+
+func parseTextOrInterleaved(line string, prefix *compiledPrefix, loc *time.Location) (*Entry, error) {
+	entry, err := parsePrefixed(line, prefix, loc)
+	if entry != nil || err != nil {
+		return entry, err
+	}
+	trimmed, ok := trimCurlPrefix(line)
+	if !ok {
+		return nil, nil
+	}
+	if prefix != nil {
+		// If the custom prefix itself starts with curl-like markers (e.g. "* %m "),
+		// keep that many trailing markers so only the interleaved prefix is stripped.
+		if rest, has := trimCurlPrefix(prefix.raw); has {
+			keep := len(prefix.raw) - len(rest)
+			stripped := len(line) - len(trimmed)
+			if keep < stripped {
+				if e, err := prefix.parseLine(line[stripped-keep:], loc); e != nil || err != nil {
+					return e, err
+				}
+			}
+		}
+	}
+	return parsePrefixed(trimmed, prefix, loc)
 }
 
 // looksLikeRecord reports whether a line that no prefix matched starts with a

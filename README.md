@@ -53,7 +53,7 @@ Every row carries `log_file`, `log_line` (1-based physical line in the decompres
 
 These columns are parsed from English messages only. Logs written with another `lc_messages` keep their translated text in `message`, although severities and field labels are still recognized. Set `lc_messages = 'C'` to populate them.
 
-When a message is parsed into one of these structs, `message` is set to `NULL` by default to avoid duplicating the payload; pass `--keep-message` to retain it. Failed connections and `event` rows always keep it, as their structs do not hold all of it.
+When a message is parsed into one of these structs, `message` is set to `NULL` by default to avoid duplicating the payload (and `detail` is also set to `NULL` when fully parsed into `statement_log.parameters` or `statement_log.prepared_sql`); pass `--keep-message` to retain them. Failed connections and `event` rows always keep `message`, as their structs do not hold all of it.
 
 ```sql
 -- pgAudit DDL events
@@ -81,7 +81,7 @@ ORDER BY event.duration_us DESC;
 - `-j`, `--jobs` — number of parallel workers (default: `GOMAXPROCS`)
 - `--prefix` — custom PostgreSQL `log_line_prefix` for `text`, `syslog` and `cloud` logs; must include `%m`, `%t`, or `%n` before any `%q`
 - `--timezone` — IANA time zone (e.g. `America/Los_Angeles`) for named abbreviations; UTC and numeric offsets need no flag
-- `--keep-message` — keep raw `message` when a structured struct is populated
+- `--keep-message` — keep raw `message` (and parsed `statement_log` `detail`) when a structured struct is populated
 - `--skip-invalid` — skip and count malformed records, lines over 64 MiB, and text lines with invalid timestamps; also accept files where most records do not match the `log_line_prefix`, which otherwise fail
 - `--remove-source` — remove each source file after successful conversion; a source is kept if any of its lines were skipped, if invalid UTF-8 in it was replaced, if it changed, or if it is a symbolic link
 - `--force` — rebuild existing outputs

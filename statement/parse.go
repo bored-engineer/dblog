@@ -59,6 +59,9 @@ type Entry struct {
 	FunctionOID  uint32
 	// PreparedSQL is the PREPARE statement DETAIL reports for an EXECUTE.
 	PreparedSQL string
+	// DetailParsed reports whether pglog.Entry.Detail was fully parsed into
+	// Parameters or PreparedSQL.
+	DetailParsed bool
 }
 
 // Parse extracts a statement or duration event from a PostgreSQL log record.
@@ -111,9 +114,10 @@ func Parse(pg pglog.Entry) (Entry, bool) {
 	}
 	if ok {
 		e.ParametersRaw = raw
-		e.Parameters = parseParameters(raw)
+		e.Parameters, e.DetailParsed = parseParameters(raw)
 	} else if sql, ok := strings.CutPrefix(pg.Detail, "prepare: "); ok {
 		e.PreparedSQL = sql
+		e.DetailParsed = true
 	}
 	return e, true
 }
@@ -202,29 +206,34 @@ func parseMillis(s string) (time.Duration, bool) {
 	return time.Duration(math.Round(ns)), true
 }
 
-func parseParameters(s string) []Parameter {
+func parseParameters(s string) ([]Parameter, bool) {
+	if s == "" {
+		return nil, false
+	}
 	var out []Parameter
+	complete := true
 	i := 0
 	for i < len(s) {
-		for i < len(s) && (s[i] == ' ' || s[i] == ',') {
-			i++
-		}
-		if i >= len(s) {
-			break
+		if len(out) > 0 {
+			if !strings.HasPrefix(s[i:], ", ") {
+				return out, false
+			}
+			i += 2
 		}
 		eq := strings.Index(s[i:], " = ")
-		if eq < 0 {
-			break
+		if eq <= 0 {
+			return out, false
 		}
 		name := s[i : i+eq]
 		i += eq + 3
 		if i >= len(s) {
 			out = append(out, Parameter{Name: name})
-			break
+			return out, false
 		}
 		if s[i] == '\'' {
 			i++
 			var b strings.Builder
+			closed := false
 			for i < len(s) {
 				if s[i] == '\'' {
 					if i+1 < len(s) && s[i+1] == '\'' {
@@ -233,6 +242,7 @@ func parseParameters(s string) []Parameter {
 						continue
 					}
 					i++
+					closed = true
 					break
 				}
 				b.WriteByte(s[i])
@@ -241,13 +251,13 @@ func parseParameters(s string) []Parameter {
 			// log_parameter_max_length cuts a value and ends it with "..."
 			// inside the quotes, so a whole value that ends that way looks cut.
 			value, truncated := strings.CutSuffix(b.String(), "...")
-			if strings.HasPrefix(s[i:], "...") {
+			if closed && strings.HasPrefix(s[i:], "...") {
 				truncated = true
 				i += 3
 			}
 			out = append(out, Parameter{Name: name, Value: value, Truncated: truncated})
-			if strings.HasPrefix(s[i:], ", ") {
-				i += 2
+			if !closed {
+				return out, false
 			}
 			continue
 		}
@@ -258,13 +268,19 @@ func parseParameters(s string) []Parameter {
 			i = len(s)
 		} else {
 			val = s[i : i+next]
-			i += next + 2
+			i += next
+		}
+		if val == "" {
+			return out, false
 		}
 		if val == "NULL" {
 			out = append(out, Parameter{Name: name, Null: true})
 		} else {
+			// PostgreSQL only leaves NULL unquoted; keep the value but do not
+			// claim full lossless parsing.
+			complete = false
 			out = append(out, Parameter{Name: name, Value: val})
 		}
 	}
-	return out
+	return out, complete && len(out) > 0
 }

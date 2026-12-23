@@ -97,3 +97,19 @@ func TestCloudScannerPrefix(t *testing.T) {
 		t.Error("accepted an invalid prefix")
 	}
 }
+
+func TestCloudScannerInterleavedCurl(t *testing.T) {
+	log := strings.Join([]string{
+		`{"textPayload":"* 2026-07-18 03:10:56 UTC:10.0.0.1(54321):alice@mydb:[1334]:LOG:  statement: SELECT 1\n* 2026-07-18 03:10:56 UTC:10.0.0.1(54321):alice@mydb:[1334]:LOG:  not a second entry"}`,
+		`{"textPayload":"* 2026-07-18 03:10:56 UTC [1334] <bob> ERROR:  mismatched"}`,
+	}, "\n") + "\n"
+	s := NewCloudScanner(strings.NewReader(log))
+	entries, err := collect(s)
+	if err != nil || len(entries) != 1 || s.Skipped() != 1 || s.Mismatched() != 1 {
+		t.Fatalf("entries=%+v skipped=%d mismatched=%d err=%v", entries, s.Skipped(), s.Mismatched(), err)
+	}
+	want := "statement: SELECT 1\n* 2026-07-18 03:10:56 UTC:10.0.0.1(54321):alice@mydb:[1334]:LOG:  not a second entry"
+	if entries[0].User != "alice" || entries[0].Message != want {
+		t.Errorf("got %+v", entries[0])
+	}
+}

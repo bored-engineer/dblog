@@ -430,3 +430,144 @@ func TestDebianPrefixWithSpacesInIdentifiers(t *testing.T) {
 		t.Fatalf("got %+v", entries[0])
 	}
 }
+
+func TestInterleavedCurlOutput(t *testing.T) {
+	const p = "2026-07-18 03:10:56 UTC:10.0.0.1(54321):alice@mydb:[1334]:"
+
+	t.Run("RDS split after star preserves entry and folds DETAIL", func(t *testing.T) {
+		in := "* Connected to rdsauthproxy (127.0.0.1) port 1108\n" +
+			"* " + p + "LOG:  execute s1: SELECT $1\n" +
+			p + "DETAIL:  parameters: $1 = 'abc'\n" +
+			"Connection #0 to host rdsauthproxy left intact\n"
+		s := NewTextScanner(strings.NewReader(in))
+		if !s.Scan() {
+			t.Fatalf("expected entry, err=%v", s.Err())
+		}
+		if s.Line() != 2 {
+			t.Errorf("line=%d, want 2", s.Line())
+		}
+		got := s.Entry()
+		if got.User != "alice" || got.Dbname != "mydb" || got.Pid != 1334 ||
+			got.ErrorSeverity != SeverityLog ||
+			got.Message != "execute s1: SELECT $1" ||
+			got.Detail != "parameters: $1 = 'abc'" {
+			t.Errorf("got %+v", got)
+		}
+		if s.Scan() || s.Err() != nil {
+			t.Fatalf("unexpected extra entry %+v or err %v", s.Entry(), s.Err())
+		}
+		if s.Skipped() != 2 || s.Mismatched() != 0 {
+			t.Errorf("skipped=%d mismatched=%d, want 2, 0", s.Skipped(), s.Mismatched())
+		}
+	})
+
+	t.Run("all curl markers and stacked markers", func(t *testing.T) {
+		markers := []string{"* ", "< ", "> ", "{ ", "} ", "* * ", "< * ", "> < "}
+		var sb strings.Builder
+		for _, m := range markers {
+			sb.WriteString(m + p + "LOG:  msg " + m + "\n")
+		}
+		s := NewTextScanner(strings.NewReader(sb.String()))
+		entries, err := collect(s)
+		if err != nil || len(entries) != len(markers) || s.Skipped() != 0 {
+			t.Fatalf("entries=%d skipped=%d err=%v", len(entries), s.Skipped(), err)
+		}
+		for i, m := range markers {
+			if want := "msg " + m; entries[i].Message != want {
+				t.Errorf("entry %d: got %q, want %q", i, entries[i].Message, want)
+			}
+		}
+	})
+
+	t.Run("interleaved auxiliary line folds into pending", func(t *testing.T) {
+		in := p + "ERROR:  division by zero\n" +
+			"< " + p + "STATEMENT:  SELECT 1/0\n" +
+			"HTTP/1.1 200 OK\r\n"
+		s := NewTextScanner(strings.NewReader(in))
+		entries, err := collect(s)
+		if err != nil || len(entries) != 1 || s.Skipped() != 1 {
+			t.Fatalf("entries=%+v skipped=%d err=%v", entries, s.Skipped(), err)
+		}
+		if entries[0].ErrorSeverity != SeverityError || entries[0].Statement != "SELECT 1/0" {
+			t.Errorf("got %+v", entries[0])
+		}
+	})
+
+	t.Run("multiline continuation after interleaved entry and tab-star stays continuation", func(t *testing.T) {
+		in := "* " + p + "LOG:  statement: SELECT\n" +
+			"\t1\n" +
+			"\t* " + p + "LOG:  not a separate entry\n" +
+			"Connection #0 to host rdsauthproxy left intact\n" +
+			"\tforeign indented line\n"
+		s := NewTextScanner(strings.NewReader(in))
+		entries, err := collect(s)
+		if err != nil || len(entries) != 1 || s.Skipped() != 2 {
+			t.Fatalf("entries=%+v skipped=%d err=%v", entries, s.Skipped(), err)
+		}
+		want := "statement: SELECT\n1\n* " + p + "LOG:  not a separate entry"
+		if entries[0].Message != want {
+			t.Errorf("got %q, want %q", entries[0].Message, want)
+		}
+	})
+
+	t.Run("custom prefixes including leading star", func(t *testing.T) {
+		for _, tc := range []struct {
+			name, prefix, in string
+		}{
+			{"bracketed", "[%t] [%p] ", "* [2026-07-18 03:10:56 UTC] [1334] LOG:  hi\n"},
+			{"leading star normal", "* %m [%p] ", "* 2026-07-18 03:10:56.123 UTC [1334] LOG:  hi\n"},
+			{"leading star interleaved", "* %m [%p] ", "* * 2026-07-18 03:10:56.123 UTC [1334] LOG:  hi\n"},
+			{"leading star after lt", "* %m [%p] ", "< * 2026-07-18 03:10:56.123 UTC [1334] LOG:  hi\n"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				s, err := NewTextScannerWithPrefix(strings.NewReader(tc.in), tc.prefix)
+				if err != nil {
+					t.Fatal(err)
+				}
+				entries, err := collect(s)
+				if err != nil || len(entries) != 1 || s.Skipped() != 0 || entries[0].Message != "hi" || entries[0].Pid != 1334 {
+					t.Fatalf("entries=%+v skipped=%d err=%v", entries, s.Skipped(), err)
+				}
+			})
+		}
+	})
+
+	t.Run("timezone errors and mismatched prefixes after curl marker", func(t *testing.T) {
+		badZone := "* 2026-07-18 03:10:56 PDT:10.0.0.1(54321):alice@mydb:[1334]:LOG:  hi\n"
+		var zerr *UnsupportedZoneError
+		if _, err := collect(NewTextScanner(strings.NewReader(badZone))); !errors.As(err, &zerr) {
+			t.Fatalf("got err=%v, want UnsupportedZoneError", err)
+		}
+		s := NewTextScanner(strings.NewReader(badZone))
+		s.SkipInvalid = true
+		if entries, err := collect(s); err != nil || len(entries) != 0 || s.Skipped() != 1 {
+			t.Fatalf("SkipInvalid: entries=%+v skipped=%d err=%v", entries, s.Skipped(), err)
+		}
+
+		// A curl line with a date and unsupported zone that is not a PG prefix is not an error.
+		notPG := "* 2026-07-18 03:10:56 PDT not a prefix\n"
+		s = NewTextScanner(strings.NewReader(notPG))
+		if entries, err := collect(s); err != nil || len(entries) != 0 || s.Skipped() != 1 || s.Mismatched() != 0 {
+			t.Fatalf("notPG: entries=%+v skipped=%d mismatched=%d err=%v", entries, s.Skipped(), s.Mismatched(), err)
+		}
+
+		// A mismatched PG prefix after "* " is still reported in Mismatched.
+		mismatched := "* 2026-07-18 03:10:56 UTC [1334] [u=alice] ERROR:  boom\n"
+		s = NewTextScanner(strings.NewReader(mismatched))
+		if entries, err := collect(s); err != nil || len(entries) != 0 || s.Skipped() != 1 || s.Mismatched() != 1 {
+			t.Fatalf("mismatched: entries=%+v skipped=%d mismatched=%d err=%v", entries, s.Skipped(), s.Mismatched(), err)
+		}
+	})
+
+	t.Run("long repeated curl markers stay linear", func(t *testing.T) {
+		in := strings.Repeat("* ", 1<<18) + "not a record\n"
+		start := time.Now()
+		s := NewTextScanner(strings.NewReader(in))
+		if entries, err := collect(s); err != nil || len(entries) != 0 || s.Skipped() != 1 {
+			t.Fatalf("entries=%d skipped=%d err=%v", len(entries), s.Skipped(), err)
+		}
+		if d := time.Since(start); d > 5*time.Second {
+			t.Fatalf("took %v", d)
+		}
+	})
+}

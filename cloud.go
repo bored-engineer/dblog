@@ -162,6 +162,9 @@ func (s *CloudScanner) decode(raw []byte) (Entry, bool, error) {
 	}
 	if e == nil {
 		first, _, _ := strings.Cut(text, "\n")
+		if trimmed, ok := trimCurlPrefix(first); ok {
+			first = trimmed
+		}
 		if looksLikeRecord(first) {
 			s.mismatched++
 		}
@@ -230,7 +233,7 @@ func parsePrefixed(line string, prefix *compiledPrefix, loc *time.Location) (*En
 // returns nil if the text does not start with a known prefix.
 func parseTextPayload(text string, prefix *compiledPrefix, loc *time.Location) (*Entry, error) {
 	lines := strings.Split(strings.TrimRight(text, "\r\n"), "\n")
-	e, err := parsePrefixed(lines[0], prefix, loc)
+	e, err := parseTextOrInterleaved(lines[0], prefix, loc)
 	if e == nil || err != nil {
 		return nil, err
 	}

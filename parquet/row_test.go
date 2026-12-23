@@ -2,6 +2,7 @@ package parquet
 
 import (
 	"bytes"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -9,6 +10,8 @@ import (
 	"github.com/bored-engineer/pglog"
 	"github.com/bored-engineer/pglog/pgaudit"
 	goparquet "github.com/parquet-go/parquet-go"
+	"github.com/parquet-go/parquet-go/encoding/thrift"
+	"github.com/parquet-go/parquet-go/format"
 )
 
 func TestNewRowRangesAndUTF8(t *testing.T) {
@@ -92,10 +95,23 @@ func TestNewRowStructured(t *testing.T) {
 		return r
 	}
 
-	s := newRow(t, "duration: 1.250 ms  execute s1/p1: SELECT $1, $2", "Parameters: $1 = 'hi'..., $2 = NULL", false).StatementLog
+	r := newRow(t, "duration: 1.250 ms  execute s1/p1: SELECT $1, $2", "Parameters: $1 = 'hi'..., $2 = NULL", false)
+	if r.Detail != "" {
+		t.Errorf("fully parsed parameter detail was not cleared: %q", r.Detail)
+	}
+	s := r.StatementLog
 	if s == nil || s.Kind != "execute" || *s.DurationUS != 1250 || s.StatementName != "s1" || s.PortalName != "p1" || s.SQL != "SELECT $1, $2" ||
 		len(s.Parameters) != 2 || s.Parameters[0] != (StatementParam{Name: "$1", Value: "hi", Truncated: true}) || s.Parameters[1] != (StatementParam{Name: "$2", Null: true}) {
 		t.Errorf("%+v", s)
+	}
+	if kept := newRow(t, "duration: 1.250 ms  execute s1/p1: SELECT $1, $2", "Parameters: $1 = 'hi'..., $2 = NULL", true); kept.Detail != "Parameters: $1 = 'hi'..., $2 = NULL" {
+		t.Errorf("detail not kept under KeepMessage=true: %q", kept.Detail)
+	}
+	if prep := newRow(t, "statement: EXECUTE p(1);", "prepare: PREPARE p (int) AS SELECT $1;", false); prep.Detail != "" || prep.StatementLog.PreparedSQL != "PREPARE p (int) AS SELECT $1;" {
+		t.Errorf("prepare detail not cleared: detail=%q stmt=%+v", prep.Detail, prep.StatementLog)
+	}
+	if partial := newRow(t, "execute s1: SELECT $1", "Parameters: $1 = 'unclosed", false); partial.Detail != "Parameters: $1 = 'unclosed" {
+		t.Errorf("partially parsed detail was cleared: %q", partial.Detail)
 	}
 	s = newRow(t, `fastpath function call: "lo_open" (OID 952)`, "", true).StatementLog
 	if s == nil || s.Kind != "fastpath" || s.DurationUS != nil || s.FunctionName != "lo_open" || s.FunctionOID != 952 {
@@ -116,5 +132,221 @@ func TestNewRowStructured(t *testing.T) {
 	c = newRow(t, "disconnection: session time: 0:00:01.500 user=u database=d host=h port=5", "", false).Connection
 	if c == nil || *c.SessionTimeUS != 1500000 || c.RemotePort != 5 {
 		t.Errorf("%+v", c)
+	}
+}
+
+func TestSkipLongTextStatistics(t *testing.T) {
+	schema := goparquet.SchemaOf(new(Row))
+	wantSkipped := make(map[string]bool, len(longTextColumns))
+	for _, path := range longTextColumns {
+		col, ok := schema.Lookup(path...)
+		if !ok || !col.Node.Leaf() {
+			t.Fatalf("longTextColumns path %v is not a leaf column in Row", path)
+		}
+		wantSkipped[strings.Join(path, ".")] = true
+	}
+
+	// Build a large, highly compressible payload (200 KiB) so any uncompressed
+	// copy in page headers or the footer would dominate the output size.
+	big := strings.Repeat("SELECT 1; -- padding ", 10000)
+	var rows []Row
+	for i := range 20 {
+		ts := time.Date(2026, 7, 18, 3, 10, i, 0, time.UTC)
+		rows = append(rows, Row{
+			LogFile:       "postgresql.log",
+			LogLine:       int64(i + 1),
+			Timestamp:     ts,
+			User:          "alice",
+			Dbname:        "mydb",
+			ErrorSeverity: pglog.SeverityLog,
+			Message:       big,
+			Detail:        big,
+			Hint:          big,
+			InternalQuery: big,
+			Context:       big,
+			Statement:     big,
+			Backtrace:     big,
+			PGAudit: &PGAudit{
+				AuditType: pgaudit.AuditTypeSession,
+				Class:     pgaudit.ClassRead,
+				Command:   "SELECT",
+				Statement: big,
+				Parameter: big,
+			},
+			AutoExplain: &AutoExplain{
+				Format:          "text",
+				QueryText:       big,
+				QueryParameters: big,
+				Plan:            big,
+			},
+			StatementLog: &StatementLog{
+				Kind:        "execute",
+				SQL:         big,
+				PreparedSQL: big,
+				Parameters: []StatementParam{
+					{Name: "$1", Value: big},
+				},
+			},
+		})
+	}
+
+	var buf bytes.Buffer
+	w := goparquet.NewGenericWriter[Row](&buf, WriterOptions()...)
+	if _, err := w.Write(rows); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// 20 rows x 15 columns x 200 KiB = 60 MiB raw, highly compressible with zstd.
+	// Without SkipPageStatistics+SkipPageBounds, uncompressed bounds alone exceed
+	// tens of megabytes; with them, the entire file is well under 1 MiB.
+	if buf.Len() >= len(big) {
+		t.Errorf("parquet size = %d bytes, expected smaller than a single uncompressed value (%d bytes)", buf.Len(), len(big))
+	}
+
+	data := buf.Bytes()
+	pf, err := goparquet.OpenFile(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	wantKept := map[string]bool{
+		"log_line":           false,
+		"timestamp":          false,
+		"user":               false,
+		"dbname":             false,
+		"pgaudit.class":      false,
+		"statement_log.kind": false,
+	}
+	seenSkipped := 0
+
+	rg := pf.Metadata().RowGroups[0]
+	for colIdx, col := range rg.Columns {
+		key := strings.Join(col.MetaData.PathInSchema, ".")
+		stats := col.MetaData.Statistics
+
+		// Decode every page header in this column chunk.
+		start := col.MetaData.DataPageOffset
+		if col.MetaData.DictionaryPageOffset > 0 && col.MetaData.DictionaryPageOffset < start {
+			start = col.MetaData.DictionaryPageOffset
+		}
+		r := bytes.NewReader(data[start : start+col.MetaData.TotalCompressedSize])
+		var proto thrift.CompactProtocol
+		dec := thrift.NewDecoder(proto.NewReader(r))
+		dataPages := 0
+		hasPageStats := false
+		for r.Len() > 0 {
+			var hdr format.PageHeader
+			if err := dec.Decode(&hdr); err != nil {
+				t.Fatalf("%s: decode page header: %v", key, err)
+			}
+			var ps format.Statistics
+			switch {
+			case hdr.DataPageHeader.Valid:
+				dataPages++
+				ps = hdr.DataPageHeader.V.Statistics
+			case hdr.DataPageHeaderV2.Valid:
+				dataPages++
+				ps = hdr.DataPageHeaderV2.V.Statistics
+			}
+			if len(ps.MinValue) > 0 || len(ps.MaxValue) > 0 || len(ps.Min) > 0 || len(ps.Max) > 0 {
+				hasPageStats = true
+			}
+			if _, err := io.CopyN(io.Discard, r, int64(hdr.CompressedPageSize)); err != nil {
+				t.Fatalf("%s: skip page body: %v", key, err)
+			}
+		}
+
+		if wantSkipped[key] {
+			seenSkipped++
+			if dataPages == 0 {
+				t.Errorf("%s: expected at least one data page", key)
+			}
+			if hasPageStats {
+				t.Errorf("%s: data page header still contains min/max statistics", key)
+			}
+			if len(stats.MinValue) > 0 || len(stats.MaxValue) > 0 || len(stats.Min) > 0 || len(stats.Max) > 0 {
+				t.Errorf("%s: column chunk footer still contains min/max bounds (%d/%d bytes)", key, len(stats.MinValue), len(stats.MaxValue))
+			}
+			if idx, err := pf.RowGroups()[0].ColumnChunks()[colIdx].ColumnIndex(); err == nil && idx != nil {
+				t.Errorf("%s: expected nil column index for skipped bounds", key)
+			}
+		} else if _, ok := wantKept[key]; ok {
+			wantKept[key] = true
+			if !hasPageStats {
+				t.Errorf("%s: expected data page statistics to be kept", key)
+			}
+			if len(stats.MinValue) == 0 || len(stats.MaxValue) == 0 {
+				t.Errorf("%s: expected footer min/max statistics to be kept", key)
+			}
+		}
+	}
+	if seenSkipped != len(longTextColumns) {
+		t.Errorf("checked %d skipped columns, want %d", seenSkipped, len(longTextColumns))
+	}
+	for k, seen := range wantKept {
+		if !seen {
+			t.Errorf("did not find kept column %s", k)
+		}
+	}
+
+	// Verify all rows round-trip without losing any data.
+	reader := goparquet.NewGenericReader[Row](pf)
+	defer reader.Close()
+	got := make([]Row, len(rows))
+	n, err := reader.Read(got)
+	if n != len(rows) || (err != nil && err != io.EOF) {
+		t.Fatalf("read n=%d err=%v", n, err)
+	}
+	if got[0].Message != big || got[0].Detail != big || got[0].StatementLog.Parameters[0].Value != big || got[0].AutoExplain.Plan != big || got[0].PGAudit.Parameter != big {
+		t.Fatal("round-tripped long text values did not match")
+	}
+
+	// Verify dictionary fallback to PLAIN when unique SQL values exceed
+	// DictionaryMaxBytes(1<<20), and that stats/bounds remain omitted.
+	var uniqueRows []Row
+	for i := range 8 {
+		sql := strings.Repeat("SELECT /*unique*/ ", 11000) + string(rune('A'+i))
+		uniqueRows = append(uniqueRows, Row{
+			LogFile:      "postgresql.log",
+			LogLine:      int64(i + 1),
+			Timestamp:    time.Date(2026, 7, 18, 3, 10, i, 0, time.UTC),
+			PGAudit:      &PGAudit{AuditType: pgaudit.AuditTypeSession, Class: pgaudit.ClassRead, Command: "SELECT", Statement: sql},
+			StatementLog: &StatementLog{Kind: "execute", SQL: sql, PreparedSQL: sql},
+		})
+	}
+	buf.Reset()
+	w = goparquet.NewGenericWriter[Row](&buf, WriterOptions()...)
+	if _, err := w.Write(uniqueRows); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	pf, err = goparquet.OpenFile(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, col := range pf.Metadata().RowGroups[0].Columns {
+		key := strings.Join(col.MetaData.PathInSchema, ".")
+		if wantSkipped[key] {
+			st := col.MetaData.Statistics
+			if len(st.MinValue) > 0 || len(st.MaxValue) > 0 {
+				t.Errorf("after dict fallback, %s still has footer bounds", key)
+			}
+		}
+	}
+	r2 := goparquet.NewGenericReader[Row](pf)
+	defer r2.Close()
+	gotUnique := make([]Row, len(uniqueRows))
+	if n, err := r2.Read(gotUnique); n != len(uniqueRows) || (err != nil && err != io.EOF) {
+		t.Fatalf("read unique n=%d err=%v", n, err)
+	}
+	for i := range uniqueRows {
+		if gotUnique[i].StatementLog.SQL != uniqueRows[i].StatementLog.SQL || gotUnique[i].PGAudit.Statement != uniqueRows[i].PGAudit.Statement {
+			t.Fatalf("row %d did not round-trip after dictionary fallback", i)
+		}
 	}
 }

@@ -53,7 +53,7 @@ func realMain(args []string, stdout, stderr io.Writer) int {
 	flags.BoolVar(&o.skipInvalid, "skip-invalid", false, "skip malformed or oversized records and text lines with invalid timestamps, and accept files that mostly do not match the log_line_prefix")
 	flags.StringVar(&o.format, "format", "auto", "input format (auto, text, csv, json, syslog, cloud)")
 	flags.StringVar(&o.prefix, "prefix", "", "custom PostgreSQL log_line_prefix for text, syslog and cloud logs")
-	flags.BoolVar(&o.keepMessage, "keep-message", false, "keep raw message column when parsed into pgaudit, autoexplain, statement_log, or connection")
+	flags.BoolVar(&o.keepMessage, "keep-message", false, "keep raw message (and statement detail) columns when parsed into pgaudit, autoexplain, statement_log, or connection")
 	flags.BoolVar(&o.removeSource, "remove-source", false, "remove each source file after converting it completely")
 	flags.BoolVar(&o.dryRun, "dry-run", false, "list planned outputs and ignored files without converting")
 	flags.IntVarP(&o.jobs, "jobs", "j", runtime.GOMAXPROCS(0), "number of parallel workers")

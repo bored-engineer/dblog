@@ -233,7 +233,21 @@ func TestRDSIAMCurlTrace(t *testing.T) {
 			lines[i] = "\r"
 		}
 	}
-	for name, log := range map[string]string{"downloaded": string(raw), "on server": strings.Join(lines, "\n")} {
+	// Also verify mid-line interleaving, where libcurl's 2-byte prefix lands on
+	// the PostgreSQL entry's line and the trace body lands after it.
+	interleaved := strings.Replace(string(raw),
+		"* Connection #0 to host rdsauthproxy:1108 left intact\n2026-12-22 03:51:54 UTC:203.0.113.10(52006):iam_user@postgres:[1589]:LOG:  ",
+		"* 2026-12-22 03:51:54 UTC:203.0.113.10(52006):iam_user@postgres:[1589]:LOG:  ", 1)
+	interleaved = strings.Replace(interleaved,
+		"connection authenticated: identity=\"iam_user\" method=pam (/rdsdbdata/config/pg_hba.conf:13)\n",
+		"connection authenticated: identity=\"iam_user\" method=pam (/rdsdbdata/config/pg_hba.conf:13)\nConnection #0 to host rdsauthproxy:1108 left intact\n", 1)
+	interleaved = strings.Replace(interleaved,
+		"2026-12-22 03:51:54 UTC:203.0.113.10(52009):[unknown]@[unknown]:[1601]:LOG:  connection received: host=203.0.113.10 port=52009\n< HTTP/1.1 200 OK\n",
+		"< 2026-12-22 03:51:54 UTC:203.0.113.10(52009):[unknown]@[unknown]:[1601]:LOG:  connection received: host=203.0.113.10 port=52009\nHTTP/1.1 200 OK\n", 1)
+	if interleaved == string(raw) {
+		t.Fatal("failed to construct interleaved curl fixture")
+	}
+	for name, log := range map[string]string{"downloaded": string(raw), "on server": strings.Join(lines, "\n"), "interleaved": interleaved} {
 		t.Run(name, func(t *testing.T) {
 			s := NewTextScanner(strings.NewReader(log))
 			texts, err := collect(s)

@@ -138,7 +138,7 @@ func TestStructuredNestedStructsAndKeepMessage(t *testing.T) {
 	if rows[1].Message != "" || rows[1].AutoExplain == nil || rows[1].AutoExplain.DurationUS != 12500 || rows[1].AutoExplain.Format != "json" || rows[1].AutoExplain.QueryText != "SELECT 1" || rows[1].AutoExplain.Plan == "" {
 		t.Fatalf("autoexplain row: %+v", rows[1])
 	}
-	if rows[2].Message != "" || rows[2].StatementLog == nil || rows[2].StatementLog.Kind != "execute" || rows[2].StatementLog.DurationUS == nil || *rows[2].StatementLog.DurationUS != 1250 || rows[2].StatementLog.StatementName != "s1" || len(rows[2].StatementLog.Parameters) != 2 || rows[2].StatementLog.Parameters[0].Value != "hi" || !rows[2].StatementLog.Parameters[1].Null {
+	if rows[2].Message != "" || rows[2].Detail != "" || rows[2].StatementLog == nil || rows[2].StatementLog.Kind != "execute" || rows[2].StatementLog.DurationUS == nil || *rows[2].StatementLog.DurationUS != 1250 || rows[2].StatementLog.StatementName != "s1" || len(rows[2].StatementLog.Parameters) != 2 || rows[2].StatementLog.Parameters[0].Value != "hi" || !rows[2].StatementLog.Parameters[1].Null {
 		t.Fatalf("statement_log row: %+v", rows[2])
 	}
 	if rows[3].Message != "" || rows[3].Connection == nil || rows[3].Connection.Event != "authorized" || rows[3].Connection.User != "alice" || rows[3].Connection.SSL == nil || !*rows[3].Connection.SSL || rows[3].Connection.SSLProtocol != "TLSv1.3" || rows[3].Connection.SSLBits != 256 || rows[3].Connection.GSS == nil || *rows[3].Connection.GSS {
@@ -207,6 +207,9 @@ func TestStructuredNestedStructsAndKeepMessage(t *testing.T) {
 		if kept[i].Message == "" {
 			t.Errorf("row %d: message was cleared under keepMessage=true", i)
 		}
+	}
+	if kept[2].Detail != "parameters: $1 = 'hi', $2 = NULL" {
+		t.Errorf("row 2: detail %q was not kept under keepMessage=true", kept[2].Detail)
 	}
 }
 
