@@ -756,7 +756,9 @@ func (o *output) publish(out io.Writer) error {
 		o.tmp = nil
 	}
 	o.existing = o.written
-	syncDir(filepath.Dir(o.path))
+	if err := syncDir(filepath.Dir(o.path)); err != nil {
+		return fmt.Errorf("sync output directory: %w", err)
+	}
 	fmt.Fprintf(out, "%s (%d records)\n", o.path, o.count)
 	return nil
 }
@@ -786,14 +788,6 @@ func publishNew(tmp, path string) error {
 		return fmt.Errorf("output was created during conversion: %s", path)
 	}
 	return err
-}
-
-// Some filesystems do not support directory sync.
-func syncDir(dir string) {
-	if d, err := os.Open(dir); err == nil {
-		_ = d.Sync()
-		d.Close()
-	}
 }
 
 type convertStats struct {

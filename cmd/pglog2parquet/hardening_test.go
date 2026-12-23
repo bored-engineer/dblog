@@ -309,3 +309,19 @@ func TestArchiveRejectsPartialRebuild(t *testing.T) {
 	}
 	assertNoTemps(t, filepath.Dir(path))
 }
+
+func TestDirectorySyncFailureKeepsSource(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db.log.1")
+	if err := os.WriteFile(path, []byte(textLine), 0600); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { syncDir = syncDirectory }()
+	syncDir = func(string) error { return errors.New("delayed write failure") }
+	var stdout, stderr strings.Builder
+	if code := realMain([]string{"--remove-source", path}, &stdout, &stderr); code == 0 || !strings.Contains(stderr.String(), "delayed write failure") {
+		t.Fatalf("exit=%d stdout=%s stderr=%s", code, stdout.String(), stderr.String())
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != textLine {
+		t.Fatal(string(got), err)
+	}
+}

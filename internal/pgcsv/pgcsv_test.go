@@ -199,3 +199,16 @@ func TestFieldLimit(t *testing.T) {
 		t.Fatalf("got %q err %v", got, err)
 	}
 }
+
+func TestKeepRecordSkipsBlankLines(t *testing.T) {
+	r := NewReader(strings.NewReader("one\n" + strings.Repeat("\n", 100000) + "two\n"))
+	r.KeepRecord = true
+	for _, want := range []string{"one", "two"} {
+		if got, err := r.Read(); err != nil || len(got) != 1 || got[0] != want {
+			t.Fatal(got, err)
+		}
+	}
+	if cap(r.r.raw) > 4096 {
+		t.Fatalf("retained %d bytes for a four-byte record", cap(r.r.raw))
+	}
+}

@@ -134,7 +134,9 @@ func (r *Reader) Line() int64 {
 
 // Read returns the next record, or io.EOF when there are no more.
 func (r *Reader) Read() ([]string, error) {
-	// Skip empty lines.
+	// Blank lines between records are never replayed. Stop saving bytes
+	// from the previous record before scanning for the next one.
+	r.r.keep = false
 	for {
 		b, err := r.r.ReadByte()
 		if err != nil {
