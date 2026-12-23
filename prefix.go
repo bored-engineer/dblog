@@ -79,7 +79,8 @@ func compilePrefix(format string) (*compiledPrefix, error) {
 			flushLit()
 			if !hasQ {
 				hasQ = true
-				bgOnly = append([]prefixToken(nil), full...)
+				// A leading %q gives background processes an empty prefix.
+				bgOnly = append([]prefixToken{}, full...)
 			}
 		case 'a', 'b', 'c', 'd', 'e', 'h', 'i', 'l', 'L', 'm', 'n', 'p', 'P', 'Q', 'r', 's', 't', 'u', 'v', 'x':
 			flushLit()
@@ -307,7 +308,7 @@ func (st *matchState) match(ti, pos int) bool {
 		return true
 	}
 	key := uint64(ti)<<32 | uint64(pos)
-	if st.failed[key] {
+	if pos >= st.failedFrom[ti] || st.failed[key] {
 		return false
 	}
 	tok := st.tokens[ti]
@@ -436,20 +437,11 @@ func (st *matchState) match(ti, pos int) bool {
 		// Match host(port) first so IPv6 addresses like ::1(60939) work when the
 		// delimiter is ':', including when %r is padded with spaces.
 		limit := st.failedFrom[ti]
-		for off := pos; ; {
-			idx := strings.IndexByte(st.line[off:], ')')
-			if idx < 0 {
-				break
-			}
-			end := off + idx + 1
-			// A port that straddles limit was not tried from there.
-			if end >= limit+len("(65535)") {
-				break
-			}
-			val := st.line[pos:end]
-			if tok.padded {
-				val = strings.TrimSpace(val)
-			}
+		// A remote address cannot extend through whitespace into the SQL.
+		// Only consider the first closing parenthesis in the address.
+		if i := strings.IndexAny(st.line[p:], ") \t"); i >= 0 && st.line[p+i] == ')' {
+			end := p + i + 1
+			val := st.line[p:end]
 			if _, port := parseConnectionFrom(val); port > 0 {
 				st.vals[tok.spec] = val
 				if matchAfter(end) {
@@ -457,7 +449,6 @@ func (st *matchState) match(ti, pos int) bool {
 				}
 				delete(st.vals, tok.spec)
 			}
-			off = end
 		}
 		if st.matchText(ti, pos, tok) {
 			return true

@@ -134,3 +134,17 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+func TestEventTextIsNotMetadata(t *testing.T) {
+	const wait = "Process 1 waits for ShareLock on transaction 9; blocked by process 2."
+	e, ok := Parse(pglog.Entry{Message: "deadlock detected", Detail: wait + "\nProcess 1: UPDATE t SET val = 'text\n" + wait + "\n'"})
+	if !ok || len(e.Waits) != 1 {
+		t.Errorf("waits from SQL: %+v", e.Waits)
+	}
+	for _, sep := range []string{" ", "\n"} {
+		e, ok := Parse(pglog.Entry{Message: `automatic analyze of table "db.public.elapsed: 99.00 s"` + sep + "system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 1.25 s"})
+		if !ok || e.Duration == nil || *e.Duration != 1250*time.Millisecond {
+			t.Errorf("duration from table name: %v", e.Duration)
+		}
+	}
+}

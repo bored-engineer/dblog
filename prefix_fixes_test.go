@@ -70,6 +70,7 @@ func TestLongLinesAreLinear(t *testing.T) {
 	for _, tc := range []struct{ name, prefix, line string }{
 		{"user at database", "%m [%p] %q%u@%d ", head + "LOG:  " + strings.Repeat("a@b ", 1<<18)},
 		{"no separators", "%m [%p] %q%u%d%a", head + "LOG:  " + strings.Repeat("ab, ", 1<<16)},
+		{"missing port and delimiter", "%m [%p] %q%u@%r ", head + "LOG:  " + strings.Repeat("@x", 1<<17)},
 		{"ports", "%m [%p] %q%u@%r ", head + "LOG:  " + strings.Repeat("@(1) ", 1<<17)},
 		{"detected", "", head + "app " + strings.Repeat("ab, ", 1<<18)},
 		{"process IDs", "", "2026-07-18 03:10:56 UTC::@:[7]:x" + strings.Repeat(":[1]:x", 1<<16)},
@@ -214,5 +215,29 @@ func TestEmailInPrefixAndMessage(t *testing.T) {
 	got, err := collect(s)
 	if err != nil || len(got) != 1 || got[0].User != "alice@example.com" || got[0].Dbname != "shop" || got[0].Message != msg {
 		t.Fatalf("%+v %v", got, err)
+	}
+}
+
+func TestRemotePortInsideMessage(t *testing.T) {
+	const query = "statement: SELECT 'client(1234) ERROR:  quoted'"
+	for _, prefix := range []string{"%m [%p] %r ", "%m [%p] %-8r "} {
+		s, err := NewTextScannerWithPrefix(strings.NewReader("2026-07-18 03:10:56.123 UTC [7] [local] LOG:  "+query+"\n"), prefix)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !s.Scan() || s.Entry().RemoteHost != "[local]" || s.Entry().RemotePort != 0 || s.Entry().Message != query || s.Entry().ErrorSeverity != "LOG" {
+			t.Errorf("%s: %+v %v", prefix, s.Entry(), s.Err())
+		}
+	}
+}
+
+func TestLeadingQuietPrefix(t *testing.T) {
+	s, err := NewTextScannerWithPrefix(strings.NewReader("LOG:  checkpoint starting: time\nalice@db LOG:  statement: SELECT 1\n"), "%q%u@%d ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := collect(s)
+	if err != nil || len(got) != 2 || got[0].Message != "checkpoint starting: time" || got[1].User != "alice" || s.Skipped() != 0 {
+		t.Fatalf("%+v skipped %d err %v", got, s.Skipped(), err)
 	}
 }

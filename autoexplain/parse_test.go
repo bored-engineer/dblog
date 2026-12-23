@@ -124,3 +124,11 @@ func TestQuotedParameterLabels(t *testing.T) {
 		t.Fatalf("%q %q", q, p)
 	}
 }
+
+func TestYAMLInsideSQL(t *testing.T) {
+	const sql = "SELECT 'a\nPlan:\n  Node Type: result\nb'"
+	e, ok := Parse(pglog.Entry{Message: "duration: 1.000 ms  plan:\nQuery Text: " + sql + "\nResult  (cost=0.00..0.01 rows=1 width=4)"})
+	if !ok || e.Format != FormatText || e.QueryText != sql {
+		t.Fatalf("format=%s query=%q", e.Format, e.QueryText)
+	}
+}

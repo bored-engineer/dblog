@@ -160,6 +160,12 @@ func isYAMLPlanKey(line string) bool {
 }
 
 func isYAMLPlan(plan string) bool {
+	// PostgreSQL quotes YAML query text on a single line. A multiline
+	// SQL literal in a text plan can contain an entire YAML fragment.
+	first, _, _ := strings.Cut(plan, "\n")
+	if q, ok := strings.CutPrefix(first, "Query Text: "); ok && (len(q) < 2 || q[0] != '"' || q[len(q)-1] != '"') {
+		return false
+	}
 	previousPlan := false
 	for line := range strings.SplitSeq(plan, "\n") {
 		if previousPlan && isYAMLIndentedKey(line) {

@@ -111,7 +111,7 @@ var (
 	lockRE       = regexp.MustCompile(`^process (\d+) (still waiting for|acquired|failed to acquire|avoided deadlock for|detected deadlock while waiting for) (\S+) on (.+?)(?: by rearranging queue order)? after (\d+\.\d{3}) ms$`)
 	lockBusyRE   = regexp.MustCompile(`^process (\d+) could not obtain (\S+) on (.+)$`)
 	holdersRE    = regexp.MustCompile(`^Process(?:es)? holding the lock: ([\d, ]*)[.,] Wait queue: ([\d, ]*)\.$`)
-	waitRE       = regexp.MustCompile(`(?m)^Process (\d+) waits for (\S+) on (.+); blocked by process (\d+)\.$`)
+	waitRE       = regexp.MustCompile(`^Process (\d+) waits for (\S+) on (.+); blocked by process (\d+)\.$`)
 	tempRE       = regexp.MustCompile(`(?s)^temporary file: path "(.*)", size (\d+)$`)
 	checkpointRE = regexp.MustCompile(`^(checkpoint|restartpoint) (starting:|complete:(?:([a-z -]*):)? wrote (\d+) buffers)`)
 	walFilesRE   = regexp.MustCompile(`(\d+) (?:WAL|transaction log) file\(s\) added, (\d+) removed, (\d+) recycled`)
@@ -141,7 +141,13 @@ func Parse(pg pglog.Entry) (Entry, bool) {
 	msg := pg.Message
 	if msg == "deadlock detected" && (pg.ErrorSeverity == "" || pg.ErrorSeverity == pglog.SeverityError) {
 		e.Kind = KindDeadlock
-		for _, m := range waitRE.FindAllStringSubmatch(pg.Detail, -1) {
+		// Only the initial lines describe waits. The following process
+		// statements can contain arbitrary multiline SQL.
+		for line := range strings.SplitSeq(pg.Detail, "\n") {
+			m := waitRE.FindStringSubmatch(line)
+			if m == nil {
+				break
+			}
 			pid, ok1 := parsePID(m[1])
 			by, ok2 := parsePID(m[4])
 			if ok1 && ok2 {
@@ -239,6 +245,9 @@ func parseVacuum(e *Entry, msg string) bool {
 	}
 	e.Aggressive, e.Wraparound, e.Table = m[1] != "", m[3] != "", m[4]
 	e.IndexScans = number(m[5])
+	// Older servers put system usage on the same line as the table.
+	// Exclude the quoted identifier before looking for statistics.
+	msg = msg[strings.LastIndexByte(first, '"')+1:]
 	if f := pagesRE.FindStringSubmatch(msg); f != nil {
 		e.PagesRemoved, e.PagesRemain = number(f[1]), number(f[2])
 	}
