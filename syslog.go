@@ -98,6 +98,7 @@ type syslogGroup struct {
 	closed      bool
 	chunks      int64
 	discarded   bool
+	escaped     bool
 }
 
 // Even a short message can retain a long hostname or sequence string.
@@ -204,20 +205,20 @@ func (r *syslogReader) readLine() {
 	if m[6] < 0 {
 		text = r.unescapeNewlines(text)
 	}
-	if !r.escaped && strings.HasPrefix(text, "#011") {
-		r.escaped = true
-	}
-	if r.escaped {
-		text = unescapeSyslog(text)
-	}
 	if chunk == "1" {
+		if strings.HasPrefix(text, "#011") {
+			r.escaped = true
+		}
+		if r.escaped {
+			text = unescapeSyslog(text)
+		}
 		if g != nil {
 			g.closed = true
 		}
 		// The substrings otherwise retain the entire first line until
 		// the group is retired, including after discard.
 		key, seq = strings.Clone(key), strings.Clone(seq)
-		g = &syslogGroup{key: key, seq: seq, first: r.line, last: r.line, chunks: 1, closed: m[6] < 0}
+		g = &syslogGroup{key: key, seq: seq, first: r.line, last: r.line, chunks: 1, closed: m[6] < 0, escaped: r.escaped}
 		g.text.WriteString(text)
 		r.buffered += g.size()
 		r.open[key] = g
@@ -241,6 +242,21 @@ func (r *syslogReader) readLine() {
 	}
 	g.last = r.line
 	g.chunks++
+	// Only an accepted continuation can establish escaping. A leading
+	// escaped tab may be the first evidence for earlier chunks as well.
+	escaped := r.escaped || strings.HasPrefix(text, "#011")
+	if escaped {
+		if !g.escaped {
+			prev := unescapeSyslog(g.text.String())
+			if len(prev) < g.text.Len() {
+				r.buffered += len(prev) - g.text.Len()
+				g.text.Reset()
+				g.text.WriteString(prev)
+			}
+			g.escaped = true
+		}
+		text = unescapeSyslog(text)
+	}
 	// PostgreSQL splits at newlines and within long lines.
 	newline := strings.HasPrefix(text, "\t") || r.startsRecord(text)
 	size := g.text.Len() + len(text)
@@ -255,6 +271,7 @@ func (r *syslogReader) readLine() {
 		}
 		return
 	}
+	r.escaped = escaped
 	r.buffered += size - g.text.Len()
 	if newline {
 		g.text.WriteByte('\n')

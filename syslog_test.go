@@ -189,3 +189,18 @@ func TestSyslogUnsplit(t *testing.T) {
 		}
 	}
 }
+
+func TestSyslogEscapeDetection(t *testing.T) {
+	const head = "Jul 18 03:10:56 db1 postgres[8]: "
+	const prefix = "2026-07-18 03:10:56 UTC [8] LOG:  "
+	for _, tc := range []struct{ input, want string }{
+		{head + "[1-1] " + prefix + "SELECT#0111,\n" + head + "[1-2] #0112#011AS two\n", "SELECT\t1,\n2\tAS two"},
+		{head + "[1-2] #011orphan\n" + head + "[2-1] " + prefix + "literal #011\n", "literal #011"},
+	} {
+		s := NewSyslogScanner(strings.NewReader(tc.input))
+		got, err := collect(s)
+		if err != nil || len(got) != 1 || got[0].Message != tc.want || s.src.buffered != 0 {
+			t.Errorf("want %q, got %+v, err=%v", tc.want, got, err)
+		}
+	}
+}

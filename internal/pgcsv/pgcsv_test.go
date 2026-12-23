@@ -212,3 +212,30 @@ func TestKeepRecordSkipsBlankLines(t *testing.T) {
 		t.Fatalf("retained %d bytes for a four-byte record", cap(r.r.raw))
 	}
 }
+
+func TestCRLFRecordBoundaries(t *testing.T) {
+	const input = "\r\n\"\"\r\n\"a\r\nb\"\r\na\rb\r\n\"open\r\nvalid,2\r\nlast\r"
+	r := NewReader(iotest.OneByteReader(strings.NewReader(input)))
+	r.KeepRecord = true
+	for _, tc := range []struct {
+		line int64
+		want []string
+	}{{2, []string{""}}, {3, []string{"a\r\nb"}}, {5, []string{"a\rb"}}, {6, nil}, {7, []string{"valid", "2"}}, {8, []string{"last\r"}}} {
+		got, err := r.Read()
+		if r.Line() != tc.line {
+			t.Fatalf("line %d, want %d", r.Line(), tc.line)
+		}
+		if tc.want == nil {
+			if !errors.Is(err, ErrUnterminated) {
+				t.Fatalf("expected unterminated field, got %v", err)
+			}
+			if err := r.Rewind(); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		if err != nil || !reflect.DeepEqual(got, tc.want) || r.CRLF() != (tc.line != 8) {
+			t.Fatalf("line %d: %q CRLF=%v err=%v", tc.line, got, r.CRLF(), err)
+		}
+	}
+}

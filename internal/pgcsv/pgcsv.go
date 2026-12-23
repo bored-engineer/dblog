@@ -115,12 +115,16 @@ type Reader struct {
 	start int64
 	field bytes.Buffer
 	// eof reports whether the last record ended with the input.
-	eof bool
+	eof  bool
+	crlf bool
 }
 
 // AtEOF reports whether the last record ended with the input rather than
 // with a newline, so that it may have been cut off.
 func (r *Reader) AtEOF() bool { return r.eof }
+
+// CRLF reports whether the last record ended with a CRLF delimiter.
+func (r *Reader) CRLF() bool { return r.crlf }
 
 // NewReader returns a Reader reading from r.
 func NewReader(r io.Reader) *Reader {
@@ -136,18 +140,27 @@ func (r *Reader) Line() int64 {
 func (r *Reader) Read() ([]string, error) {
 	// Blank lines between records are never replayed. Stop saving bytes
 	// from the previous record before scanning for the next one.
-	r.r.keep = false
 	for {
+		r.r.keep = false
 		b, err := r.r.ReadByte()
 		if err != nil {
 			return nil, err
 		}
-		if b != '\n' {
-			_ = r.r.UnreadByte()
-			break
+		if b == '\n' {
+			r.line++
+			continue
 		}
-		r.line++
+		_ = r.r.UnreadByte()
+		record, err := r.readRecord()
+		if b == '\r' && r.crlf && len(record) == 1 && record[0] == "" {
+			continue // Blank CRLF line, distinct from a quoted empty field.
+		}
+		return record, err
 	}
+}
+
+func (r *Reader) readRecord() ([]string, error) {
+	r.crlf = false
 	r.start = r.line
 	r.eof = false
 	r.r.startRecord(r.KeepRecord)
@@ -212,6 +225,13 @@ func (r *Reader) readField(limit int) (value string, end bool, err error) {
 			case '\n':
 				r.line++
 				return r.field.String(), true, nil
+			case '\r':
+				if err := r.checkCRLF(); err != nil {
+					return "", false, err
+				}
+				if r.crlf {
+					return r.field.String(), true, nil
+				}
 			case '"':
 				return "", false, ErrQuote
 			}
@@ -260,10 +280,36 @@ func (r *Reader) readField(limit int) (value string, end bool, err error) {
 		case '\n':
 			r.line++
 			return r.field.String(), true, nil
+		case '\r':
+			if err := r.checkCRLF(); err != nil {
+				return "", false, err
+			}
+			if !r.crlf {
+				return "", false, ErrQuote
+			}
+			return r.field.String(), true, nil
 		default:
 			return "", false, ErrQuote
 		}
 	}
+}
+
+// checkCRLF consumes an LF after an unquoted CR, leaving any other byte
+// for the next read. A bare CR in an unquoted value is data.
+func (r *Reader) checkCRLF() error {
+	b, err := r.r.ReadByte()
+	if err == io.EOF {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if b != '\n' {
+		return r.r.UnreadByte()
+	}
+	r.crlf = true
+	r.line++
+	return nil
 }
 
 // Split parses s as a single record. It fails if s holds more than one.

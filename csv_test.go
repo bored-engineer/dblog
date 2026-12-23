@@ -283,3 +283,19 @@ func TestCSVFirstRecordCutOff(t *testing.T) {
 		}
 	}
 }
+
+func TestCSVRecordLineEndings(t *testing.T) {
+	for _, msg := range []string{strings.Repeat("x", 70000), "a\r\n" + strings.Repeat("x", 70000) + "\r\nb"} {
+		record := fullCSVRecord()
+		record[csvMessage] = msg
+		lf := writeCSV(t, record).String()
+		win := strings.ReplaceAll(lf, "\n", "\r\n")
+		for _, input := range []string{lf + win, win + lf, win + strings.TrimSuffix(win, "\r\n")} {
+			s := NewCSVScanner(strings.NewReader(input))
+			got, err := collect(s)
+			if err != nil || len(got) != 2 || got[0].Message != msg || got[1].Message != msg {
+				t.Errorf("CSV message changed or rejected: rows=%d, error=%v", len(got), err)
+			}
+		}
+	}
+}

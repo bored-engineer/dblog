@@ -53,7 +53,8 @@ type CSVScanner struct {
 	// After a quoting error it resumes at the next physical line.
 	SkipInvalid        bool
 	skipped, startLine int64
-	columns            int // in the last record that ended with a newline
+	columns            int  // in the last record that ended with a newline
+	crlf               bool // line ending of the last terminated record
 	reader             *pgcsv.Reader
 	entry              Entry
 	err                error
@@ -70,7 +71,7 @@ func NewCSVScanner(r io.Reader) *CSVScanner {
 
 // Reset discards buffered data and starts reading from r.
 func (s *CSVScanner) Reset(r io.Reader) {
-	s.reader = pgcsv.NewReader(pgcsv.NormalizeNewlines(stripPreamble(r)))
+	s.reader = pgcsv.NewReader(stripPreamble(r))
 	s.reader.MaxRecordSize = maxRecord
 	// Leave room for future csvlog columns without allocating a string per
 	// separator in arbitrary input.
@@ -80,6 +81,7 @@ func (s *CSVScanner) Reset(r io.Reader) {
 	s.skipped = 0
 	s.startLine = 0
 	s.columns = 0
+	s.crlf = false
 }
 
 // Scan advances to the next record and reports whether one was read.
@@ -105,6 +107,17 @@ func (s *CSVScanner) Scan() bool {
 			return false
 		}
 
+		// Windows text mode adds a CR to every LF, including those in
+		// quoted fields. Only the separator outside quotes identifies
+		// the record's line ending reliably.
+		if !s.reader.AtEOF() {
+			s.crlf = s.reader.CRLF()
+		}
+		if s.crlf {
+			for i, field := range record {
+				record[i] = strings.ReplaceAll(field, "\r\n", "\n")
+			}
+		}
 		var entry *Entry
 		if s.reader.AtEOF() && s.cutOff(len(record)) {
 			err = fmt.Errorf("csvlog record is cut off after %d columns", len(record))
