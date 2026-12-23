@@ -141,7 +141,7 @@ func (s *AuditScanner) readJSONObject() error {
 		case b == ']' && arrays > 0:
 			arrays--
 		case b == '{':
-			if arrays == 0 && !precededByColon(s.buf[:len(s.buf)-1]) && (depth == 1 || s.atJSONRecord()) {
+			if arrays == 0 && !precededByColon(s.buf[:len(s.buf)-1]) {
 				s.held = b
 				return errAuditRecord
 			}
@@ -166,7 +166,7 @@ func precededByColon(buf []byte) bool {
 }
 
 // atJSONRecord reports whether the "{" just read starts a top-level record.
-// Only used outside arrays and object values, or during error recovery.
+// Used during error recovery to find a record following inline garbage.
 func (s *AuditScanner) atJSONRecord() bool {
 	head, _ := s.br.Peek(64)
 	head = bytes.TrimLeft(head, " \t\r\n")
@@ -253,9 +253,13 @@ func (s *AuditScanner) readXMLRecord() error {
 			s.held = b
 			return errAuditRecord
 		case !startTag:
-			const end = "</AUDIT_RECORD>"
-			if n := len(s.buf) - len(end); b == '>' && n >= 0 && strings.EqualFold(string(s.buf[n:]), end) {
-				return nil
+			if b == '>' {
+				// XML permits whitespace before the closing angle bracket.
+				const end = "</AUDIT_RECORD"
+				tag := bytes.TrimRight(s.buf[:len(s.buf)-1], " \t\r\n")
+				if n := len(tag) - len(end); n >= 0 && bytes.EqualFold(tag[n:], []byte(end)) {
+					return nil
+				}
 			}
 		case quote != 0:
 			if b == quote {

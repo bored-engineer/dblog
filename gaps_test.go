@@ -113,3 +113,16 @@ func TestPerconaShortRecords(t *testing.T) {
 		}
 	}
 }
+
+func TestPerconaCSVQuotedNewlines(t *testing.T) {
+	const prefix = `"Query","1_2026-01-01T00:00:00","2026-01-01T00:00:00Z","select","1",0,"`
+	const suffix = `","u","localhost","","",""`
+	query := "SELECT 'a\r\nb\n" + strings.Repeat("x", 70000) + "\r\nc', 'quote \"';"
+	row := prefix + strings.ReplaceAll(query, `"`, `""`) + suffix
+	for _, input := range []string{row, row + "\n", strings.ReplaceAll(row+"\n", "\n", "\r\n")} {
+		got, _, s := scanAudit(input, nil)
+		if s.Err() != nil || len(got) != 1 || got[0].Object != query {
+			t.Errorf("quoted SQL changed, rows=%d, error=%v", len(got), s.Err())
+		}
+	}
+}

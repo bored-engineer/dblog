@@ -55,6 +55,7 @@ func TestAuditFraming(t *testing.T) {
 		{"json status out of range", strings.Replace(jsonRecord, `"status":0`, `"status":9999999999`, 1) + "\n" + jsonRecord, []int64{2}, 1},
 		{"json string status", strings.Replace(jsonRecord, `"status":0`, `"status":"0"`, 1), []int64{1}, 0},
 		{"xml closed", "<?xml version=\"1.0\"?>\n<AUDIT>\n<!-- <AUDIT_RECORD> -->\n" + xmlRecord + "</AUDIT>\n", []int64{4}, 0},
+		{"xml closing whitespace", strings.Replace(xmlRecord, "</AUDIT_RECORD>", "</AUDIT_RECORD \t>", 1) + xmlOldRecord, []int64{1, 6}, 0},
 		{"xml unclosed", "<AUDIT>\n" + xmlRecord + xmlOldRecord, []int64{2, 7}, 0},
 		{"xml concatenated", "<AUDIT>\n" + xmlOldRecord + "</AUDIT>\n<?xml version=\"1.0\"?>\n<AUDIT>\n" + xmlOldRecord + "</AUDIT>", []int64{2, 6}, 0},
 		{"xml cut", "<AUDIT>\n" + xmlRecord[:40] + "\n" + xmlRecord, []int64{5}, 1},
@@ -361,10 +362,12 @@ func TestAuditFirstRecordDoesNotWaitForMoreInput(t *testing.T) {
 
 func TestAuditRecoveryWithReorderedFields(t *testing.T) {
 	const event = `{"class":"general","event":"status","timestamp":"2026-01-01 03:04:05","general_data":{"query":"SELECT 1"}}`
-	input := "{\"broken\":1\n" + event + "\n" + jsonRecord
-	got, lines, s := scanAudit(input, skipInvalid)
-	if s.Err() != nil || s.Skipped() != 1 || len(got) != 2 || lines[0] != 2 || lines[1] != 3 || got[0].Object != "SELECT 1" {
-		t.Fatal(lines, got, s.Skipped(), s.Err())
+	for _, broken := range []string{`{"broken":1`, `{"broken":{"inner":1`} {
+		input := broken + "\n" + event + "\n" + jsonRecord
+		got, lines, s := scanAudit(input, skipInvalid)
+		if s.Err() != nil || s.Skipped() != 1 || len(got) != 2 || lines[0] != 2 || lines[1] != 3 || got[0].Object != "SELECT 1" {
+			t.Fatal(lines, got, s.Skipped(), s.Err())
+		}
 	}
 }
 
@@ -374,6 +377,22 @@ func TestAuditXMLLiteralMarkup(t *testing.T) {
 		got, lines, s := scanAudit(in, nil)
 		if s.Err() != nil || len(got) != 2 || lines[1] != 6 || got[0].Object != sql || got[0].Repaired {
 			t.Errorf("%q: %v %+v %v", sql, lines, got, s.Err())
+		}
+	}
+}
+
+func TestPerconaMultilineLiveRecord(t *testing.T) {
+	const prefix = `"Query","1_2026-01-01T00:00:00","2026-01-01T00:00:00Z","select","1",0,"`
+	const suffix = `","u","localhost","","",""`
+	for _, query := range []string{"SELECT 1\n", "SELECT 1\n+2", "SELECT 1\n\"x\""} {
+		line := prefix + strings.ReplaceAll(query, `"`, `""`) + suffix + "\n"
+		next := strings.NewReader(line)
+		s := NewAuditScanner(io.MultiReader(iotest.OneByteReader(strings.NewReader(line)), next))
+		if !s.Scan() || s.Entry().Object != query || next.Len() != len(line) {
+			t.Errorf("%q: consumed %d bytes past row, err=%v", query, len(line)-next.Len(), s.Err())
+		}
+		if !s.Scan() || s.Line() != 3 || s.Scan() || s.Err() != nil {
+			t.Errorf("second row: line %d err=%v", s.Line(), s.Err())
 		}
 	}
 }

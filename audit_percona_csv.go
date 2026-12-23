@@ -14,6 +14,22 @@ import (
 // match of perconaCSVStart, which therefore always begins a record.
 var perconaCSVStart = regexp.MustCompile(`^"[A-Za-z][A-Za-z ]*","\d+_\d{4}-`)
 
+// atPerconaCSVRecord looks ahead only within the next physical line.
+// A fixed-size Peek can block on a live file after a short final field.
+func (s *AuditScanner) atPerconaCSVRecord() bool {
+	for n := 1; ; {
+		head, err := s.br.Peek(n)
+		if len(head) == 0 || head[0] != '"' {
+			return false
+		}
+		head, _ = s.br.Peek(min(64, s.br.Buffered()))
+		if err != nil || len(head) == 64 || bytes.IndexByte(head, '\n') >= 0 {
+			return perconaCSVStart.Match(head)
+		}
+		n = len(head) + 1
+	}
+}
+
 // nextPerconaCSV reads one record.
 func (s *AuditScanner) nextPerconaCSV() (int64, error) {
 	b, err := s.readByte()
@@ -44,7 +60,7 @@ func (s *AuditScanner) nextPerconaCSV() (int64, error) {
 				return line, nil
 			}
 			// A record that was cut short must not absorb the next one.
-			if head, _ := s.br.Peek(64); perconaCSVStart.Match(head) {
+			if s.atPerconaCSVRecord() {
 				return line, errAuditRecord
 			}
 		}
@@ -69,7 +85,7 @@ func (s *AuditScanner) skipPerconaCSV() error {
 			return err
 		}
 		if b == '\n' {
-			if head, _ := s.br.Peek(64); perconaCSVStart.Match(head) {
+			if s.atPerconaCSVRecord() {
 				return errAuditRecord
 			}
 		}
@@ -95,9 +111,17 @@ func (s *AuditScanner) parsePerconaCSV(raw []byte, loc *time.Location) (AuditEnt
 			}
 		}
 	}
+	// nextPerconaCSV consumes the final LF. A trailing CR marks a
+	// Windows record, where encoding/csv's CRLF conversion is wanted.
+	// Otherwise protect CRs inside quoted SQL from that conversion.
+	if bytes.HasSuffix(raw, []byte("\r")) {
+		raw = raw[:len(raw)-1]
+	} else if bytes.Contains(raw, []byte("\r\n")) {
+		raw = bytes.ReplaceAll(raw, []byte("\r\n"), []byte("\r\r\n"))
+	}
 	// Reuse the 4 KiB input buffer between records. Release the backing
 	// record after decoding so an unusually large query is not retained.
-	s.csvBuffer.Reset(bytes.NewReader(bytes.TrimRight(raw, "\r\n")))
+	s.csvBuffer.Reset(bytes.NewReader(raw))
 	defer s.csvBuffer.Reset(nil)
 	r := csv.NewReader(&s.csvBuffer)
 	r.FieldsPerRecord = -1
