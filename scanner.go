@@ -110,7 +110,7 @@ var (
 	generalStart = regexp.MustCompile(`^` + anyStamp + `\s+(\d+)\s+([^\t]+)(?:\t(.*))?$`)
 	// MySQL/MariaDB always write a tab after Command (even for Quit); requiring it avoids splitting tab-indented SQL.
 	generalRepeat = regexp.MustCompile(`^(\t\t)[ ]*(\d+) +([^\t]+)\t(.*)$`)
-	shortSlow     = regexp.MustCompile(`^# Query_time: +[0-9.]+ +Lock_time: +[0-9.]+ +Rows_sent: +[0-9]+ +Rows_examined: +[0-9]+(?: |$)`)
+	shortSlow     = regexp.MustCompile(`^# Query_time: +[0-9]+(?:\.[0-9]+)? +Lock_time: +[0-9]+(?:\.[0-9]+)? +Rows_sent: +[0-9]+ +Rows_examined: +[0-9]+(?: |$)`)
 	slowStart     = regexp.MustCompile(`^# Time:\s+` + anyStamp + `\s*$`)
 	// The general and slow logs repeat this banner after every server restart.
 	banner         = regexp.MustCompile(`^.+, Version: .+ started with:$`)
@@ -498,7 +498,7 @@ func yesNo(v string) *bool {
 
 func micros(v string) *int64 {
 	// ParseDuration would accept units, signs and exponents MySQL never writes.
-	if v == "" || strings.Trim(v, "0123456789.") != "" {
+	if v == "" || v[0] == '.' || v[len(v)-1] == '.' || strings.Trim(v, "0123456789.") != "" {
 		return nil
 	}
 	d, err := time.ParseDuration(v + "s")
@@ -613,11 +613,14 @@ func parseSlowSet(line string) (ts time.Time, hasTS bool, ok bool) {
 	if !ok || body == "" {
 		return time.Time{}, false, false
 	}
+	// Repeated assignments belong to SQL, not a generated header.
+	seen := make(map[string]bool, 4)
 	for part := range strings.SplitSeq(body, ",") {
 		key, val, found := strings.Cut(part, "=")
-		if !found {
+		if !found || seen[key] {
 			return time.Time{}, false, false
 		}
+		seen[key] = true
 		switch key {
 		case "timestamp":
 			t, valid := parseEpochTimestamp(val)
@@ -648,8 +651,8 @@ func parseSlowSet(line string) (ts time.Time, hasTS bool, ok bool) {
 
 func parseEpochTimestamp(val string) (time.Time, bool) {
 	secStr, fracStr, hasFrac := strings.Cut(val, ".")
-	sec, err := strconv.ParseInt(secStr, 10, 64)
-	if err != nil || sec < 0 || secStr == "" || secStr[0] == '+' {
+	sec, err := strconv.ParseUint(secStr, 10, 63)
+	if err != nil {
 		return time.Time{}, false
 	}
 	var nsec int64
@@ -667,7 +670,7 @@ func parseEpochTimestamp(val string) (time.Time, bool) {
 			nsec *= 10
 		}
 	}
-	t := time.Unix(sec, nsec).UTC()
+	t := time.Unix(int64(sec), nsec).UTC()
 	if !validYear(t) {
 		return time.Time{}, true
 	}

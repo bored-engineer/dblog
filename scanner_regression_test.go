@@ -176,3 +176,23 @@ func TestSyslogTimeGap(t *testing.T) {
 		t.Errorf("previous year: %v %v", ts, ok)
 	}
 }
+
+func TestMalformedSlowHeaders(t *testing.T) {
+	const header = "# Query_time: 1.000000  Lock_time: 0.000000 Rows_sent: 1  Rows_examined: 2\n"
+	for _, v := range []string{"...", "1.2.3", "1.", ".1"} {
+		sql := "SELECT 1\n# Query_time: " + v + " Lock_time: 0 Rows_sent: 1 Rows_examined: 2\n+ 2;"
+		rows, _, s := scanAll(t, SlowLog, header+"SET timestamp=1;\n"+sql+"\n"+header+"SET timestamp=2;\nSELECT 3;\n")
+		if s.Err() != nil || len(rows) != 2 || rows[0].Message != sql || rows[1].Message != "SELECT 3;" {
+			t.Errorf("split SQL at %q: %d rows, %v", v, len(rows), s.Err())
+		}
+		if micros(v) != nil {
+			t.Errorf("accepted duration %q", v)
+		}
+	}
+	for _, sql := range []string{"SET timestamp=-0.5;", "SET timestamp=1,timestamp=2;", "SET insert_id=1,insert_id=2,timestamp=3;"} {
+		rows, _, s := scanAll(t, SlowLog, header+sql+"\n")
+		if s.Err() != nil || len(rows) != 1 || rows[0].Message != sql || !rows[0].Timestamp.IsZero() {
+			t.Errorf("consumed SQL %q: %+v, %v", sql, rows, s.Err())
+		}
+	}
+}
