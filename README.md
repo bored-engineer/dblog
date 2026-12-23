@@ -14,10 +14,10 @@ Convert database server logs to Zstandard-compressed Parquet. The command you ch
 Requires Go 1.26.3 or later.
 
 ```sh
-go install github.com/bored-engineer/dblog/cmd/dblog@latest
+go install github.com/bored-engineer/dblog@latest
 ```
 
-To build from a checkout, run `go build ./cmd/dblog`. To verify a GitHub release archive's build provenance, run `gh attestation verify <archive> --repo bored-engineer/dblog`.
+To build from a checkout, run `go build .`. To verify a GitHub release archive's build provenance, run `gh attestation verify <archive> --repo bored-engineer/dblog`.
 
 ## Usage
 

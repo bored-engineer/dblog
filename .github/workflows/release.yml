@@ -55,7 +55,7 @@ jobs:
               -trimpath \
               -ldflags="-s -w -X github.com/bored-engineer/dblog/internal/buildinfo.Version=${TAG}" \
               -o "$stage/$bin" \
-              ./cmd/dblog
+              .
             cp LICENSE README.md "$stage/"
             base="dblog_${TAG}_${os}_${arch}"
             if [ "$os" = "windows" ]; then
