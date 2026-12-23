@@ -1,0 +1,2 @@
+go test fuzz v1
+string("eventtime,,,,,stAtement\n0001-01-01 00:00:00.00,0000,0,00,0,\"0000\"")

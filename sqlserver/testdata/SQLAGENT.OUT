@@ -1,0 +1,5 @@
+2026-07-18 14:23:10 - ? [100] Microsoft SQLServerAgent version 16.0.4135.4 (X64 unicode retail build) : Process ID 1842
+2026-07-18 14:23:10 - ? [495] The SQL Server Agent startup service account is NT SERVICE\SQLSERVERAGENT.
+2026-07-18 14:23:11 - ! [298] SQLServer Error: 15404, Could not obtain information about Windows NT group/user 'CONTOSO\svc_job', error code 0x5. [SQLSTATE 42000] (ConnIsLoginSysAdmin)
+2026-07-18 14:23:12 - + [396] An idle CPU condition has not been defined - OnIdle job schedules will have no effect
+2026-07-18 14:25:00 - ? [098] SQLServerAgent terminated (normally)

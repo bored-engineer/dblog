@@ -1,0 +1,19 @@
+2026-07-18 14:23:01.45 Server      Microsoft SQL Server 2022 (RTM-CU14) (KB5038325) - 16.0.4135.4 (X64)
+	Jul 10 2024 14:02:19
+	Copyright (c) 2022 Microsoft Corporation.
+	Developer Edition (64-bit) on Linux (Ubuntu 22.04.4 LTS) <X64>
+2026-07-18 14:23:01.46 Server      UTC adjustment: 0:00
+2026-07-18 14:23:01.47 Server      (c) Microsoft Corporation.
+2026-07-18 14:23:01.48 Server      Logging SQL Server messages in file '/var/opt/mssql/log/errorlog'.
+2026-07-18 14:23:01.90 spid9s      Starting up database 'master'.
+2026-07-18 14:23:02.15 spid14s     Starting up database 'shop'.
+2026-07-18 14:23:03.40 spid14s     Recovery completed for database shop (database ID 5) in 1 second(s) (analysis 18 ms, redo 640 ms, undo 342 ms.) This is an informational message only. No user action is required.
+2026-07-18 14:23:04.00 Server      SQL Server is now ready for client connections. This is an informational message; no user action is required.
+2026-07-18 14:23:05.12 Logon       Error: 18456, Severity: 14, State: 8.
+2026-07-18 14:23:05.12 Logon       Login failed for user 'sa'. Reason: Password did not match that for the login provided. [CLIENT: 10.0.0.5]
+2026-07-18 14:23:06.00 Logon       Login succeeded for user 'app'. Connection made using SQL Server authentication. [CLIENT: 10.0.0.8]
+2026-07-18 14:24:10.04 spid52      Error: 1205, Severity: 13, State: 51.
+2026-07-18 14:24:10.04 spid52      Transaction (Process ID 52) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+2026-07-18 14:25:00.21 spid55      BACKUP DATABASE successfully processed 482 pages in 0.214 seconds (17.593 MB/sec).
+2026-07-18 14:25:00.22 Backup      Database backed up. Database: shop, creation date(time): 2026/01/15(09:12:33), pages dumped: 482, first LSN: 37:416:37, last LSN: 37:448:1, number of dump devices: 1, device information: (FILE=1, TYPE=DISK: {'/var/opt/mssql/backup/shop.bak'}). This is an informational message only. No user action is required.
+2026-07-18 14:26:15.00 spid17s     SQL Server has encountered 3 occurrence(s) of I/O requests taking longer than 15 seconds to complete on file [/var/opt/mssql/data/shop.mdf] in database id 5. The OS file handle is 0x0000000000000A14. The offset of the latest long I/O is: 0x0000000012340000. The duration of the latest long I/O is: 18420 ms.

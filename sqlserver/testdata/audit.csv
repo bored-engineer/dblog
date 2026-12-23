@@ -1,0 +1,4 @@
+event_time,sequence_number,action_id,succeeded,session_id,server_principal_name,database_principal_name,server_instance_name,database_name,schema_name,object_name,statement,additional_information,client_ip,application_name,duration_milliseconds,response_rows,affected_rows,connection_id,transaction_id
+2026-07-18 14:23:05.1200000,1,"LGIF",0,51,sa,,SQL01,master,,,,"<action_info xmlns=""http://schemas.microsoft.com/sqlserver/2008/sqlaudit_data""><error>18456</error><state>8</state></action_info>",10.0.0.5,sqlcmd,0,0,0,550e8400-e29b-41d4-a716-446655440000,0
+2026-07-18 14:23:07.4500000,1,"SL  ",1,52,app,app,SQL01,shop,dbo,orders,"SELECT id, total
+FROM dbo.orders WHERE id = 42",,10.0.0.8,ShopService,12,1,1,550e8400-e29b-41d4-a716-446655440001,94812

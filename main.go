@@ -11,6 +11,7 @@ import (
 
 	"github.com/bored-engineer/dblog/internal/buildinfo"
 	"github.com/bored-engineer/dblog/internal/cli"
+	"github.com/bored-engineer/dblog/internal/msconvert"
 	"github.com/bored-engineer/dblog/internal/myconvert"
 	"github.com/bored-engineer/dblog/internal/pgconvert"
 	"github.com/spf13/cobra"
@@ -33,6 +34,6 @@ func newCommand() *cobra.Command {
 		Version: fmt.Sprintf("%s (%s)", buildinfo.Version, buildinfo.Revision),
 	}
 	cmd.SetVersionTemplate("{{.Name}} {{.Version}}\n")
-	cmd.AddCommand(pgconvert.NewCommand(), myconvert.NewCommand())
+	cmd.AddCommand(pgconvert.NewCommand(), myconvert.NewCommand(), msconvert.NewCommand())
 	return cmd
 }

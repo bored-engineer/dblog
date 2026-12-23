@@ -1,0 +1,2 @@
+go test fuzz v1
+string("Login succeeded for user ''. Connection made using authentication.[CLIENT:0]")

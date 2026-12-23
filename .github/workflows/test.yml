@@ -42,7 +42,7 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: |
           go tool cover -func=coverage.out | tail -n 1 | tee -a "$GITHUB_STEP_SUMMARY"
-          go test -run '^$' -bench . -benchtime 10x ./postgres ./mariadb
+          go test -run '^$' -bench . -benchtime 10x ./postgres ./mariadb ./sqlserver
       - name: Fuzz
         if: matrix.os == 'ubuntu-latest'
         run: |
@@ -52,7 +52,14 @@ jobs:
           for target in ParseAudit AuditScanner Scanner CloudScanner; do
             go test -run '^$' -fuzz "^Fuzz${target}$" -fuzztime 30s ./mariadb
           done
+          for target in Scanner AuditScanner CloudScanner; do
+            go test -run '^$' -fuzz "^Fuzz${target}$" -fuzztime 30s ./sqlserver
+          done
           go test -run '^$' -fuzz '^FuzzInput$' -fuzztime 30s ./internal/myconvert
+          go test -run '^$' -fuzz '^FuzzInput$' -fuzztime 30s ./internal/msconvert
+          go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 30s ./sqlserver/logon
+          go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 30s ./sqlserver/backup
+          go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 30s ./sqlserver/event
           go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 30s ./postgres/pgaudit
           go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 30s ./postgres/autoexplain
           go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 30s ./postgres/statement
