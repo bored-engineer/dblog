@@ -85,11 +85,14 @@ ORDER BY event.duration_us DESC;
 - `--skip-invalid` — skip and count malformed records, lines over 64 MiB, and text lines with invalid timestamps; also accept files where most records do not match the `log_line_prefix`, which otherwise fail
 - `--remove-source` — remove completely converted files with a rotation or compression suffix such as `.1`, `.old`, `-20260718` or `.gz`. The converter keeps symbolic links, changed inputs, and sources with skipped lines or repaired Unicode.
 - `--remove-active` — with `--remove-source`, also allow removal of files without those suffixes, including `postgresql-2026-07-18.log`. A date before the extension can still name the current log.
+- `--keep-replaced` — preserve outputs whose source was rotated away or rewritten (see below)
 - `--force` — rebuild existing outputs
 - `--dry-run` — list planned outputs and ignored files without converting
 - `--version` — print the version
 
-Reruns skip files whose SHA-256 digest and conversion flags match the existing Parquet footer. Before deleting a source, `--remove-source` always rebuilds the output because a matching footer cannot prove that the data pages are intact. If a new log later reuses that filename, the converter protects the previous archive. This protection also applies to `stdin.postgres.parquet` when a later pipe supplies different data. Rebuilding from identical input with different flags keeps the archive protected. If the rebuild would skip records or replace malformed Unicode in a previously complete archive, the converter keeps the existing archive. Choose another `--out` directory or use `--force` to replace it.
+Reruns skip files whose SHA-256 digest and conversion flags match the existing Parquet footer. Before deleting a source, `--remove-source` always rebuilds the output because a matching footer cannot prove that the data pages are intact. When rebuilding a complete protected archive from the same or an extended source, the converter keeps the existing archive if the new conversion would skip records or replace malformed Unicode; choose another `--out` directory or use `--force` to replace it.
+
+By default an output mirrors the file now at its source path, so when numbered rotation renames logs, the outputs follow. With `--keep-replaced`, `--remove-source` or stdin, an output whose source no longer starts with the bytes it was converted from is first preserved under a name that includes that source's digest, such as `postgresql.log.1.0123456789ab.postgres.parquet`. Outputs written with `--remove-source` or from stdin are preserved this way on later runs whatever their flags. If the archive path already exists, conversion stops unless it holds an identical copy. Globs like `*.postgres.parquet` include the preserved files.
 
 In auto mode, `--remove-source` keeps JSON files if any record lacks a positive `pid` or a nonempty `error_severity`. Use `--format json` for known PostgreSQL logs to override this check.
 

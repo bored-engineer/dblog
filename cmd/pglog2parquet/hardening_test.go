@@ -2,8 +2,10 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -267,15 +269,20 @@ func TestRemovalRebuildsAndProtectsArchive(t *testing.T) {
 	if rows := read(t, path); len(rows) != 1 || rows[0].Message != "hello" {
 		t.Fatalf("%+v", rows)
 	}
-	put(t, path, textLine+textLine)
-	for _, args := range [][]string{{path}, {"--remove-source", path}} {
-		if code, _, errOut := runMain(args...); code != 1 || !strings.Contains(errOut, "--force") || !exists(path) || len(read(t, path)) != 1 {
-			t.Fatalf("exit=%d err=%q", code, errOut)
-		}
+	// Appending to the same prefix updates in place without creating an archive.
+	appended := textLine + textLine
+	put(t, path, appended)
+	if code, out, errOut := runMain(path); code != 0 || strings.Contains(out, "preserved") || len(read(t, path)) != 2 {
+		t.Fatalf("append: exit=%d out=%q err=%q", code, out, errOut)
 	}
-	if code, _, errOut := runMain("--force", path); code != 0 || len(read(t, path)) != 2 {
-		t.Fatalf("exit=%d err=%q", code, errOut)
+	// Replacing with different content preserves the previous archive under its digest.
+	const replaced = "2026-07-18 03:10:57 UTC::@:[2]:LOG:  rotated\n"
+	put(t, path, replaced)
+	archive := fmt.Sprintf("%s.%.6x%s", path, sha256.Sum256([]byte(appended)), outputSuffix)
+	if code, out, errOut := runMain(path); code != 0 || !strings.Contains(out, "preserved previous output as "+archive) || len(read(t, path)) != 1 {
+		t.Fatalf("replace: exit=%d out=%q err=%q", code, out, errOut)
 	}
+	verifyFooter(t, archive, []byte(appended))
 }
 
 func TestArchiveProtectionSurvivesRebuild(t *testing.T) {
@@ -288,10 +295,13 @@ func TestArchiveProtectionSurvivesRebuild(t *testing.T) {
 	if code, _, msg := runMain("--keep-message", path); code != 0 {
 		t.Fatal(msg)
 	}
-	put(t, path, textLine+textLine)
-	if code, _, msg := runMain(path); code != 1 || !strings.Contains(msg, "--force") || len(read(t, path)) != 1 {
-		t.Fatalf("exit=%d err=%s", code, msg)
+	const other = "2026-07-18 03:10:57 UTC::@:[2]:LOG:  different\n"
+	put(t, path, other)
+	archive := fmt.Sprintf("%s.%.6x%s", path, sha256.Sum256([]byte(textLine)), outputSuffix)
+	if code, out, msg := runMain(path); code != 0 || !strings.Contains(out, "preserved previous output as "+archive) || len(read(t, path)) != 1 {
+		t.Fatalf("exit=%d out=%q err=%s", code, out, msg)
 	}
+	verifyFooter(t, archive, []byte(textLine))
 }
 
 func TestArchiveRejectsPartialRebuild(t *testing.T) {
@@ -323,5 +333,76 @@ func TestDirectorySyncFailureKeepsSource(t *testing.T) {
 	}
 	if got, err := os.ReadFile(path); err != nil || string(got) != textLine {
 		t.Fatal(string(got), err)
+	}
+}
+
+func TestKeepReplacedAndArchiveCollisions(t *testing.T) {
+	const first = "2026-07-18 03:10:56 UTC::@:[1]:LOG:  first\n"
+	const second = "2026-07-18 03:10:57 UTC::@:[2]:LOG:  second\n"
+
+	// --keep-replaced preserves replaced outputs even without --remove-source.
+	path := filepath.Join(t.TempDir(), "db.log")
+	put(t, path, first)
+	if code, _, errOut := runMain("--keep-replaced", path); code != 0 {
+		t.Fatal(errOut)
+	}
+	put(t, path, second)
+	archive := fmt.Sprintf("%s.%.6x%s", path, sha256.Sum256([]byte(first)), outputSuffix)
+	if code, out, errOut := runMain("--keep-replaced", path); code != 0 || !strings.Contains(out, "preserved previous output as "+archive) {
+		t.Fatalf("exit=%d out=%q err=%q", code, out, errOut)
+	}
+	verifyFooter(t, archive, []byte(first))
+	verifyFooter(t, path+outputSuffix, []byte(second))
+
+	// Archive path collision must fail cleanly for both hard links and copy fallback.
+	defer func() { link = os.Link }()
+	for _, fallback := range []bool{false, true} {
+		if fallback {
+			link = func(string, string) error { return errors.ErrUnsupported }
+		}
+		p := filepath.Join(t.TempDir(), "db.log.1")
+		put(t, p, first)
+		if code, _, errOut := runMain("--remove-source", p); code != 0 {
+			t.Fatal(errOut)
+		}
+		arch := fmt.Sprintf("%s.%.6x%s", p, sha256.Sum256([]byte(first)), outputSuffix)
+		put(t, arch, "unrelated")
+		put(t, p, second)
+		if code, _, errOut := runMain("--remove-source", p); code != 1 || !strings.Contains(errOut, fs.ErrExist.Error()) {
+			t.Fatalf("fallback=%v exit=%d err=%q", fallback, code, errOut)
+		}
+		if got, err := os.ReadFile(arch); err != nil || string(got) != "unrelated" {
+			t.Fatalf("overwrote colliding archive: %q %v", got, err)
+		}
+		if !exists(p) {
+			t.Fatal("removed source after archive collision")
+		}
+		verifyFooter(t, p+outputSuffix, []byte(first))
+		if err := os.Remove(arch); err != nil {
+			t.Fatal(err)
+		}
+		if code, _, errOut := runMain("--remove-source", p); code != 0 || exists(p) {
+			t.Fatalf("fallback=%v retry exit=%d err=%q", fallback, code, errOut)
+		}
+		verifyFooter(t, arch, []byte(first))
+		verifyFooter(t, p+outputSuffix, []byte(second))
+	}
+
+	// Sync failure after archive creation must keep original output and source.
+	p := filepath.Join(t.TempDir(), "db.log.1")
+	put(t, p, first)
+	if code, _, errOut := runMain("--remove-source", p); code != 0 {
+		t.Fatal(errOut)
+	}
+	put(t, p, second)
+	defer func() { syncDir = syncDirectory }()
+	syncDir = func(string) error { return errors.New("archive sync failed") }
+	var stdout, stderr bytes.Buffer
+	if code := realMain([]string{"--remove-source", p}, &stdout, &stderr); code != 1 || !strings.Contains(stderr.String(), "archive sync failed") {
+		t.Fatalf("exit=%d stdout=%s stderr=%s", code, stdout.String(), stderr.String())
+	}
+	verifyFooter(t, p+outputSuffix, []byte(first))
+	if !exists(p) {
+		t.Fatal("removed source after archive sync failure")
 	}
 }

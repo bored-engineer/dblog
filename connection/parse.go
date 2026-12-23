@@ -116,7 +116,7 @@ func Parse(pg pglog.Entry) (Entry, bool) {
 }
 
 var (
-	authFailedRE = regexp.MustCompile(`(?s)^(?:"?([A-Za-z]+)"?(?: bearer)? )?authentication failed for user "(.*)"(: host rejected|: invalid authentication method)?$`)
+	authFailedRE = regexp.MustCompile(`(?s)^(?:"?([A-Za-z]+)"?(?: bearer)? )?authentication failed for user "(.*)"(: host rejected|: invalid authentication method|: client certificate contains no user name|: unable to retrieve subject DN)?$`)
 	hbaRE        = regexp.MustCompile(`(?s)^(no pg_hba\.conf entry for|pg_hba\.conf rejects)(?: replication)?(?: connection (?:for|from))? host "([^"]*)", user "(.*?)"(?:, database "(.*)")?, [^"]*$`)
 	unknownRE    = regexp.MustCompile(`(?s)^(role|database) "(.*)" does not exist$`)
 	noLoginRE    = regexp.MustCompile(`(?s)^role "(.*)" is not permitted to log in$`)
@@ -249,7 +249,7 @@ func parseAuthenticated(e Entry, rest string) (Entry, bool) {
 // Match the full suffixes written by PerformAuthentication in postinit.c.
 // PostgreSQL 13, for example, does not include delegated_credentials.
 var (
-	sslRE = regexp.MustCompile(`^protocol=([^, ]+), cipher=([^, ]+), bits=([0-9]+)\)$`)
+	sslRE = regexp.MustCompile(`^protocol=([^, ]+), cipher=([^, ]+), bits=([0-9]+)(?:, compression=(?:on|off))?\)$`)
 	gssRE = regexp.MustCompile(`(?s)^authenticated=(yes|no), encrypted=(yes|no)(?:, delegated_credentials=(yes|no))?(?:, principal=(.*))?\)$`)
 )
 

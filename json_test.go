@@ -189,4 +189,13 @@ func TestJSONScannerAdjacentLargeRecords(t *testing.T) {
 	if e.User != "" || e.Pid != 0 {
 		t.Fatalf("expected null overwrite to clear fields: %+v", e)
 	}
+	for _, field := range []string{"pid", "line_num", "internal_position", "cursor_position", "file_line_num", "leader_pid"} {
+		raw := `{"timestamp":"2026-07-18 03:10:56.000 UTC","` + field + `":-1}`
+		if err := e.UnmarshalJSON([]byte(raw)); err == nil {
+			t.Errorf("accepted negative %s", field)
+		}
+	}
+	if err := e.UnmarshalJSON([]byte(`{"timestamp":"2026-07-18 03:10:56.000 UTC","query_id":-42}`)); err != nil || e.QueryID != -42 {
+		t.Errorf("rejected negative query_id: %+v err=%v", e, err)
+	}
 }

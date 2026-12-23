@@ -76,7 +76,12 @@ func NewTextScanner(r io.Reader) *TextScanner {
 
 // Reset discards buffered data and starts reading from r.
 func (s *TextScanner) Reset(r io.Reader) {
-	s.reader = bufio.NewReaderSize(pgcsv.NormalizeNewlines(stripPreamble(r)), 64*1024)
+	s.resetRaw(pgcsv.NormalizeNewlines(stripPreamble(r)))
+}
+
+// resetRaw resets s directly over an already-normalized LF stream (used by SyslogScanner).
+func (s *TextScanner) resetRaw(r io.Reader) {
+	s.reader = bufio.NewReaderSize(r, 64*1024)
 	s.lineBuf = s.lineBuf[:0]
 	s.pending = nil
 	s.field = nil
@@ -131,8 +136,8 @@ func (s *TextScanner) Scan() bool {
 			}
 		}
 		if err == errLineTooLong {
-			// An oversized continuation invalidates the whole entry.
-			if len(raw) > 0 && raw[0] == '\t' && s.field != nil {
+			// An oversized continuation or auxiliary line invalidates the whole entry.
+			if (len(raw) > 0 && raw[0] == '\t' && s.field != nil) || s.isPendingAuxiliary(raw) {
 				s.dropPending()
 			} else if s.SkipInvalid {
 				s.skipped++
@@ -248,6 +253,21 @@ func (s *TextScanner) dropPending() {
 	s.skipped += s.line - s.pendingLine + 1
 	s.pending = nil
 	s.flush()
+}
+
+// isPendingAuxiliary reports whether the truncated beginning of an oversized
+// line is an auxiliary line (such as DETAIL or STATEMENT) belonging to pending.
+func (s *TextScanner) isPendingAuxiliary(raw []byte) bool {
+	p := s.pending
+	if p == nil || (s.physical != nil && s.pendingPhysical != s.currentPhysical) {
+		return false
+	}
+	head := string(raw[:min(len(raw), 4096)])
+	aux, err := parseTextOrInterleaved(head, s.prefix, s.Location)
+	if err != nil || aux == nil || !isAuxiliary(aux.ErrorSeverity) {
+		return false
+	}
+	return p.Pid == aux.Pid && p.SessionID == aux.SessionID
 }
 
 // trimCurlPrefix strips one or more two-byte libcurl verbose trace prefixes

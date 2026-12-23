@@ -19,6 +19,8 @@ func TestParseFailed(t *testing.T) {
 		{`"trust" authentication failed for user "a"`, `Connection matched pg_hba.conf line 3: "x"`,
 			Entry{FailureReason: FailureAuthentication, AuthMethod: "trust", User: "a", HBAFile: "pg_hba.conf", HBALine: 3}},
 		{`OAuth bearer authentication failed for user "a"`, "", Entry{FailureReason: FailureAuthentication, AuthMethod: "oauth", User: "a"}},
+		{`certificate authentication failed for user "alice": client certificate contains no user name`, "", Entry{FailureReason: FailureAuthentication, AuthMethod: "certificate", User: "alice"}},
+		{`certificate authentication failed for user "alice": unable to retrieve subject DN`, "", Entry{FailureReason: FailureAuthentication, AuthMethod: "certificate", User: "alice"}},
 		{`authentication failed for user "a": host rejected`, "", Entry{FailureReason: FailureHBARejected, User: "a"}},
 		{`no pg_hba.conf entry for host "::1", user "a", database "d", SSL off`, "", Entry{FailureReason: FailureNoHBAEntry, User: "a", Dbname: "d", RemoteHost: "::1"}},
 		{`no pg_hba.conf entry for replication connection from host "::1", user "a", no encryption`, "", Entry{FailureReason: FailureNoHBAEntry, User: "a", RemoteHost: "::1"}},

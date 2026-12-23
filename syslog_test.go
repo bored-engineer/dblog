@@ -204,3 +204,39 @@ func TestSyslogEscapeDetection(t *testing.T) {
 		}
 	}
 }
+
+func TestSyslogRFC5424(t *testing.T) {
+	const log = `<134>1 2026-07-18T03:10:56.123456Z db1 postgres 8 - - [1-1] 2026-07-18 03:10:56.123 UTC [8] ERROR:  boom
+<134>1 2026-07-18T03:10:56.123456Z db1 postgres 8 - [meta k="a\]b"] [1-2] 2026-07-18 03:10:56.123 UTC [8] DETAIL:  details
+<134>1 2026-07-18T03:10:57.000000Z db1 sshd 1 - - Accepted publickey
+<134>1 2026-07-18T03:10:58.000000Z db1 postgres 8 - - [2] 2026-07-18 03:10:58 UTC [8] LOG:  done
+`
+	s := NewSyslogScanner(strings.NewReader(log))
+	got, err := collect(s)
+	if err != nil || len(got) != 2 || s.Skipped() != 1 {
+		t.Fatalf("got %+v skipped=%d err=%v", got, s.Skipped(), err)
+	}
+	if got[0].Message != "boom" || got[0].Detail != "details" || got[1].Message != "done" {
+		t.Errorf("unexpected entries: %+v", got)
+	}
+}
+
+func TestSyslogPreservesTrailingCRAndStopsOnError(t *testing.T) {
+	const head = "Jul 18 03:10:56 db1 postgres[8]: "
+	const prefix = "2026-07-18 03:10:56 UTC [8] LOG:  "
+	// #015 at the end of a message must remain a literal CR, not be stripped as CRLF.
+	log := head + "[1-1] " + prefix + "first#015\n" + head + "[1-2] #011second#015\n"
+	got, err := collect(NewSyslogScanner(strings.NewReader(log)))
+	if err != nil || len(got) != 1 || got[0].Message != "first\r\nsecond\r" {
+		t.Fatalf("got %+v err=%v", got, err)
+	}
+
+	// On a fatal framing error, an open group from another PID must not be flushed.
+	const broken = "Jul 18 03:10:56 db1 postgres[1]: [1-1] 2026-07-18 03:10:56 UTC [1] LOG:  open\n" +
+		"Jul 18 03:10:56 db1 postgres[2]: [1-1] 2026-07-18 03:10:56 UTC [2] LOG:  other\n" +
+		"Jul 18 03:10:56 db1 postgres[2]: [1-3] gap\n"
+	got, err = collect(NewSyslogScanner(strings.NewReader(broken)))
+	if err == nil || len(got) != 0 {
+		t.Fatalf("expected error without flushing open groups, got %+v err=%v", got, err)
+	}
+}

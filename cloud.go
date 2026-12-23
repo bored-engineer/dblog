@@ -276,16 +276,24 @@ func parsePrefixed(line string, prefix *compiledPrefix, loc *time.Location) (*En
 // differ in whether they keep the tab that starts a continuation line. It
 // returns nil if the text does not start with a known prefix.
 func parseTextPayload(text string, prefix *compiledPrefix, loc *time.Location) (*Entry, error) {
-	first, rest, _ := strings.Cut(strings.TrimRight(text, "\r\n"), "\n")
-	e, err := parseTextOrInterleaved(strings.TrimSuffix(first, "\r"), prefix, loc)
+	if trimmed, ok := strings.CutSuffix(text, "\n"); ok {
+		text = strings.TrimSuffix(trimmed, "\r")
+	}
+	first, rest, hasNL := strings.Cut(text, "\n")
+	if hasNL {
+		first = strings.TrimSuffix(first, "\r")
+	}
+	e, err := parseTextOrInterleaved(first, prefix, loc)
 	if e == nil || err != nil {
 		return nil, err
 	}
 	s := TextScanner{pending: e, field: &e.Message}
-	for rest != "" {
+	for hasNL {
 		var line string
-		line, rest, _ = strings.Cut(rest, "\n")
-		line = strings.TrimSuffix(line, "\r")
+		line, rest, hasNL = strings.Cut(rest, "\n")
+		if hasNL {
+			line = strings.TrimSuffix(line, "\r")
+		}
 		aux, err := parsePrefixed(line, prefix, loc)
 		if err == nil && aux != nil {
 			if ok, err := s.fold(aux, len(line)); err != nil {

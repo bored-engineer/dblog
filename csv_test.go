@@ -207,6 +207,24 @@ func TestCSVScanner(t *testing.T) {
 			}
 		})
 	}
+	for _, tc := range []struct {
+		name string
+		col  int
+	}{
+		{"process_id", csvProcessID},
+		{"session_line_num", csvSessionLineNum},
+		{"internal_query_pos", csvInternalQueryPos},
+		{"query_pos", csvQueryPos},
+		{"leader_pid", csvLeaderPID},
+	} {
+		t.Run("negative "+tc.name+" returns error", func(t *testing.T) {
+			record := fullCSVRecord()
+			record[tc.col] = "-1"
+			if _, err := collect(NewCSVScanner(writeCSV(t, record))); err == nil {
+				t.Fatalf("accepted negative %s", tc.name)
+			}
+		})
+	}
 }
 
 func TestParseConnectionFrom(t *testing.T) {

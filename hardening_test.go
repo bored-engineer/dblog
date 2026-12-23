@@ -169,3 +169,28 @@ func TestAlternatingFields(t *testing.T) {
 		t.Fatalf("got %d entries err %v", len(got), err)
 	}
 }
+
+func TestOversizedAuxiliaryDropsPending(t *testing.T) {
+	old := maxRecord
+	maxRecord = 200
+	defer func() { maxRecord = old }()
+
+	const head = "2026-07-18 03:10:56 UTC [1] "
+	in := head + "ERROR:  boom\n" +
+		head + "STATEMENT:  SELECT '" + strings.Repeat("x", 300) + "'\n" +
+		head + "LOG:  after\n"
+
+	// Without SkipInvalid, the incomplete ERROR must not be emitted before the error.
+	got, err := collect(NewTextScanner(strings.NewReader(in)))
+	if err == nil || len(got) != 0 {
+		t.Fatalf("strict: got %+v err=%v", got, err)
+	}
+
+	// With SkipInvalid, the damaged entry (both lines) is dropped and the next entry is emitted.
+	s := NewTextScanner(strings.NewReader(in))
+	s.SkipInvalid = true
+	got, err = collect(s)
+	if err != nil || len(got) != 1 || got[0].Message != "after" || s.Line() != 3 || s.Skipped() != 2 {
+		t.Fatalf("skip: got %+v line=%d skipped=%d err=%v", got, s.Line(), s.Skipped(), err)
+	}
+}

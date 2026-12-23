@@ -188,3 +188,15 @@ func TestCloudRecoveryAfterCutObject(t *testing.T) {
 		t.Fatal(s.Err())
 	}
 }
+
+func TestCloudTextPayloadPreservesTrailingBlankLines(t *testing.T) {
+	const log = `{"textPayload":"2026-07-18 03:10:56 UTC [1] LOG:  statement: SELECT '\n\t\n\t'\n"}` + "\n" +
+		`{"textPayload":"2026-07-18 03:10:57 UTC [1] LOG:  trailing cr\r\r\n"}` + "\n"
+	got, err := collect(NewCloudScanner(strings.NewReader(log)))
+	if err != nil || len(got) != 2 {
+		t.Fatalf("got %+v err=%v", got, err)
+	}
+	if got[0].Message != "statement: SELECT '\n\n'" || got[1].Message != "trailing cr\r" {
+		t.Errorf("unexpected messages: %q, %q", got[0].Message, got[1].Message)
+	}
+}

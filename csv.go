@@ -190,11 +190,11 @@ func parseCSVRecord(record []string, loc *time.Location) (*Entry, error) {
 		return nil, fmt.Errorf("failed to parse session_start_time: %w", err)
 	}
 
-	pid, err := parseInt32Field(field(record, csvProcessID))
+	pid, err := parseNonNegInt32Field(field(record, csvProcessID))
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse process_id: %w", err)
 	}
-	lineNum, err := parseInt64Field(field(record, csvSessionLineNum))
+	lineNum, err := parseNonNegInt64Field(field(record, csvSessionLineNum))
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse session_line_num: %w", err)
 	}
@@ -202,15 +202,15 @@ func parseCSVRecord(record []string, loc *time.Location) (*Entry, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse transaction_id: %w", err)
 	}
-	internalPos, err := parseInt32Field(field(record, csvInternalQueryPos))
+	internalPos, err := parseNonNegInt32Field(field(record, csvInternalQueryPos))
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse internal_query_pos: %w", err)
 	}
-	queryPos, err := parseInt32Field(field(record, csvQueryPos))
+	queryPos, err := parseNonNegInt32Field(field(record, csvQueryPos))
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse query_pos: %w", err)
 	}
-	leaderPid, err := parseInt32Field(field(record, csvLeaderPID))
+	leaderPid, err := parseNonNegInt32Field(field(record, csvLeaderPID))
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse leader_pid: %w", err)
 	}
@@ -262,12 +262,12 @@ func csvSeverity(s string) string {
 	return s
 }
 
-func parseInt32Field(s string) (int32, error) {
+func parseNonNegInt32Field(s string) (int32, error) {
 	if s == "" {
 		return 0, nil
 	}
 	v, err := strconv.ParseInt(s, 10, 32)
-	if err != nil {
+	if err != nil || v < 0 {
 		return 0, errors.New("invalid integer")
 	}
 	return int32(v), nil
@@ -282,6 +282,17 @@ func parseUint32Field(s string) (uint32, error) {
 		return 0, errors.New("invalid integer")
 	}
 	return uint32(v), nil
+}
+
+func parseNonNegInt64Field(s string) (int64, error) {
+	if s == "" {
+		return 0, nil
+	}
+	v, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || v < 0 {
+		return 0, errors.New("invalid integer")
+	}
+	return v, nil
 }
 
 func parseInt64Field(s string) (int64, error) {

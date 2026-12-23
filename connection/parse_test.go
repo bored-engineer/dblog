@@ -169,3 +169,13 @@ func TestRepeatedConnectionLabels(t *testing.T) {
 		}
 	}
 }
+
+func TestPG13SSLCompression(t *testing.T) {
+	for _, comp := range []string{"off", "on"} {
+		msg := "connection authorized: user=alice database=shop SSL enabled (protocol=TLSv1.3, cipher=TLS_AES_256_GCM_SHA384, bits=256, compression=" + comp + ")"
+		e, ok := Parse(pglog.Entry{ErrorSeverity: "LOG", Message: msg})
+		if !ok || !e.SSL || e.SSLProtocol != "TLSv1.3" || e.SSLCipher != "TLS_AES_256_GCM_SHA384" || e.SSLBits != 256 || e.User != "alice" || e.Dbname != "shop" {
+			t.Errorf("compression=%s: ok=%v got %+v", comp, ok, e)
+		}
+	}
+}

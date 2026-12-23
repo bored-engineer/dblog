@@ -210,7 +210,7 @@ func TestOutputFailures(t *testing.T) {
 			t.Fatal(err)
 		}
 		os.Remove(o.tmp.Name())
-		if err := o.publish(&bytes.Buffer{}); err == nil || exists(o.path) {
+		if err := o.publish(context.Background(), "", nil, nil, &bytes.Buffer{}); err == nil || exists(o.path) {
 			t.Errorf("err=%v", err)
 		}
 	})

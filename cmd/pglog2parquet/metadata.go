@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"runtime/debug"
+	"strconv"
 
 	"github.com/parquet-go/parquet-go"
 )
@@ -60,6 +61,11 @@ type sourceReader struct {
 	sum      hash.Hash
 	size     int64
 	expected string
+	// Snapshot the digest at the previous source length during conversion.
+	protected      bool
+	previousDigest string
+	prefixSize     int64
+	prefixDigest   string
 }
 
 func (r *sourceReader) Read(p []byte) (int, error) {
@@ -67,7 +73,13 @@ func (r *sourceReader) Read(p []byte) (int, error) {
 		return 0, err
 	}
 	n, err := r.file.Read(p)
-	r.sum.Write(p[:n])
+	if remaining := r.prefixSize - r.size; remaining > 0 && remaining <= int64(n) {
+		r.sum.Write(p[:remaining])
+		r.prefixDigest = r.digest()
+		r.sum.Write(p[remaining:n])
+	} else {
+		r.sum.Write(p[:n])
+	}
 	r.size += int64(n)
 	return n, err
 }
@@ -81,6 +93,7 @@ func (r *sourceReader) preflight() error {
 	r.expected = r.digest()
 	r.sum.Reset()
 	r.size = 0
+	r.prefixDigest = ""
 	_, err := r.file.Seek(0, io.SeekStart)
 	return err
 }
@@ -101,7 +114,11 @@ func (m metadata) stamp(w interface{ SetKeyValueMetadata(string, string) }, src 
 	if src.expected != "" && src.expected != digest {
 		return fmt.Errorf("input changed during conversion")
 	}
+	if src.protected && src.containsPrevious() {
+		m[archiveKey] = "true"
+	}
 	w.SetKeyValueMetadata("source.sha256", digest)
+	w.SetKeyValueMetadata(sizeKey, strconv.FormatInt(src.size, 10))
 	for k, v := range m {
 		w.SetKeyValueMetadata(k, v)
 	}
@@ -132,47 +149,55 @@ func (l loss) reason() string {
 	return ""
 }
 
-// Only replace files identified as our own. Legacy files need explicit --force.
-// Carry archive protection forward in m when rebuilding the same source.
-// lost describes the existing output even when conversion flags differ.
-func (m metadata) matches(path, digest string) (match bool, lost loss, err error) {
+// readFooter reads provenance once for both cache and preservation decisions.
+// Only --force may replace an unrecognized output.
+func readFooter(path string, force bool) (metadata, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return false, loss{}, err
+		return nil, err
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		return false, loss{}, err
+		return nil, err
 	}
 	pf, err := parquet.OpenFile(f, info.Size(), parquet.SkipPageIndex(true), parquet.SkipBloomFilters(true))
 	if err != nil {
-		return false, loss{}, fmt.Errorf("%s: cannot read Parquet footer (use --force to replace): %w", path, err)
+		if force {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("%s: cannot read Parquet footer (use --force to replace): %w", path, err)
 	}
-	name, _ := pf.Lookup("writer.name")
-	stored, _ := pf.Lookup("source.sha256")
+	previous := make(metadata)
+	for _, kv := range pf.Metadata().KeyValueMetadata {
+		previous[kv.Key] = kv.Value
+	}
+	name, stored := previous["writer.name"], previous["source.sha256"]
 	if _, err := hex.DecodeString(stored); name != repository || len(stored) != sha256.Size*2 || err != nil {
-		return false, loss{}, fmt.Errorf("%s: unrecognized output or missing SHA-256 (use --force to replace)", path)
-	}
-	if archive, _ := pf.Lookup(archiveKey); archive == "true" {
-		if stored != digest {
-			return false, loss{}, fmt.Errorf("%s: previous source may have been removed; choose another --out or use --force to replace", path)
+		if force {
+			return nil, nil
 		}
-		// Preserve protection when a flag or writer version changes and
-		// we rebuild the same archive without --remove-source.
-		m[archiveKey] = archive
+		return nil, fmt.Errorf("%s: unrecognized output or missing SHA-256 (use --force to replace)", path)
 	}
-	lost.dropped, _ = pf.Lookup(droppedKey)
-	lost.repaired, _ = pf.Lookup(repairedKey)
+	return previous, nil
+}
+
+// matches reports whether previous was produced from the same digest and flags.
+// lost describes the existing output even when conversion flags differ.
+func (m metadata) matches(previous metadata, digest string) (match bool, lost loss) {
+	lost = loss{
+		dropped:  previous[droppedKey],
+		repaired: previous[repairedKey],
+	}
 	for k, v := range m {
-		if got, ok := pf.Lookup(k); !ok || got != v {
-			return false, lost, nil
+		if got, ok := previous[k]; !ok || got != v {
+			return false, lost
 		}
 	}
-	if got, _ := pf.Lookup("source.prefix"); got != m["source.prefix"] {
-		return false, lost, nil
+	if previous["source.prefix"] != m["source.prefix"] {
+		return false, lost
 	}
-	return stored == digest, lost, nil
+	return previous["source.sha256"] == digest, lost
 }
 
 func unchanged(path string, before os.FileInfo) bool {

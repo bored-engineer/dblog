@@ -53,3 +53,23 @@ func TestParseTimestamp(t *testing.T) {
 		})
 	}
 }
+
+func TestParseTimestampNonexistentLocalTime(t *testing.T) {
+	for _, tc := range []struct {
+		zone, stamp string
+	}{
+		// Abbreviation changes across the spring-forward gap.
+		{"America/Los_Angeles", "2026-03-08 02:30:00 PST"},
+		{"America/Los_Angeles", "2026-03-08 02:30:00 PDT"},
+		// Same abbreviation on both sides of a forward transition (MSK +03 -> MSK +04).
+		{"Europe/Moscow", "2011-03-27 02:30:00 MSK"},
+	} {
+		loc, err := time.LoadLocation(tc.zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := timestampIn(tc.stamp, loc); err == nil {
+			t.Errorf("%s accepted nonexistent %q as %v", tc.zone, tc.stamp, got.In(loc))
+		}
+	}
+}

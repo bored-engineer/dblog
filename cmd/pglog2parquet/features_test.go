@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"io"
@@ -52,7 +53,8 @@ func TestStdin(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	if _, err = f.WriteString("bad\n" + `{"timestamp":"2026-07-18 03:10:56 UTC","pid":1}`); err != nil {
+	first := "bad\n" + `{"timestamp":"2026-07-18 03:10:56 UTC","pid":1}`
+	if _, err = f.WriteString(first); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = f.Seek(0, 0); err != nil {
@@ -76,10 +78,16 @@ func TestStdin(t *testing.T) {
 	if _, err = f.Seek(4, 0); err != nil {
 		t.Fatal(err)
 	}
-	if err := run(context.Background(), []string{"-"}, o, &out); err == nil || !strings.Contains(err.Error(), "--force") {
-		t.Fatalf("replaced previous stdin: %v", err)
+	out.Reset()
+	if err := run(context.Background(), []string{"-"}, o, &out); err != nil {
+		t.Fatalf("second stdin failed: %v", err)
 	}
-	if got := read(t, filepath.Join(dir, "stdin")); len(got) != 1 || got[0].LogLine != 2 {
+	archive := fmt.Sprintf("%s.%.6x%s", filepath.Join(dir, "stdin"), sha256.Sum256([]byte(first)), outputSuffix)
+	if !strings.Contains(out.String(), "preserved previous output as "+archive) {
+		t.Fatalf("did not preserve previous stdin: %q", out.String())
+	}
+	verifyFooter(t, archive, []byte(first))
+	if got := read(t, filepath.Join(dir, "stdin")); len(got) != 1 || got[0].LogLine != 1 {
 		t.Fatal(got)
 	}
 

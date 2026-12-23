@@ -56,7 +56,7 @@ func (s *SyslogScanner) Reset(r io.Reader) {
 		prefix: s.text.prefix,
 		open:   make(map[string]*syslogGroup),
 	}
-	s.text.Reset(s.src)
+	s.text.resetRaw(s.src)
 	s.text.physical = s.src.physical
 }
 
@@ -82,10 +82,20 @@ func (s *SyslogScanner) Skipped() int64 { return s.src.skipped + s.text.Skipped(
 // Mismatched is like [TextScanner.Mismatched].
 func (s *SyslogScanner) Mismatched() int64 { return s.text.Mismatched() }
 
-// syslogLine matches an RFC 3164 or RFC 3339 file line: the time, the host and
-// sometimes a priority, the program and its process ID, and PostgreSQL's
+// syslogLine matches an RFC 3164 or RFC 3339 BSD file line: the time, the host
+// and sometimes a priority, the program and its process ID, and PostgreSQL's
 // "[sequence-chunk]".
 var syslogLine = regexp.MustCompile(`^(?:<\d{1,3}>)?(?:[A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d|\d{4}-\d\d-\d\dT\S+) ((?:\S+ ){0,2}[^\s\[\]]+\[\d+\]): \[(\d+)(?:-(\d+))?\] `)
+
+// syslogLine5424 matches an RFC 5424 syslog line: <PRI>1 TIMESTAMP HOST APP PID MSGID SD [seq-chunk].
+var syslogLine5424 = regexp.MustCompile(`^<\d{1,3}>1 \d{4}-\d\d-\d\dT\S+ (\S+ \S+ \d+) \S+ (?:-|(?:\[(?:\\.|[^\]\\])*\])+) \[(\d+)(?:-(\d+))?\] `)
+
+func matchSyslogLine(line string) []int {
+	if m := syslogLine.FindStringSubmatchIndex(line); m != nil {
+		return m
+	}
+	return syslogLine5424.FindStringSubmatchIndex(line)
+}
 
 // syslogWindow is how many lines an entry may be interleaved with before it is
 // taken to be complete.
@@ -137,7 +147,10 @@ func (r *syslogReader) Read(p []byte) (int, error) {
 				r.err = fmt.Errorf("line %d: too many interleaved syslog messages since line %d", r.line, g.first)
 			}
 		}
-		if len(r.queue) > 0 && (r.queue[0].closed || r.err != nil || r.line-r.queue[0].last > syslogWindow) {
+		if r.err != nil && r.err != io.EOF {
+			return 0, r.err
+		}
+		if len(r.queue) > 0 && (r.queue[0].closed || r.err == io.EOF || r.line-r.queue[0].last > syslogWindow) {
 			g := r.queue[0]
 			r.queue[0] = nil
 			r.queue = r.queue[1:]
@@ -175,7 +188,7 @@ func (r *syslogReader) readLine() {
 		return
 	}
 	r.line++
-	m := syslogLine.FindStringSubmatchIndex(line)
+	m := matchSyslogLine(line)
 	if m == nil {
 		r.skipped++
 		return

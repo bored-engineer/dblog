@@ -452,7 +452,7 @@ func (p *jsonParser) field(e *Entry, key string, timestamp, sessionStart *string
 	switch {
 	case i32 != nil:
 		v, err := strconv.ParseInt(num, 10, 32)
-		if err != nil {
+		if err != nil || v < 0 {
 			return fmt.Errorf("invalid integer %s", num)
 		}
 		*i32 = int32(v)
@@ -470,7 +470,7 @@ func (p *jsonParser) field(e *Entry, key string, timestamp, sessionStart *string
 		*u32 = uint32(v)
 	default:
 		v, err := strconv.ParseInt(num, 10, 64)
-		if err != nil {
+		if err != nil || (key == "line_num" && v < 0) {
 			return fmt.Errorf("invalid integer %s", num)
 		}
 		*i64 = v

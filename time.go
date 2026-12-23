@@ -39,9 +39,10 @@ func parseLocalTime(local, zone string, loc *time.Location) (time.Time, error) {
 	}
 	offset, err := zoneOffset(zone)
 	if err != nil && loc != nil {
-		// A fabricated zero-offset abbreviation from ParseInLocation must not pass.
+		// A fabricated zero-offset abbreviation or a wall time shifted across
+		// a forward zone transition must not pass.
 		candidate, e := time.ParseInLocation(localLayout+" MST", local+" "+zone, loc)
-		if name, _ := candidate.In(loc).Zone(); e == nil && name == zone && candidate.Location() == loc {
+		if name, off := candidate.In(loc).Zone(); e == nil && name == zone && candidate.Location() == loc && candidate.Unix()+int64(off) == t.Unix() {
 			t = candidate.UTC()
 			err = nil
 		}
