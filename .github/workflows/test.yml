@@ -42,25 +42,25 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: |
           go tool cover -func=coverage.out | tail -n 1 | tee -a "$GITHUB_STEP_SUMMARY"
-          go test -run '^$' -bench . -benchtime 10x ./pglog ./mylog
+          go test -run '^$' -bench . -benchtime 10x ./postgres ./mariadb
       - name: Fuzz
         if: matrix.os == 'ubuntu-latest'
         run: |
           for target in TextScanner CSVScanner JSONScanner JSONString CustomPrefix SyslogScanner CloudScanner; do
-            go test -run '^$' -fuzz "^Fuzz${target}$" -fuzztime 30s ./pglog
+            go test -run '^$' -fuzz "^Fuzz${target}$" -fuzztime 30s ./postgres
           done
           for target in ParseAudit AuditScanner Scanner; do
-            go test -run '^$' -fuzz "^Fuzz${target}$" -fuzztime 30s ./mylog
+            go test -run '^$' -fuzz "^Fuzz${target}$" -fuzztime 30s ./mariadb
           done
           go test -run '^$' -fuzz '^FuzzInput$' -fuzztime 30s ./internal/myconvert
-          go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 30s ./pglog/pgaudit
-          go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 30s ./pglog/autoexplain
-          go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 30s ./pglog/statement
-          go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 30s ./pglog/connection
-          go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 30s ./pglog/event
-          go test -run '^$' -fuzz '^FuzzReader$' -fuzztime 30s ./pglog/internal/pgcsv
-          go test -run '^$' -fuzz '^FuzzNormalizeNewlines$' -fuzztime 30s ./pglog/internal/pgcsv
-          go test -run '^$' -fuzz '^FuzzRewind$' -fuzztime 30s ./pglog/internal/pgcsv
+          go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 30s ./postgres/pgaudit
+          go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 30s ./postgres/autoexplain
+          go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 30s ./postgres/statement
+          go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 30s ./postgres/connection
+          go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 30s ./postgres/event
+          go test -run '^$' -fuzz '^FuzzReader$' -fuzztime 30s ./postgres/internal/pgcsv
+          go test -run '^$' -fuzz '^FuzzNormalizeNewlines$' -fuzztime 30s ./postgres/internal/pgcsv
+          go test -run '^$' -fuzz '^FuzzRewind$' -fuzztime 30s ./postgres/internal/pgcsv
 
   staticcheck:
     runs-on: ubuntu-latest

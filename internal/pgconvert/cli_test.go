@@ -17,8 +17,8 @@ import (
 	"time"
 
 	"github.com/bored-engineer/dblog/internal/logfile"
-	"github.com/bored-engineer/dblog/pglog"
-	pgparquet "github.com/bored-engineer/dblog/pglog/parquet"
+	"github.com/bored-engineer/dblog/postgres"
+	pgparquet "github.com/bored-engineer/dblog/postgres/parquet"
 	kzstd "github.com/klauspost/compress/zstd"
 	"github.com/parquet-go/parquet-go"
 )
@@ -316,25 +316,25 @@ func TestSkippedLinesReported(t *testing.T) {
 
 	zone := filepath.Join(dir, "zone.log")
 	put(t, zone, "2026-07-18 03:10:56.000 PST [1] LOG:  hi\n")
-	var zerr *pglog.UnsupportedZoneError
+	var zerr *postgres.UnsupportedZoneError
 	if _, err := runOutput(t, []string{zone}, "auto", false); !errors.As(err, &zerr) {
 		t.Fatalf("got %v", err)
 	}
 }
 
 func TestMakeRowRanges(t *testing.T) {
-	ts := pglog.Entry{Timestamp: time.Date(2026, 7, 18, 3, 10, 56, 0, time.UTC)}
+	ts := postgres.Entry{Timestamp: time.Date(2026, 7, 18, 3, 10, 56, 0, time.UTC)}
 	testCases := []struct {
 		name  string
-		entry func(e *pglog.Entry)
+		entry func(e *postgres.Entry)
 		want  string
 	}{
-		{"missing timestamp", func(e *pglog.Entry) { *e = pglog.Entry{} }, "missing log timestamp"},
-		{"negative pid", func(e *pglog.Entry) { e.Pid = -1 }, "pid -1"},
-		{"negative leader pid", func(e *pglog.Entry) { e.LeaderPid = -1 }, "leader_pid -1"},
-		{"cursor position", func(e *pglog.Entry) { e.CursorPosition = -2 }, "cursor_position"},
-		{"internal position", func(e *pglog.Entry) { e.InternalPosition = -3 }, "internal_position"},
-		{"file line", func(e *pglog.Entry) { e.FileLineNum = -4 }, "file_line_num"},
+		{"missing timestamp", func(e *postgres.Entry) { *e = postgres.Entry{} }, "missing log timestamp"},
+		{"negative pid", func(e *postgres.Entry) { e.Pid = -1 }, "pid -1"},
+		{"negative leader pid", func(e *postgres.Entry) { e.LeaderPid = -1 }, "leader_pid -1"},
+		{"cursor position", func(e *postgres.Entry) { e.CursorPosition = -2 }, "cursor_position"},
+		{"internal position", func(e *postgres.Entry) { e.InternalPosition = -3 }, "internal_position"},
+		{"file line", func(e *postgres.Entry) { e.FileLineNum = -4 }, "file_line_num"},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -386,9 +386,9 @@ func TestRowGroupFlush(t *testing.T) {
 }
 
 // TestRealLogs converts the real PostgreSQL 18 captures in
-// ../../pglog/testdata/pg18 and checks that each format yields the same rows.
+// ../../postgres/testdata/pg18 and checks that each format yields the same rows.
 func TestRealLogs(t *testing.T) {
-	src := filepath.Join("..", "..", "pglog", "testdata", "pg18")
+	src := filepath.Join("..", "..", "postgres", "testdata", "pg18")
 	dirs, err := os.ReadDir(src)
 	if err != nil {
 		t.Fatal(err)
@@ -469,14 +469,14 @@ func TestRealLogs(t *testing.T) {
 
 func TestRepairUTF8(t *testing.T) {
 	ts := time.Date(2026, 7, 18, 3, 10, 56, 0, time.UTC)
-	r, repaired, err := pgparquet.NewRow(pglog.Entry{Timestamp: ts, Message: "caf\xe9 \xff\xfe ok", Statement: "fine é", Backtrace: "\x80"}, "db.log", 1, pgparquet.Options{})
+	r, repaired, err := pgparquet.NewRow(postgres.Entry{Timestamp: ts, Message: "caf\xe9 \xff\xfe ok", Statement: "fine é", Backtrace: "\x80"}, "db.log", 1, pgparquet.Options{})
 	if err != nil || !repaired {
 		t.Fatalf("repaired=%v err=%v", repaired, err)
 	}
 	if r.Message != "caf\uFFFD \uFFFD ok" || r.Statement != "fine é" || r.Backtrace != "\uFFFD" {
 		t.Fatalf("got %+v", r)
 	}
-	if _, repaired, err := pgparquet.NewRow(pglog.Entry{Timestamp: ts, Message: r.Message, Statement: r.Statement, Backtrace: r.Backtrace}, "db.log", 1, pgparquet.Options{}); err != nil || repaired {
+	if _, repaired, err := pgparquet.NewRow(postgres.Entry{Timestamp: ts, Message: r.Message, Statement: r.Statement, Backtrace: r.Backtrace}, "db.log", 1, pgparquet.Options{}); err != nil || repaired {
 		t.Fatalf("valid UTF-8 reported: repaired=%v err=%v", repaired, err)
 	}
 }

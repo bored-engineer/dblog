@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	mysqlparquet "github.com/bored-engineer/dblog/mylog/parquet"
+	mysqlparquet "github.com/bored-engineer/dblog/mariadb/parquet"
 	"github.com/parquet-go/parquet-go"
 	"github.com/pierrec/lz4/v4"
 	"github.com/ulikunitz/xz"

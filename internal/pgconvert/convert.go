@@ -14,8 +14,8 @@ import (
 
 	"github.com/bored-engineer/dblog/internal/buildinfo"
 	"github.com/bored-engineer/dblog/internal/logfile"
-	"github.com/bored-engineer/dblog/pglog"
-	pgparquet "github.com/bored-engineer/dblog/pglog/parquet"
+	"github.com/bored-engineer/dblog/postgres"
+	pgparquet "github.com/bored-engineer/dblog/postgres/parquet"
 	"github.com/parquet-go/parquet-go"
 )
 
@@ -444,12 +444,12 @@ func (r *scanReader) Read(p []byte) (int, error) {
 
 func writeParquet(ctx context.Context, input io.Reader, kind, relative string, o options, pg *output) (stats convertStats, err error) {
 	src := &scanReader{Reader: input}
-	var s pglog.Scanner
+	var s postgres.Scanner
 	switch kind {
 	case "text":
-		scanner := pglog.NewTextScanner(src)
+		scanner := postgres.NewTextScanner(src)
 		if o.prefix != "" {
-			if scanner, err = pglog.NewTextScannerWithPrefix(src, o.prefix); err != nil {
+			if scanner, err = postgres.NewTextScannerWithPrefix(src, o.prefix); err != nil {
 				return convertStats{}, err
 			}
 		}
@@ -457,9 +457,9 @@ func writeParquet(ctx context.Context, input io.Reader, kind, relative string, o
 		scanner.SkipInvalid = o.skipInvalid
 		s = scanner
 	case "syslog":
-		scanner := pglog.NewSyslogScanner(src)
+		scanner := postgres.NewSyslogScanner(src)
 		if o.prefix != "" {
-			if scanner, err = pglog.NewSyslogScannerWithPrefix(src, o.prefix); err != nil {
+			if scanner, err = postgres.NewSyslogScannerWithPrefix(src, o.prefix); err != nil {
 				return convertStats{}, err
 			}
 		}
@@ -467,9 +467,9 @@ func writeParquet(ctx context.Context, input io.Reader, kind, relative string, o
 		scanner.SkipInvalid = o.skipInvalid
 		s = scanner
 	case "cloud":
-		scanner := pglog.NewCloudScanner(src)
+		scanner := postgres.NewCloudScanner(src)
 		if o.prefix != "" {
-			if scanner, err = pglog.NewCloudScannerWithPrefix(src, o.prefix); err != nil {
+			if scanner, err = postgres.NewCloudScannerWithPrefix(src, o.prefix); err != nil {
 				return convertStats{}, err
 			}
 		}
@@ -477,12 +477,12 @@ func writeParquet(ctx context.Context, input io.Reader, kind, relative string, o
 		scanner.SkipInvalid = o.skipInvalid
 		s = scanner
 	case "csv":
-		scanner := pglog.NewCSVScanner(src)
+		scanner := postgres.NewCSVScanner(src)
 		scanner.Location = o.location
 		scanner.SkipInvalid = o.skipInvalid
 		s = scanner
 	case "json":
-		scanner := pglog.NewJSONScanner(src)
+		scanner := postgres.NewJSONScanner(src)
 		scanner.Location = o.location
 		scanner.SkipInvalid = o.skipInvalid
 		s = scanner

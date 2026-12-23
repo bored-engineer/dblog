@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/bored-engineer/dblog/internal/buildinfo"
-	mysqlparquet "github.com/bored-engineer/dblog/mylog/parquet"
+	mysqlparquet "github.com/bored-engineer/dblog/mariadb/parquet"
 	"github.com/parquet-go/parquet-go"
 )
 

@@ -16,8 +16,8 @@ import (
 
 	"github.com/bored-engineer/dblog/internal/buildinfo"
 	"github.com/bored-engineer/dblog/internal/logfile"
-	"github.com/bored-engineer/dblog/mylog"
-	mysqlparquet "github.com/bored-engineer/dblog/mylog/parquet"
+	"github.com/bored-engineer/dblog/mariadb"
+	mysqlparquet "github.com/bored-engineer/dblog/mariadb/parquet"
 	"github.com/parquet-go/parquet-go"
 )
 
@@ -129,7 +129,7 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 	defer logfile.RemoveOwned(tmp.Name(), identity)
 	scanSrc := &scanReader{Reader: input}
 	if kind == "audit" {
-		s := mylog.NewAuditScanner(scanSrc)
+		s := mariadb.NewAuditScanner(scanSrc)
 		s.Reference = before.ModTime()
 		s.KeepRaw = o.keepRaw
 		s.SkipInvalid = o.skipInvalid
@@ -151,7 +151,7 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 		skipped = s.Skipped()
 		result.unrelated = s.Unrelated()
 	} else {
-		s := mylog.NewScanner(scanSrc, "mysql-"+kind)
+		s := mariadb.NewScanner(scanSrc, "mysql-"+kind)
 		s.SkipInvalid = o.skipInvalid
 		s.Location = o.location
 		opts := mysqlparquet.Options{KeepRaw: o.keepRaw}
@@ -328,7 +328,7 @@ func (r *scanReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func writeEntries[T any](dst io.Writer, raw *sourceReader, scanSrc *scanReader, meta metadata, s *mylog.Scanner, relative string, opts mysqlparquet.Options, result *conversionResult, writerOpts []parquet.WriterOption, makeRow func(mylog.Entry, string, int64, mysqlparquet.Options) (T, bool)) (int, error) {
+func writeEntries[T any](dst io.Writer, raw *sourceReader, scanSrc *scanReader, meta metadata, s *mariadb.Scanner, relative string, opts mysqlparquet.Options, result *conversionResult, writerOpts []parquet.WriterOption, makeRow func(mariadb.Entry, string, int64, mysqlparquet.Options) (T, bool)) (int, error) {
 	checkJSON := meta["source.auto_json"] == "true"
 	return write(dst, raw, scanSrc, meta, s, result, writerOpts, func() T {
 		e := s.Entry()

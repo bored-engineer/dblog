@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	pgparquet "github.com/bored-engineer/dblog/pglog/parquet"
+	pgparquet "github.com/bored-engineer/dblog/postgres/parquet"
 	"github.com/parquet-go/parquet-go"
 )
 

@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/bored-engineer/dblog/internal/logfile"
-	pgparquet "github.com/bored-engineer/dblog/pglog/parquet"
+	pgparquet "github.com/bored-engineer/dblog/postgres/parquet"
 )
 
 func TestRemoveSourceKeepsRepairedInput(t *testing.T) {
@@ -106,7 +106,7 @@ func TestEmptyCompressedInput(t *testing.T) {
 
 func TestSyslogAndCloud(t *testing.T) {
 	dir := t.TempDir()
-	data, err := os.ReadFile(filepath.Join("..", "..", "pglog", "testdata", "versions", "pg18", "syslog"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "postgres", "testdata", "versions", "pg18", "syslog"))
 	if err != nil {
 		t.Fatal(err)
 	}

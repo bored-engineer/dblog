@@ -1,2 +1,2 @@
-pglog/testdata/** -text
-mylog/testdata/** -text
+postgres/testdata/** -text
+mariadb/testdata/** -text

@@ -4,8 +4,8 @@ Convert database server logs to Zstandard-compressed Parquet. The command you ch
 
 | Command | Supported inputs |
 | --- | --- |
-| [`dblog postgres`](pglog/README.md) | PostgreSQL text, CSV, JSON, syslog, and cloud exports |
-| [`dblog mariadb`](mylog/README.md) | MariaDB, MySQL, Percona Server, and Amazon Aurora MySQL error, general, slow query, and audit logs |
+| [`dblog postgres`](postgres/README.md) | PostgreSQL text, CSV, JSON, syslog, and cloud exports |
+| [`dblog mariadb`](mariadb/README.md) | MariaDB, MySQL, Percona Server, and Amazon Aurora MySQL error, general, slow query, and audit logs |
 
 `postgresql`, `pg`, and `aurora-postgres` are aliases for `postgres`. `mysql`, `percona`, and `aurora-mysql` are aliases for `mariadb`.
 
@@ -32,7 +32,7 @@ Both commands accept files, directories, and standard input. Run `dblog postgres
 
 ## Go libraries
 
-The [`pglog`](https://pkg.go.dev/github.com/bored-engineer/dblog/pglog) and [`mylog`](https://pkg.go.dev/github.com/bored-engineer/dblog/mylog) packages parse logs with the Go standard library. Each has a `parquet` subpackage that exports its row schemas and writer options.
+The [`postgres`](https://pkg.go.dev/github.com/bored-engineer/dblog/postgres) and [`mariadb`](https://pkg.go.dev/github.com/bored-engineer/dblog/mariadb) packages parse logs with the Go standard library. Each has a `parquet` subpackage that exports its row schemas and writer options.
 
 ```sh
 go test ./...

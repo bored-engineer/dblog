@@ -14,7 +14,7 @@ import (
 
 	"github.com/bored-engineer/dblog/internal/logfile"
 	"github.com/bored-engineer/dblog/internal/nulskip"
-	"github.com/bored-engineer/dblog/mylog"
+	"github.com/bored-engineer/dblog/mariadb"
 )
 
 // Rotated names end in a number, a date (logrotate's dateext) or "old".
@@ -113,7 +113,7 @@ func sniffJSON(path string, o options) (string, error) {
 	}
 	defer closeInput()
 	cr := &contextReader{ctx: o.ctx, r: r}
-	s := mylog.NewAuditScanner(io.LimitReader(cr, int64(sniffLimit)))
+	s := mariadb.NewAuditScanner(io.LimitReader(cr, int64(sniffLimit)))
 	s.SkipInvalid = true
 	s.KeepRaw = true
 	for s.Scan() {

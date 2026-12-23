@@ -11,7 +11,7 @@ import (
 
 	"github.com/bored-engineer/dblog/internal/cli"
 	"github.com/bored-engineer/dblog/internal/logfile"
-	"github.com/bored-engineer/dblog/pglog"
+	"github.com/bored-engineer/dblog/postgres"
 	"github.com/spf13/cobra"
 )
 
@@ -62,7 +62,7 @@ func NewCommand() *cobra.Command {
 			o.location = loc
 		}
 		if o.prefix != "" {
-			if _, err := pglog.NewTextScannerWithPrefix(strings.NewReader(""), o.prefix); err != nil {
+			if _, err := postgres.NewTextScannerWithPrefix(strings.NewReader(""), o.prefix); err != nil {
 				return err
 			}
 			if !prefixHasTime(o.prefix) {
