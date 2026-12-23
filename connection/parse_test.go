@@ -179,3 +179,28 @@ func TestPG13SSLCompression(t *testing.T) {
 		}
 	}
 }
+
+func TestUnrecognizedSuffixAndEnvelopeMismatch(t *testing.T) {
+	// Future SSL/GSS suffix fields must not be swallowed into application_name or database.
+	for _, pg := range []pglog.Entry{
+		{ErrorSeverity: "LOG", Message: "connection authorized: user=alice database=shop SSL enabled (protocol=TLSv1.3, cipher=TLS_AES_256_GCM_SHA384, bits=256, alpn=postgresql)"},
+		{ErrorSeverity: "LOG", Message: "connection authorized: user=alice database=shop application_name=app GSS (authenticated=yes, encrypted=yes, future=1)"},
+		{ErrorSeverity: "LOG", User: "alice", Dbname: "shop", ApplicationName: "app", Message: "connection authorized: user=alice database=shop application_name=app SSL enabled (alpn=postgresql)"},
+		{ErrorSeverity: "LOG", User: "bob", Dbname: "shop", Message: "connection authorized: user=alice database=shop"},
+		{ErrorSeverity: "LOG", User: "alice", Dbname: "other", Message: "disconnection: session time: 0:00:01.000 user=alice database=shop host=127.0.0.1 port=5432"},
+	} {
+		if e, ok := Parse(pg); ok {
+			t.Errorf("accepted mangled/mismatched entry %q: %+v", pg.Message, e)
+		}
+	}
+	// Logical replication omits database= in the message even when envelope Dbname is set.
+	e, ok := Parse(pglog.Entry{
+		ErrorSeverity: "LOG",
+		User:          "repl",
+		Dbname:        "shop",
+		Message:       "replication connection authorized: user=repl application_name=sub1",
+	})
+	if !ok || e.Event != EventReplicationAuthorized || e.User != "repl" || e.Dbname != "shop" || e.ApplicationName != "sub1" {
+		t.Fatalf("logical replication authorized: ok=%v got %+v", ok, e)
+	}
+}

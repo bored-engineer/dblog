@@ -69,6 +69,9 @@ func Parse(pg pglog.Entry) (Entry, bool) {
 	if pg.ErrorSeverity != "" && pg.ErrorSeverity != "LOG" {
 		return Entry{}, false
 	}
+	if pg.StateCode != "" && pg.StateCode != "00000" {
+		return Entry{}, false
+	}
 	e := Entry{
 		Timestamp:       pg.Timestamp,
 		User:            pg.User,
@@ -146,7 +149,7 @@ func parseBody(e *Entry, msg string) bool {
 		return true
 	case strings.HasPrefix(msg, "parse "):
 		name, sql, ok := strings.Cut(msg[len("parse "):], ": ")
-		if !ok || name == "" {
+		if !ok || !validTarget(name, e.Duration != nil) {
 			return false
 		}
 		e.Kind = KindParse
@@ -155,7 +158,7 @@ func parseBody(e *Entry, msg string) bool {
 		return true
 	case strings.HasPrefix(msg, "bind "):
 		target, sql, ok := strings.Cut(msg[len("bind "):], ": ")
-		if !ok || target == "" {
+		if !ok || !validTarget(target, e.Duration != nil) {
 			return false
 		}
 		e.Kind = KindBind
@@ -164,7 +167,7 @@ func parseBody(e *Entry, msg string) bool {
 		return true
 	case strings.HasPrefix(msg, "execute fetch from "):
 		target, sql, ok := strings.Cut(msg[len("execute fetch from "):], ": ")
-		if !ok || target == "" {
+		if !ok || !validTarget(target, e.Duration != nil) {
 			return false
 		}
 		e.Kind = KindExecuteFetch
@@ -173,7 +176,7 @@ func parseBody(e *Entry, msg string) bool {
 		return true
 	case strings.HasPrefix(msg, "execute "):
 		target, sql, ok := strings.Cut(msg[len("execute "):], ": ")
-		if !ok || target == "" {
+		if !ok || !validTarget(target, e.Duration != nil) {
 			return false
 		}
 		e.Kind = KindExecute
@@ -182,6 +185,15 @@ func parseBody(e *Entry, msg string) bool {
 		return true
 	}
 	return false
+}
+
+// validTarget rejects multi-word prose (such as "execute command failed: ...")
+// when there is no "duration: X.XXX ms  " prefix to prove PostgreSQL wrote it.
+func validTarget(target string, hasDuration bool) bool {
+	if target == "" {
+		return false
+	}
+	return hasDuration || !strings.ContainsAny(target, " \t\r\n")
 }
 
 func splitTarget(target string) (stmt, portal string) {

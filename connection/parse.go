@@ -273,6 +273,7 @@ func parseAuthorized(e Entry, rest string) (Entry, bool) {
 	if !strings.HasPrefix(rest, "user=") {
 		return Entry{}, false
 	}
+	knownUser, knownDB, knownApp := e.User, e.Dbname, e.ApplicationName
 	// Strip optional trailing GSS (...) and SSL enabled (...) suffixes first,
 	// since application_name may contain spaces.
 	if before, body, ok := lastCut(rest, " GSS ("); ok {
@@ -285,6 +286,11 @@ func parseAuthorized(e Entry, rest string) (Entry, bool) {
 				e.GSSDelegated = new(m[3] == "yes")
 			}
 			e.GSSPrincipal = m[4]
+		} else if strings.HasSuffix(body, ")") && strings.HasPrefix(body, "authenticated=") &&
+			(knownApp == "" || !strings.HasSuffix(knownApp, " GSS ("+body)) {
+			// Leave unrecognized GSS suffixes in the original message rather than
+			// swallowing them into application_name, database, or user.
+			return Entry{}, false
 		}
 	}
 	if before, body, ok := lastCut(rest, " SSL enabled ("); ok {
@@ -296,24 +302,27 @@ func parseAuthorized(e Entry, rest string) (Entry, bool) {
 			rest = before
 			e.SSL = true
 			e.SSLProtocol, e.SSLCipher, e.SSLBits = m[1], m[2], uint16(bits)
+		} else if strings.HasSuffix(body, ")") && strings.HasPrefix(body, "protocol=") &&
+			(knownApp == "" || !strings.HasSuffix(knownApp, " SSL enabled ("+body)) {
+			return Entry{}, false
 		}
 	}
 	if strings.Contains(rest, " application_name=") {
-		before, app, ok := splitField(rest, " application_name=", e.ApplicationName)
-		if !ok {
+		before, app, ok := splitField(rest, " application_name=", knownApp)
+		if !ok || (knownApp != "" && app != knownApp) {
 			return Entry{}, false
 		}
 		rest, e.ApplicationName = before, app
 	}
 	if strings.Contains(rest, " database=") {
-		before, db, ok := splitField(rest, " database=", e.Dbname)
-		if !ok || db == "" {
+		before, db, ok := splitField(rest, " database=", knownDB)
+		if !ok || db == "" || (knownDB != "" && db != knownDB) {
 			return Entry{}, false
 		}
 		rest, e.Dbname = before, db
 	}
 	user, ok := strings.CutPrefix(rest, "user=")
-	if !ok || user == "" {
+	if !ok || user == "" || (knownUser != "" && user != knownUser) {
 		return Entry{}, false
 	}
 	e.User = user
@@ -350,6 +359,7 @@ func parseReady(e Entry, rest string) (Entry, bool) {
 }
 
 func parseDisconnection(e Entry, rest string) (Entry, bool) {
+	knownUser, knownDB := e.User, e.Dbname
 	durStr, after, ok := strings.Cut(rest, " user=")
 	if !ok {
 		return Entry{}, false
@@ -367,7 +377,10 @@ func parseDisconnection(e Entry, rest string) (Entry, bool) {
 			return Entry{}, false
 		}
 	}
-	if user, db, ok := splitField(after, " database=", e.Dbname); ok && user != "" {
+	if user, db, ok := splitField(after, " database=", knownDB); ok && user != "" {
+		if (knownUser != "" && user != knownUser) || (knownDB != "" && db != knownDB) {
+			return Entry{}, false
+		}
 		e.User = user
 		e.Dbname = db
 		return e, true

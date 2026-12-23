@@ -14,22 +14,33 @@ import (
 const detectWindow = 64 * 1024
 
 // NormalizeNewlines converts CRLF to LF only if every newline in the
-// first 64 KiB is CRLF, as in PostgreSQL logs written on Windows.
-// Detection runs lazily on the first Read so constructors do not block, and
-// stops at the first bare LF so live LF input is not held back.
+// first 64 KiB (or, when line 1 exceeds 64 KiB, the first newline) is CRLF,
+// as in PostgreSQL logs written on Windows. Detection runs lazily on the
+// first Read so constructors do not block, and stops at the first bare LF so
+// live LF input is not held back.
 func NormalizeNewlines(r io.Reader) io.Reader {
 	return &crlfReader{r: bufio.NewReaderSize(r, detectWindow)}
 }
 
-func isCRLF(r *bufio.Reader) (bool, error) {
+type crlfState uint8
+
+const (
+	crlfUndecided crlfState = iota
+	crlfLF
+	crlfCRLF
+)
+
+func detectCRLF(r *bufio.Reader) (crlfState, error) {
 	found := false
+	eof := false
 	for off := 0; off < detectWindow; {
 		// Peeking one byte past the buffered data performs a single fill.
 		if r.Buffered() <= off {
 			if _, err := r.Peek(off + 1); err != nil {
 				if err != io.EOF {
-					return false, err
+					return crlfLF, err
 				}
+				eof = true
 				break
 			}
 		}
@@ -39,49 +50,83 @@ func isCRLF(r *bufio.Reader) (bool, error) {
 				continue
 			}
 			if off == 0 || data[off-1] != '\r' {
-				return false, nil
+				return crlfLF, nil
 			}
 			found = true
 		}
 	}
-	return found, nil
+	if found {
+		return crlfCRLF, nil
+	}
+	if eof {
+		return crlfLF, nil
+	}
+	return crlfUndecided, nil
 }
 
 type crlfReader struct {
 	r       *bufio.Reader
 	checked bool
-	crlf    bool
+	state   crlfState
 }
 
 func (c *crlfReader) Read(p []byte) (int, error) {
 	if !c.checked {
 		c.checked = true
 		var err error
-		c.crlf, err = isCRLF(c.r)
+		c.state, err = detectCRLF(c.r)
 		if err != nil {
 			return 0, err
 		}
 	}
-	if !c.crlf {
-		return c.r.Read(p)
-	}
 	for {
+		if c.state == crlfLF {
+			return c.r.Read(p)
+		}
 		n, err := c.r.Read(p)
-		w := 0
-		for i := range n {
-			if p[i] == '\r' {
-				if i+1 < n {
-					if p[i+1] == '\n' {
+		if c.state == crlfUndecided {
+			if i := bytes.IndexByte(p[:n], '\n'); i >= 0 {
+				if i > 0 && p[i-1] == '\r' {
+					c.state = crlfCRLF
+					w, perr := c.stripCRLF(p, n)
+					if perr != nil {
+						return w, perr
+					}
+					if w == 0 && n > 0 && err == nil {
 						continue
 					}
-				} else if next, perr := c.r.Peek(1); perr != nil && perr != io.EOF {
-					return w, perr
-				} else if perr == nil && next[0] == '\n' {
-					continue
+					return w, err
+				}
+				c.state = crlfLF
+				return n, err
+			}
+			if err == io.EOF {
+				c.state = crlfLF
+				return n, err
+			}
+			if err == nil && n > 0 && p[n-1] == '\r' {
+				next, perr := c.r.Peek(1)
+				if perr == nil && next[0] == '\n' {
+					c.state = crlfCRLF
+					n--
+					if n == 0 {
+						continue
+					}
+					return n, nil
+				}
+				if perr == io.EOF {
+					c.state = crlfLF
+					return n, nil
+				}
+				if perr != nil {
+					return n, perr
 				}
 			}
-			p[w] = p[i]
-			w++
+			return n, err
+		}
+		w, perr := c.stripCRLF(p, n)
+		if perr != nil {
+			return w, perr
 		}
 		// Only a carriage return was read and dropped: read its line feed.
 		if w == 0 && n > 0 && err == nil {
@@ -89,6 +134,28 @@ func (c *crlfReader) Read(p []byte) (int, error) {
 		}
 		return w, err
 	}
+}
+
+func (c *crlfReader) stripCRLF(p []byte, n int) (int, error) {
+	w := 0
+	for i := range n {
+		if p[i] == '\r' {
+			if i+1 < n {
+				if p[i+1] == '\n' {
+					continue
+				}
+			} else if next, perr := c.r.Peek(1); perr != nil && perr != io.EOF {
+				p[w] = p[i]
+				w++
+				return w, perr
+			} else if perr == nil && next[0] == '\n' {
+				continue
+			}
+		}
+		p[w] = p[i]
+		w++
+	}
+	return w, nil
 }
 
 // ErrQuote reports a quote character inside an unquoted field, or one that

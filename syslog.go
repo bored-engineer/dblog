@@ -87,8 +87,8 @@ func (s *SyslogScanner) Mismatched() int64 { return s.text.Mismatched() }
 // "[sequence-chunk]".
 var syslogLine = regexp.MustCompile(`^(?:<\d{1,3}>)?(?:[A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d|\d{4}-\d\d-\d\dT\S+) ((?:\S+ ){0,2}[^\s\[\]]+\[\d+\]): \[(\d+)(?:-(\d+))?\] `)
 
-// syslogLine5424 matches an RFC 5424 syslog line: <PRI>1 TIMESTAMP HOST APP PID MSGID SD [seq-chunk].
-var syslogLine5424 = regexp.MustCompile(`^<\d{1,3}>1 \d{4}-\d\d-\d\dT\S+ (\S+ \S+ \d+) \S+ (?:-|(?:\[(?:\\.|[^\]\\])*\])+) \[(\d+)(?:-(\d+))?\] `)
+// syslogLine5424 matches an RFC 5424 syslog line: <PRI>1 TIMESTAMP HOST APP PID MSGID SD [BOM][seq-chunk].
+var syslogLine5424 = regexp.MustCompile(`^<\d{1,3}>1 \d{4}-\d\d-\d\dT\S+ (\S+ \S+ \d+) \S+ (?:-|(?:\[(?:\\.|[^\]\\])*\])+) (?:\x{feff})?\[(\d+)(?:-(\d+))?\] `)
 
 func matchSyslogLine(line string) []int {
 	if m := syslogLine.FindStringSubmatchIndex(line); m != nil {

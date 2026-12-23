@@ -174,9 +174,9 @@ func (s *JSONScanner) readJSONObject() (startLine, startOffset int64, raw []byte
 		return 0, 0, nil, fmt.Errorf("failed to decode JSON log entry at byte offset %d: unexpected %q, want '{'", startOffset, first)
 	}
 	s.lineBuf = append(s.lineBuf[:0], first)
-	depth, arrays := 1, 0
+	containers := []byte{'{'}
 	inString, escaped := false, false
-	for depth > 0 {
+	for len(containers) > 0 {
 		b, err := s.input.ReadByte()
 		if err != nil {
 			if err == io.EOF {
@@ -210,9 +210,9 @@ func (s *JSONScanner) readJSONObject() (startLine, startOffset int64, raw []byte
 		case b == '"':
 			inString = true
 		case b == '{' || b == '[':
-			// Outside arrays, a nested object must be a field
-			// value. Leave a new record for the next Scan after a torn line.
-			if b == '{' && arrays == 0 && newJSONRecord(s.lineBuf[:len(s.lineBuf)-1]) {
+			// A nested object must follow ':' inside an object, or '[' / ','
+			// inside an array. Leave a new record for the next Scan after a torn line.
+			if b == '{' && newJSONRecord(s.lineBuf[:len(s.lineBuf)-1], containers[len(containers)-1] == '[') {
 				if err := s.input.UnreadByte(); err != nil {
 					s.readErr = err
 					return 0, 0, nil, err
@@ -221,26 +221,34 @@ func (s *JSONScanner) readJSONObject() (startLine, startOffset int64, raw []byte
 				s.lineDone = true
 				return 0, 0, nil, fmt.Errorf("unterminated JSON object at byte offset %d", startOffset)
 			}
-			if b == '[' {
-				arrays++
-			}
-			depth++
-			if depth > maxJSONDepth+1 {
+			containers = append(containers, b)
+			if len(containers) > maxJSONDepth+1 {
 				return 0, 0, nil, fmt.Errorf("failed to decode JSON log entry at byte offset %d: exceeded max nesting depth", startOffset)
 			}
 		case b == '}' || b == ']':
-			if b == ']' && arrays > 0 {
-				arrays--
+			want := byte('{')
+			if b == ']' {
+				want = '['
 			}
-			depth--
+			if containers[len(containers)-1] != want {
+				return 0, 0, nil, fmt.Errorf("failed to decode JSON log entry at byte offset %d: unexpected %q", startOffset, b)
+			}
+			containers = containers[:len(containers)-1]
 		}
 	}
 	return startLine, startOffset, s.lineBuf, nil
 }
 
-func newJSONRecord(before []byte) bool {
+func newJSONRecord(before []byte, inArray bool) bool {
 	tail := bytes.TrimRight(before, " \t\r\n")
-	return !bytes.HasSuffix(tail, []byte(":")) && bytes.IndexByte(before[len(tail):], '\n') >= 0
+	if len(tail) == 0 || bytes.IndexByte(before[len(tail):], '\n') < 0 {
+		return false
+	}
+	last := tail[len(tail)-1]
+	if inArray {
+		return last != '[' && last != ','
+	}
+	return last != ':'
 }
 
 // Line returns the one-based first physical line of the current entry.

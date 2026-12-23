@@ -177,6 +177,19 @@ func (s *CloudScanner) decode(raw []byte) (Entry, bool, error) {
 	if code, ok := cloudString(properties["sqlerrcode"]); ok && e.StateCode == "" && isSQLState(code) {
 		e.StateCode = code
 	}
+	if detail, ok := cloudString(properties["detail"]); ok && e.Detail == "" {
+		e.Detail = detail
+	}
+	if hint, ok := cloudString(properties["hint"]); ok && e.Hint == "" {
+		e.Hint = hint
+	}
+	if e.Statement == "" {
+		if q, ok := cloudString(properties["query"]); ok && q != "" {
+			e.Statement = q
+		} else if st, ok := cloudString(properties["statement"]); ok && st != "" {
+			e.Statement = st
+		}
+	}
 	return *e, true, nil
 }
 

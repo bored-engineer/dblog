@@ -164,6 +164,9 @@ func TestCloudRecoveryAfterCutObject(t *testing.T) {
 		"{\"broken\":1\n" + cnpgRecord + "\n" + cnpgAudit,
 		"{\"broken\":\"cut\\\n" + cnpgRecord + "\n" + cnpgAudit,
 		"[{\"broken\":1,\n" + cnpgRecord + ",\n" + cnpgAudit + "]",
+		`{"tags":["a","b"` + "\n" + cnpgRecord + "\n" + cnpgAudit,
+		`{"items":[{"k":"v"` + "\n" + cnpgRecord + "\n" + cnpgAudit,
+		`{"tags":[1}` + "\n" + cnpgRecord + "\n" + cnpgAudit,
 	} {
 		s := NewCloudScanner(strings.NewReader(input))
 		if s.Scan() || s.Err() == nil {
@@ -198,5 +201,17 @@ func TestCloudTextPayloadPreservesTrailingBlankLines(t *testing.T) {
 	}
 	if got[0].Message != "statement: SELECT '\n\n'" || got[1].Message != "trailing cr\r" {
 		t.Errorf("unexpected messages: %q, %q", got[0].Message, got[1].Message)
+	}
+}
+
+func TestCloudAzurePropertiesExtraFields(t *testing.T) {
+	const log = `{"time":"x","properties":{"errorLevel":"ERROR","sqlerrcode":"22012","message":"2026-07-18 03:10:59.456 UTC-6b297c67.2c-bob-shop-44-7-ERROR:  division by zero","detail":"divisor was 0","hint":"avoid dividing by zero","query":"SELECT 1/0"}}` + "\n"
+	got, err := collect(NewCloudScanner(strings.NewReader(log)))
+	if err != nil || len(got) != 1 {
+		t.Fatalf("got %+v err=%v", got, err)
+	}
+	e := got[0]
+	if e.StateCode != "22012" || e.Detail != "divisor was 0" || e.Hint != "avoid dividing by zero" || e.Statement != "SELECT 1/0" {
+		t.Errorf("unexpected entry: %+v", e)
 	}
 }

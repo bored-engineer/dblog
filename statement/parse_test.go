@@ -246,3 +246,26 @@ func TestParameterEllipsis(t *testing.T) {
 		}
 	}
 }
+
+func TestRejectsProseAndNonSuccessSQLState(t *testing.T) {
+	for _, pg := range []pglog.Entry{
+		{ErrorSeverity: "LOG", Message: "parse error in config: line 5"},
+		{ErrorSeverity: "LOG", Message: "bind failed for address 0.0.0.0: Address already in use"},
+		{ErrorSeverity: "LOG", Message: "execute command failed: exit status 1"},
+		{ErrorSeverity: "LOG", Message: "execute fetch from disk failed: io error"},
+		{ErrorSeverity: "LOG", StateCode: "42601", Message: "statement: SELECT 1"},
+	} {
+		if e, ok := Parse(pg); ok {
+			t.Errorf("accepted non-statement %+v -> %+v", pg, e)
+		}
+	}
+	// With an explicit duration prefix, statement/portal names with spaces still parse.
+	e, ok := Parse(pglog.Entry{
+		ErrorSeverity: "LOG",
+		StateCode:     "00000",
+		Message:       "duration: 1.250 ms  execute my stmt/my portal: SELECT 1",
+	})
+	if !ok || e.Kind != KindExecute || e.StatementName != "my stmt" || e.PortalName != "my portal" || e.SQL != "SELECT 1" {
+		t.Fatalf("duration execute: ok=%v got %+v", ok, e)
+	}
+}

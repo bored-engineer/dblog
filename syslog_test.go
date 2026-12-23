@@ -209,7 +209,7 @@ func TestSyslogRFC5424(t *testing.T) {
 	const log = `<134>1 2026-07-18T03:10:56.123456Z db1 postgres 8 - - [1-1] 2026-07-18 03:10:56.123 UTC [8] ERROR:  boom
 <134>1 2026-07-18T03:10:56.123456Z db1 postgres 8 - [meta k="a\]b"] [1-2] 2026-07-18 03:10:56.123 UTC [8] DETAIL:  details
 <134>1 2026-07-18T03:10:57.000000Z db1 sshd 1 - - Accepted publickey
-<134>1 2026-07-18T03:10:58.000000Z db1 postgres 8 - - [2] 2026-07-18 03:10:58 UTC [8] LOG:  done
+<134>1 2026-07-18T03:10:58.000000Z db1 postgres 8 - - ` + "\xef\xbb\xbf" + `[2] 2026-07-18 03:10:58 UTC [8] LOG:  done
 `
 	s := NewSyslogScanner(strings.NewReader(log))
 	got, err := collect(s)

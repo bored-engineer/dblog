@@ -39,10 +39,42 @@ func TestNormalizeNewlines(t *testing.T) {
 			}
 		})
 	}
-	// Detection looks only at the first 64 KiB.
+	// Detection looks only at the first 64 KiB when newlines appear within it.
 	long := strings.Repeat("x\r\n", detectWindow) + "y\nz\r\n"
 	if got := string(readAll(t, NormalizeNewlines(strings.NewReader(long)))); got != strings.Repeat("x\n", detectWindow)+"y\nz\n" {
 		t.Errorf("long CRLF file not normalized throughout")
+	}
+	// When line 1 exceeds 64 KiB (including CR right at offset 65535 and LF at 65536),
+	// detection defers until the first LF rather than locking into LF mode.
+	for _, tc := range []struct {
+		name string
+		in   string
+		want string
+	}{
+		{
+			name: "crlf boundary at detectWindow",
+			in:   strings.Repeat("a", detectWindow-1) + "\r\nline2\r\n",
+			want: strings.Repeat("a", detectWindow-1) + "\nline2\n",
+		},
+		{
+			name: "crlf well past detectWindow with bare cr",
+			in:   strings.Repeat("a", detectWindow+100) + "\r" + "more\r\nline2\r\n",
+			want: strings.Repeat("a", detectWindow+100) + "\rmore\nline2\n",
+		},
+		{
+			name: "lf past detectWindow",
+			in:   strings.Repeat("a", detectWindow+100) + "\nline2\r\n",
+			want: strings.Repeat("a", detectWindow+100) + "\nline2\r\n",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := string(readAll(t, NormalizeNewlines(strings.NewReader(tc.in)))); got != tc.want {
+				t.Errorf("mismatch (got len %d, want len %d)", len(got), len(tc.want))
+			}
+			if got := string(readAll(t, iotest.OneByteReader(NormalizeNewlines(iotest.HalfReader(strings.NewReader(tc.in)))))); got != tc.want {
+				t.Errorf("chunked mismatch (got len %d, want len %d)", len(got), len(tc.want))
+			}
+		})
 	}
 }
 
