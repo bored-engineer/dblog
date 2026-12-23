@@ -107,3 +107,20 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+func TestLiteralParameterLabel(t *testing.T) {
+	const sql = "SELECT 'one\nQuery Parameters: two'"
+	q, p := parseTextMeta("Query Text: " + sql + "\nResult  (cost=0.00..0.01 rows=1 width=4)")
+	if q != sql || p != "" {
+		t.Fatalf("%q %q", q, p)
+	}
+}
+
+func TestQuotedParameterLabels(t *testing.T) {
+	const sql = "SELECT 'one\nQuery Parameters: fake = two'"
+	const params = "$1 = 'one\nQuery Parameters: fake = three'"
+	q, p := parseTextMeta("Query Text: " + sql + "\nQuery Parameters: " + params + "\nResult  (cost=0.00..0.01 rows=1 width=4)")
+	if q != sql || p != params {
+		t.Fatalf("%q %q", q, p)
+	}
+}

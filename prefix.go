@@ -484,6 +484,16 @@ func (st *matchState) matchText(ti, pos int, tok prefixToken) bool {
 		if tok.padded {
 			val = strings.TrimSpace(val)
 		}
+		// For %u@%d, prefer the last @ within the matched names.
+		// Searching from the end of the whole line can consume SQL when
+		// the message itself contains an address followed by a severity.
+		if tok.spec == 'u' && st.nextLit(ti) == "@" && ti+2 < len(st.tokens) && st.tokens[ti+2].spec == 'd' {
+			db := st.vals['d']
+			if i := strings.LastIndexByte(db, '@'); i >= 0 {
+				val += "@" + db[:i]
+				st.vals['d'] = db[i+1:]
+			}
+		}
 		st.vals[tok.spec] = val
 		return true
 	}
@@ -492,20 +502,6 @@ func (st *matchState) matchText(ti, pos int, tok prefixToken) bool {
 	if next == "" {
 		for end := pos; end <= len(st.line) && end < limit; end++ {
 			if try(end) {
-				return true
-			}
-		}
-		return false
-	}
-	// Try rightmost '@' first so email usernames like alice@example.com@db split cleanly.
-	if tok.spec == 'u' && next == "@" {
-		for hi := min(limit, len(st.line)); hi > pos; {
-			i := strings.LastIndexByte(st.line[pos:hi], '@')
-			if i < 0 {
-				return false
-			}
-			hi = pos + i
-			if try(hi) {
 				return true
 			}
 		}

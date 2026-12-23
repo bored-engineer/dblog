@@ -35,9 +35,9 @@ pglog2parquet --prefix '%t [%p]: [%l-1] user=%u,db=%d ' ./postgresql.log
 | `syslog` | same as `text`, only with `--format syslog` |
 | `cloud` | same as `json`, only with `--format cloud` |
 
-`syslog` reads files written with `log_destination = 'syslog'`. It needs `syslog_sequence_numbers = on` (the default) and a `log_line_prefix` with a timestamp. Lines of other programs are skipped. A gap or duplicate in the continuation chunks of an open message fails conversion. With `--skip-invalid`, the whole damaged message is dropped. A missing final chunk cannot be detected from the numbering alone.
+`syslog` reads files written with `log_destination = 'syslog'`. It needs `syslog_sequence_numbers = on` (the default) and a `log_line_prefix` with a timestamp. Lines of other programs are skipped. A gap or duplicate in the chunks of an open message fails conversion. The scanner waits up to 1,000 intervening lines for more chunks. If an unfinished message blocks more than 2,000 queued messages or 128 MiB of buffered text, conversion fails. With `--skip-invalid`, the whole damaged message is dropped. A missing final chunk cannot be detected from the numbering alone.
 
-`cloud` reads CloudNativePG container logs, and Google Cloud Logging and Azure Monitor JSON exports. Objects that hold no PostgreSQL entry are skipped.
+`cloud` reads CloudNativePG container logs, and Google Cloud Logging and Azure Monitor JSON exports. Objects that hold no PostgreSQL entry are skipped. A CloudNativePG record with a log time must supply a message or a pgAudit object. Malformed records fail conversion unless you pass `--skip-invalid`.
 
 ### Output
 
@@ -88,7 +88,9 @@ ORDER BY event.duration_us DESC;
 - `--dry-run` — list planned outputs and ignored files without converting
 - `--version` — print the version
 
-Reruns skip files whose SHA-256 digest and conversion flags match the existing Parquet footer. Before deleting a source, `--remove-source` always rebuilds the output because a matching footer cannot prove that the data pages are intact. If a new log later reuses that filename, the converter protects the previous archive. Choose another `--out` directory or use `--force` to replace it.
+Reruns skip files whose SHA-256 digest and conversion flags match the existing Parquet footer. Before deleting a source, `--remove-source` always rebuilds the output because a matching footer cannot prove that the data pages are intact. If a new log later reuses that filename, the converter protects the previous archive. This protection also applies to `stdin.postgres.parquet` when a later pipe supplies different data. Rebuilding from identical input with different flags keeps the archive protected. If the rebuild would skip records or replace invalid UTF-8 in a previously complete archive, the converter keeps the existing archive. Choose another `--out` directory or use `--force` to replace it.
+
+In auto mode, `--remove-source` keeps JSON files if any record lacks a positive `pid` or a nonempty `error_severity`. Use `--format json` for known PostgreSQL logs to override this check.
 
 Use `--remove-source` only on closed, rotated logs. A writer can still append between the last file check and deletion. Parquet stores parsed fields and omits transport headers and unknown fields, so keep the originals if you need byte-for-byte archives.
 

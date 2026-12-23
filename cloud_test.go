@@ -127,3 +127,19 @@ func TestCloudArrayFraming(t *testing.T) {
 		}
 	}
 }
+
+func TestCloudRejectsMalformedPayload(t *testing.T) {
+	const head = `{"record":{"log_time":"2026-07-18 03:10:56 UTC","error_severity":"LOG",`
+	for _, field := range []string{`"audit":42`, `"audit":{}`, `"message":null`, `"message":"hi","detail":true`, `"message":"hi","audit":{}`, `"message":{"sql":"lost"}`} {
+		input := head + field + "}}\n" + cnpgRecord
+		s := NewCloudScanner(strings.NewReader(input))
+		if _, err := collect(s); err == nil {
+			t.Errorf("accepted %s", field)
+		}
+		s.Reset(strings.NewReader(input))
+		s.SkipInvalid = true
+		if got, err := collect(s); err != nil || len(got) != 1 || s.Skipped() != 1 || s.Line() != 2 {
+			t.Errorf("%s: %+v %v", field, got, err)
+		}
+	}
+}

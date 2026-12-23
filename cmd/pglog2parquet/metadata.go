@@ -58,6 +58,7 @@ type sourceReader struct {
 	ctx      context.Context
 	file     *os.File
 	sum      hash.Hash
+	size     int64
 	expected string
 }
 
@@ -67,6 +68,7 @@ func (r *sourceReader) Read(p []byte) (int, error) {
 	}
 	n, err := r.file.Read(p)
 	r.sum.Write(p[:n])
+	r.size += int64(n)
 	return n, err
 }
 
@@ -78,6 +80,7 @@ func (r *sourceReader) preflight() error {
 	}
 	r.expected = r.digest()
 	r.sum.Reset()
+	r.size = 0
 	_, err := r.file.Seek(0, io.SeekStart)
 	return err
 }
@@ -130,7 +133,8 @@ func (l loss) reason() string {
 }
 
 // Only replace files identified as our own. Legacy files need explicit --force.
-// lost is what the existing output does not hold of the source.
+// Carry archive protection forward in m when rebuilding the same source.
+// lost describes the existing output even when conversion flags differ.
 func (m metadata) matches(path, digest string) (match bool, lost loss, err error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -150,19 +154,24 @@ func (m metadata) matches(path, digest string) (match bool, lost loss, err error
 	if _, err := hex.DecodeString(stored); name != repository || len(stored) != sha256.Size*2 || err != nil {
 		return false, loss{}, fmt.Errorf("%s: unrecognized output or missing SHA-256 (use --force to replace)", path)
 	}
-	if archive, _ := pf.Lookup(archiveKey); archive == "true" && stored != digest {
-		return false, loss{}, fmt.Errorf("%s: previous source may have been removed; choose another --out or use --force to replace", path)
-	}
-	for k, v := range m {
-		if got, ok := pf.Lookup(k); !ok || got != v {
-			return false, loss{}, nil
+	if archive, _ := pf.Lookup(archiveKey); archive == "true" {
+		if stored != digest {
+			return false, loss{}, fmt.Errorf("%s: previous source may have been removed; choose another --out or use --force to replace", path)
 		}
-	}
-	if got, _ := pf.Lookup("source.prefix"); got != m["source.prefix"] {
-		return false, loss{}, nil
+		// Preserve protection when a flag or writer version changes and
+		// we rebuild the same archive without --remove-source.
+		m[archiveKey] = archive
 	}
 	lost.dropped, _ = pf.Lookup(droppedKey)
 	lost.repaired, _ = pf.Lookup(repairedKey)
+	for k, v := range m {
+		if got, ok := pf.Lookup(k); !ok || got != v {
+			return false, lost, nil
+		}
+	}
+	if got, _ := pf.Lookup("source.prefix"); got != m["source.prefix"] {
+		return false, lost, nil
+	}
 	return stored == digest, lost, nil
 }
 

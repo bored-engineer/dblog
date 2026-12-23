@@ -97,6 +97,7 @@ func TestSyslogDropsDamagedGroup(t *testing.T) {
 	const first = head + "[1-1] 2026-07-18 03:10:56 UTC [8] LOG:  statement: SELECT 1\n"
 	const good = head + "[2-1] 2026-07-18 03:10:57 UTC [8] LOG:  next\n"
 	for _, middle := range []string{
+		first,
 		head + "[1-3] tail\n",
 		head + "[1-2] " + strings.Repeat("x", 180) + "\n",
 		head + "[1-2] " + strings.Repeat("x", 115) + "\n",
@@ -122,5 +123,32 @@ func TestSyslogSkippedLineMarks(t *testing.T) {
 	got, err := collect(s)
 	if err != nil || len(got) != 1 || s.Line() != 5001 || s.Skipped() != 5000 || len(s.src.marks) > 1 {
 		t.Fatalf("line %d marks %d skipped %d err %v", s.Line(), len(s.src.marks), s.Skipped(), err)
+	}
+}
+
+func TestSyslogInterleavingLimit(t *testing.T) {
+	old := maxRecord
+	maxRecord = 150
+	defer func() { maxRecord = old }()
+	const head = "Jul 18 03:10:56 host postgres[1]: [1-1] 2026-07-18 03:10:56 UTC [1] LOG:  pending\n"
+	const other = "Jul 18 03:10:56 host postgres[2]: [2] 2026-07-18 03:10:56 UTC [2] LOG:  done\n"
+	input := head + strings.Repeat(other, 12)
+	s := NewSyslogScanner(strings.NewReader(input))
+	if _, err := collect(s); err == nil {
+		t.Fatal("accepted excessive buffering")
+	}
+	s.Reset(strings.NewReader(input))
+	s.SkipInvalid = true
+	if got, err := collect(s); err != nil || len(got) != 12 || s.Skipped() != 1 || s.src.buffered != 0 {
+		t.Fatalf("got %d skipped %d buffered %d err %v", len(got), s.Skipped(), s.src.buffered, err)
+	}
+}
+
+func TestSyslogSeparateHosts(t *testing.T) {
+	const input = "Jul 18 03:10:56 host1 postgres[1]: [1] 2026-07-18 03:10:56 UTC [1] ERROR:  first\n" +
+		"Jul 18 03:10:56 host2 postgres[1]: [2] 2026-07-18 03:10:56 UTC [1] DETAIL:  second\n"
+	got, err := collect(NewSyslogScanner(strings.NewReader(input)))
+	if err != nil || len(got) != 2 || got[0].Detail != "" || got[1].Message != "second" {
+		t.Fatalf("%+v %v", got, err)
 	}
 }

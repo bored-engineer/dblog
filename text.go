@@ -51,7 +51,7 @@ type TextScanner struct {
 	pending                          *Entry
 	// field receives buffered continuations, or is nil if none are expected.
 	field    *string
-	buf      strings.Builder
+	buffers  map[*string]*strings.Builder
 	recBytes int
 	entry    Entry
 	err      error
@@ -80,7 +80,7 @@ func (s *TextScanner) Reset(r io.Reader) {
 	s.lineBuf = s.lineBuf[:0]
 	s.pending = nil
 	s.field = nil
-	s.buf.Reset()
+	s.buffers = nil
 	s.recBytes = 0
 	s.entry = Entry{}
 	s.err = nil
@@ -124,6 +124,11 @@ func (s *TextScanner) Scan() bool {
 		if err == nil || err == errLineTooLong {
 			s.line++
 			s.currentPhysical = s.at(s.line)
+			// A new syslog sequence cannot continue a previous message,
+			// even when two hosts have processes with the same PID.
+			if s.physical != nil && s.pendingPhysical != s.currentPhysical {
+				s.field = nil
+			}
 		}
 		if err == errLineTooLong {
 			// An oversized continuation invalidates the whole entry.
@@ -187,7 +192,7 @@ func (s *TextScanner) Scan() bool {
 			s.flush()
 			s.pending = entry
 			s.recBytes = len(line)
-			s.startField(&entry.Message, entry.Message)
+			s.field = &entry.Message
 			if prev != nil {
 				finishTextEntry(prev)
 				s.entry = *prev
@@ -208,12 +213,11 @@ func (s *TextScanner) Scan() bool {
 				return false
 			}
 			s.recBytes += 1 + len(line)
-			s.buf.WriteByte('\n')
-			s.buf.WriteString(rest)
+			s.appendLine(rest)
 			continue
 		}
 		// Close any open field so tab-indented lines from foreign stderr do not fold into pending.
-		s.flush()
+		s.field = nil
 		s.skipped++
 		if trimmed, ok := trimCurlPrefix(line); ok {
 			line = trimmed
@@ -302,23 +306,33 @@ func looksLikeRecord(line string) bool {
 	return ok
 }
 
-func (s *TextScanner) startField(field *string, value string) {
-	s.flush()
-	s.field = field
-	s.buf.WriteString(value)
+// Allocate only for multiline fields. Keep a builder per field so
+// alternating auxiliary labels never copy the accumulated text again.
+func (s *TextScanner) appendLine(line string) {
+	if s.buffers == nil {
+		s.buffers = make(map[*string]*strings.Builder)
+	}
+	b := s.buffers[s.field]
+	if b == nil {
+		b = new(strings.Builder)
+		b.WriteString(*s.field)
+		s.buffers[s.field] = b
+	}
+	b.WriteByte('\n')
+	b.WriteString(line)
 }
 
 func (s *TextScanner) flush() {
-	if s.field != nil {
-		*s.field = s.buf.String()
+	for field, b := range s.buffers {
+		*field = b.String()
 	}
 	s.field = nil
-	s.buf.Reset()
+	s.buffers = nil
 }
 
 func (s *TextScanner) fold(aux *Entry, lineLen int) (bool, error) {
 	p := s.pending
-	if p == nil || p.Pid != aux.Pid || p.SessionID != aux.SessionID {
+	if p == nil || (s.physical != nil && s.pendingPhysical != s.currentPhysical) || p.Pid != aux.Pid || p.SessionID != aux.SessionID {
 		return false, nil
 	}
 	var field *string
@@ -340,7 +354,7 @@ func (s *TextScanner) fold(aux *Entry, lineLen int) (bool, error) {
 			return false, fmt.Errorf("line %d: text log entry starting at line %d exceeds maximum size", s.currentPhysical, s.pendingPhysical)
 		}
 		s.recBytes += 1 + lineLen
-		s.flush()
+		s.field = nil
 		p.FuncName, p.FileName, p.FileLineNum = parseLocation(aux.Message)
 		return true, nil
 	default:
@@ -350,20 +364,12 @@ func (s *TextScanner) fold(aux *Entry, lineLen int) (bool, error) {
 		return false, fmt.Errorf("line %d: text log entry starting at line %d exceeds maximum size", s.currentPhysical, s.pendingPhysical)
 	}
 	s.recBytes += 1 + lineLen
-	// Append repeated labels directly to avoid copying the full field each time.
-	if s.field == field {
-		if s.buf.Len() != 0 {
-			s.buf.WriteByte('\n')
-		}
-		s.buf.WriteString(aux.Message)
-		return true, nil
+	s.field = field
+	if *field == "" && s.buffers[field] == nil {
+		*field = aux.Message
+	} else {
+		s.appendLine(aux.Message)
 	}
-	s.flush()
-	value := aux.Message
-	if *field != "" {
-		value = *field + "\n" + value
-	}
-	s.startField(field, value)
 	return true, nil
 }
 

@@ -277,3 +277,35 @@ func TestRemovalRebuildsAndProtectsArchive(t *testing.T) {
 		t.Fatalf("exit=%d err=%q", code, errOut)
 	}
 }
+
+func TestArchiveProtectionSurvivesRebuild(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db.log")
+	put(t, path, textLine)
+	if code, _, msg := runMain("--remove-source", path); code != 0 {
+		t.Fatal(msg)
+	}
+	put(t, path, textLine)
+	if code, _, msg := runMain("--keep-message", path); code != 0 {
+		t.Fatal(msg)
+	}
+	put(t, path, textLine+textLine)
+	if code, _, msg := runMain(path); code != 1 || !strings.Contains(msg, "--force") || len(read(t, path)) != 1 {
+		t.Fatalf("exit=%d err=%s", code, msg)
+	}
+}
+
+func TestArchiveRejectsPartialRebuild(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db.log")
+	const input = textLine + "2026-07-18 03:10:56 UTC [2] LOG:  second\n"
+	put(t, path, input)
+	if code, _, msg := runMain("--remove-source", path); code != 0 {
+		t.Fatal(msg)
+	}
+	put(t, path, input)
+	// A different prefix recognizes only the second line of the same file.
+	code, _, msg := runMain("--prefix", "%t [%p] ", "--skip-invalid", path)
+	if code != 1 || !strings.Contains(msg, "complete archive") || len(read(t, path)) != 2 || !exists(path) {
+		t.Fatalf("exit=%d err=%s", code, msg)
+	}
+	assertNoTemps(t, filepath.Dir(path))
+}

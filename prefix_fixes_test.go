@@ -204,3 +204,15 @@ func TestCustomPrefixInvalidValues(t *testing.T) {
 		}
 	}
 }
+
+func TestEmailInPrefixAndMessage(t *testing.T) {
+	const msg = "statement: SELECT 'b@example.org ERROR:  a'"
+	s, err := NewTextScannerWithPrefix(strings.NewReader("2026-07-18 03:10:56 UTC alice@example.com@shop LOG:  "+msg), "%t %u@%d ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := collect(s)
+	if err != nil || len(got) != 1 || got[0].User != "alice@example.com" || got[0].Dbname != "shop" || got[0].Message != msg {
+		t.Fatalf("%+v %v", got, err)
+	}
+}

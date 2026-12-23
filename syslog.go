@@ -112,6 +112,7 @@ type syslogReader struct {
 	skipped     int64
 	open        map[string]*syslogGroup
 	queue       []*syslogGroup
+	buffered    int
 	out         string
 	outLine     int64
 	marks       []lineMark
@@ -123,6 +124,15 @@ type syslogReader struct {
 
 func (r *syslogReader) Read(p []byte) (int, error) {
 	for r.out == "" {
+		// A long-running group can keep the queue head open indefinitely
+		// while complete messages accumulate behind it.
+		if len(r.queue) > 0 && r.err == nil && !r.queue[0].closed && (r.buffered > 2*maxRecord || len(r.queue) > 2*syslogWindow) {
+			g := r.queue[0]
+			r.discard(g)
+			if !r.skipInvalid {
+				r.err = fmt.Errorf("line %d: too many interleaved syslog messages since line %d", r.line, g.first)
+			}
+		}
 		if len(r.queue) > 0 && (r.queue[0].closed || r.err != nil || r.line-r.queue[0].last > syslogWindow) {
 			g := r.queue[0]
 			r.queue[0] = nil
@@ -133,6 +143,7 @@ func (r *syslogReader) Read(p []byte) (int, error) {
 			if g.discarded {
 				continue
 			}
+			r.buffered -= g.text.Len()
 			r.out = g.text.String() + "\n"
 			r.marks = append(r.marks, lineMark{r.outLine + 1, g.first})
 			r.outLine += int64(strings.Count(r.out, "\n"))
@@ -170,6 +181,14 @@ func (r *syslogReader) readLine() {
 		chunk = line[m[6]:m[7]]
 	}
 	g := r.open[key]
+	if g != nil && !g.closed && g.seq == seq && chunk == "1" {
+		r.discard(g)
+		r.skipped++
+		if !r.skipInvalid {
+			r.err = fmt.Errorf("line %d: duplicate first syslog chunk for entry starting at line %d", r.line, g.first)
+		}
+		return
+	}
 	if oversized {
 		if g != nil && chunk != "1" && g.seq == seq {
 			r.discard(g)
@@ -187,8 +206,12 @@ func (r *syslogReader) readLine() {
 		if g != nil {
 			g.closed = true
 		}
+		// The substrings otherwise retain the entire first line until
+		// the group is retired, including after discard.
+		key, seq = strings.Clone(key), strings.Clone(seq)
 		g = &syslogGroup{key: key, seq: seq, first: r.line, last: r.line, chunks: 1, closed: m[6] < 0}
 		g.text.WriteString(text)
+		r.buffered += len(text)
 		r.open[key] = g
 		r.queue = append(r.queue, g)
 		return
@@ -224,6 +247,7 @@ func (r *syslogReader) readLine() {
 		}
 		return
 	}
+	r.buffered += size - g.text.Len()
 	if newline {
 		g.text.WriteByte('\n')
 	}
@@ -233,6 +257,7 @@ func (r *syslogReader) readLine() {
 func (r *syslogReader) discard(g *syslogGroup) {
 	r.skipped += g.chunks
 	g.closed, g.discarded = true, true
+	r.buffered -= g.text.Len()
 	g.text.Reset()
 	delete(r.open, g.key)
 }

@@ -479,3 +479,31 @@ func TestRepairUTF8(t *testing.T) {
 		t.Fatalf("valid UTF-8 reported: repaired=%v err=%v", repaired, err)
 	}
 }
+
+func TestLargeRowsFlushEarly(t *testing.T) {
+	old := flushBytes
+	flushBytes = 1
+	t.Cleanup(func() { flushBytes = old })
+	path := filepath.Join(t.TempDir(), "db.log")
+	line := strings.Replace(textLine, "hello", strings.Repeat("x", 1<<20), 1)
+	put(t, path, strings.Repeat(line, 4))
+	if code, _, msg := runMain(path); code != 0 {
+		t.Fatal(msg)
+	}
+	f, err := os.Open(path + ".postgres.parquet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pf, err := parquet.OpenFile(f, info.Size())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pf.NumRows() != 4 || len(pf.RowGroups()) < 2 {
+		t.Fatalf("got %d rows in %d groups", pf.NumRows(), len(pf.RowGroups()))
+	}
+}

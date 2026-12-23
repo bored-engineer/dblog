@@ -179,26 +179,48 @@ func (s *CloudScanner) decode(raw []byte) (Entry, bool, error) {
 func (s *CloudScanner) decodeRecord(record map[string]json.RawMessage) (Entry, bool, error) {
 	columns := make([]string, csvNumColumns)
 	for i, name := range cloudColumns {
-		columns[i], _ = cloudString(record[name])
+		v, err := recordValue(record, name)
+		if err != nil {
+			return Entry{}, false, err
+		}
+		columns[i] = v
 	}
 	// CloudNativePG moves pgAudit messages into an object of their own.
 	var audit map[string]json.RawMessage
-	if json.Unmarshal(record["audit"], &audit) == nil && audit != nil && columns[csvMessage] == "" {
+	if raw := record["audit"]; raw != nil && string(raw) != "null" {
+		if err := json.Unmarshal(raw, &audit); err != nil {
+			return Entry{}, false, fmt.Errorf("record.audit: %w", err)
+		}
+		if columns[csvMessage] != "" {
+			return Entry{}, false, errors.New("record has both message and audit")
+		}
+		for _, name := range []string{"audit_type", "statement_id", "substatement_id", "class", "command"} {
+			if v, ok := cloudString(audit[name]); !ok || v == "" {
+				return Entry{}, false, fmt.Errorf("record.audit: missing or invalid %s", name)
+			}
+		}
+		var message strings.Builder
+		message.WriteString("AUDIT: ")
 		names := auditColumns[:]
-		if audit["rows"] != nil {
+		if audit["rows"] != nil && string(audit["rows"]) != "null" {
 			names = append(names[:len(names):len(names)], "rows")
 		}
 		for i, name := range names {
-			v, _ := cloudString(audit[name])
+			v, err := recordValue(audit, name)
+			if err != nil {
+				return Entry{}, false, fmt.Errorf("record.audit: %w", err)
+			}
 			if strings.ContainsAny(v, ",\"\r\n") {
 				v = `"` + strings.ReplaceAll(v, `"`, `""`) + `"`
 			}
-			separator := ","
-			if i == 0 {
-				separator = "AUDIT: "
+			if i > 0 {
+				message.WriteByte(',')
 			}
-			columns[csvMessage] += separator + v
+			message.WriteString(v)
 		}
+		columns[csvMessage] = message.String()
+	} else if _, ok := cloudString(record["message"]); !ok {
+		return Entry{}, false, errors.New("record has neither message nor audit")
 	}
 	e, err := parseCSVRecord(columns, s.Location)
 	if err != nil {
@@ -207,13 +229,26 @@ func (s *CloudScanner) decodeRecord(record map[string]json.RawMessage) (Entry, b
 	return *e, true, nil
 }
 
+// Optional fields can be absent or null. A structured value cannot be
+// represented in the corresponding csvlog column.
+func recordValue(fields map[string]json.RawMessage, name string) (string, error) {
+	raw := fields[name]
+	if len(raw) == 0 || string(raw) == "null" {
+		return "", nil
+	}
+	if v, ok := cloudString(raw); ok {
+		return v, nil
+	}
+	return "", fmt.Errorf("%s: expected string or number", name)
+}
+
 // cloudString returns a JSON string, or the text of a number.
 func cloudString(raw json.RawMessage) (string, bool) {
 	if len(raw) == 0 || string(raw) == "null" {
 		return "", false
 	}
 	if raw[0] != '"' {
-		return string(raw), raw[0] != '{' && raw[0] != '['
+		return string(raw), raw[0] == '-' || raw[0] >= '0' && raw[0] <= '9'
 	}
 	var s string
 	err := json.Unmarshal(raw, &s)
@@ -237,8 +272,7 @@ func parseTextPayload(text string, prefix *compiledPrefix, loc *time.Location) (
 	if e == nil || err != nil {
 		return nil, err
 	}
-	s := TextScanner{pending: e}
-	s.startField(&e.Message, e.Message)
+	s := TextScanner{pending: e, field: &e.Message}
 	for rest != "" {
 		var line string
 		line, rest, _ = strings.Cut(rest, "\n")
@@ -254,8 +288,7 @@ func parseTextPayload(text string, prefix *compiledPrefix, loc *time.Location) (
 		if s.field == nil {
 			return nil, errors.New("unexpected text after a LOCATION line")
 		}
-		s.buf.WriteByte('\n')
-		s.buf.WriteString(strings.TrimPrefix(line, "\t"))
+		s.appendLine(strings.TrimPrefix(line, "\t"))
 	}
 	s.flush()
 	finishTextEntry(e)

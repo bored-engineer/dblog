@@ -73,6 +73,16 @@ func TestStdin(t *testing.T) {
 	if len(rows) != 1 || rows[0].LogFile != "stdin" || rows[0].LogLine != 2 {
 		t.Fatal(rows)
 	}
+	if _, err = f.Seek(4, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(context.Background(), []string{"-"}, o, &out); err == nil || !strings.Contains(err.Error(), "--force") {
+		t.Fatalf("replaced previous stdin: %v", err)
+	}
+	if got := read(t, filepath.Join(dir, "stdin")); len(got) != 1 || got[0].LogLine != 2 {
+		t.Fatal(got)
+	}
+
 }
 
 func TestMultiStreamBzip2(t *testing.T) {

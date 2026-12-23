@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"io"
-
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -161,14 +160,12 @@ func isYAMLPlanKey(line string) bool {
 }
 
 func isYAMLPlan(plan string) bool {
-	lines := strings.Split(plan, "\n")
-	for i, line := range lines {
-		if !isYAMLPlanKey(line) {
-			continue
-		}
-		if i+1 < len(lines) && isYAMLIndentedKey(lines[i+1]) {
+	previousPlan := false
+	for line := range strings.SplitSeq(plan, "\n") {
+		if previousPlan && isYAMLIndentedKey(line) {
 			return true
 		}
+		previousPlan = isYAMLPlanKey(line)
 	}
 	return false
 }
@@ -183,7 +180,7 @@ func isYAMLIndentedKey(line string) bool {
 }
 
 func parseYAMLMeta(plan string) (queryText, queryParams string) {
-	for _, line := range strings.Split(plan, "\n") {
+	for line := range strings.SplitSeq(plan, "\n") {
 		if isYAMLPlanKey(line) {
 			break
 		}
@@ -219,41 +216,49 @@ func parseTextMeta(plan string) (queryText, queryParams string) {
 	if !ok {
 		return "", ""
 	}
-	const paramSep = "\nQuery Parameters: "
-	if idx := strings.Index(rest, paramSep); idx >= 0 {
-		// Prefer a split whose following line is a plan root node, in case the SQL contains the marker.
-		best := idx
-		for off := idx; ; {
-			after := rest[off+len(paramSep):]
-			end := parametersEnd(after)
-			if next, ok := strings.CutPrefix(after[end:], "\n"); ok {
-				firstLine, _, _ := strings.Cut(next, "\n")
-				if isPlanRootLine(firstLine) {
-					best = off
-					break
-				}
+	// Work with offsets into the original text. Splitting newline-heavy
+	// plans into a slice can cost many times the size of the record.
+	first, tail, _ := strings.Cut(rest, "\n")
+	const label = "Query Parameters: "
+	// A newline terminates a parameter list when the number of quotes
+	// since its label is even (doubled quotes count twice). Track both
+	// parities so a label inside SQL cannot hide the actual parameters.
+	candidate := [2]int{-1, -1}
+	parity, fallback, firstParams := 0, -1, -1
+	for tail != "" {
+		end := len(rest) - len(tail) - 1
+		line, next, _ := strings.Cut(tail, "\n")
+		if isPlanRootLine(line) {
+			if start := candidate[parity]; start >= 0 {
+				return rest[:start], rest[start+1+len(label) : end]
 			}
-			rel := strings.Index(rest[off+1:], paramSep)
-			if rel < 0 {
-				break
+			if candidate[1-parity] < 0 {
+				return rest[:end], ""
 			}
-			off += 1 + rel
 		}
-		after := rest[best+len(paramSep):]
-		return rest[:best], after[:parametersEnd(after)]
-	}
-	lines := strings.Split(rest, "\n")
-	for i := 1; i < len(lines); i++ {
-		if isPlanRootLine(lines[i]) {
-			return strings.Join(lines[:i], "\n"), ""
+		if fallback < 0 && (strings.Contains(line, "(cost=") || strings.Contains(line, "(actual ")) {
+			fallback = end
 		}
-	}
-	for i := 1; i < len(lines); i++ {
-		if strings.Contains(lines[i], "(cost=") || strings.Contains(lines[i], "(actual ") {
-			return strings.Join(lines[:i], "\n"), ""
+		candidate[parity] = -1
+		if strings.HasPrefix(line, label) && strings.Contains(line, " = ") {
+			candidate[parity] = end
+			if firstParams < 0 {
+				firstParams = end
+			}
 		}
+		parity ^= strings.Count(line, "'") % 2
+		tail = next
 	}
-	return lines[0], ""
+	// Without a recognizable root (e.g. costs disabled), use the first
+	// assignment and stop at its first unquoted newline.
+	if firstParams >= 0 {
+		params := rest[firstParams+1+len(label):]
+		return rest[:firstParams], params[:parametersEnd(params)]
+	}
+	if fallback >= 0 {
+		return rest[:fallback], ""
+	}
+	return first, ""
 }
 
 // parametersEnd returns the length of the parameter list that starts s. The

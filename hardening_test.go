@@ -159,3 +159,13 @@ func (r *onceError) Read([]byte) (int, error) {
 	r.done = true
 	return 0, io.ErrUnexpectedEOF
 }
+
+func TestAlternatingFields(t *testing.T) {
+	const head = "2026-07-18 03:10:56 UTC [1] "
+	const pair = head + "DETAIL:  a\n\tb\n" + head + "HINT:  c\n"
+	in := head + "ERROR:  boom\n" + strings.Repeat(pair, 1000)
+	got, err := collect(NewTextScanner(strings.NewReader(in)))
+	if err != nil || len(got) != 1 || got[0].Detail != strings.TrimSuffix(strings.Repeat("a\nb\n", 1000), "\n") || got[0].Hint != strings.TrimSuffix(strings.Repeat("c\n", 1000), "\n") {
+		t.Fatalf("got %d entries err %v", len(got), err)
+	}
+}

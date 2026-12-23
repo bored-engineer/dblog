@@ -148,8 +148,8 @@ func TestSyslogAndCloud(t *testing.T) {
 }
 
 func TestOutputFailures(t *testing.T) {
-	newOutput := func(t *testing.T) *output[pgparquet.Row] {
-		o := &output[pgparquet.Row]{path: filepath.Join(t.TempDir(), "x.parquet")}
+	newOutput := func(t *testing.T) *output {
+		o := &output{path: filepath.Join(t.TempDir(), "x.parquet")}
 		if err := o.add(pgparquet.Row{}); err != nil {
 			t.Fatal(err)
 		}
@@ -159,7 +159,7 @@ func TestOutputFailures(t *testing.T) {
 	source := &sourceReader{ctx: context.Background(), sum: sha256.New()}
 
 	t.Run("create", func(t *testing.T) {
-		o := &output[pgparquet.Row]{path: filepath.Join(t.TempDir(), "missing", "x.parquet")}
+		o := &output{path: filepath.Join(t.TempDir(), "missing", "x.parquet")}
 		if err := o.add(pgparquet.Row{}); err == nil {
 			t.Error("created a file in a missing directory")
 		}
@@ -177,12 +177,7 @@ func TestOutputFailures(t *testing.T) {
 		t.Cleanup(func() { flushBytes = old })
 		o := newOutput(t)
 		o.tmp.Close()
-		var err error
-		for range 128 {
-			if err = o.add(pgparquet.Row{}); err != nil {
-				break
-			}
-		}
+		err := o.flushIfNeeded()
 		// The writer may hold the error back until it is closed.
 		if err == nil && o.finish(metadata{}, source) == nil {
 			t.Error("flushed to a closed file")
@@ -229,7 +224,7 @@ func TestReadFailures(t *testing.T) {
 		t.Errorf("preflight: %v", err)
 	}
 	for _, kind := range []string{"text", "csv", "json", "syslog", "cloud"} {
-		var o output[pgparquet.Row]
+		var o output
 		if _, err := writeParquet(context.Background(), r, kind, "db.log", options{}, &o); !errors.Is(err, os.ErrClosed) {
 			t.Errorf("%s: %v", kind, err)
 		}
@@ -239,5 +234,24 @@ func TestReadFailures(t *testing.T) {
 	r.ctx = ctx
 	if _, err := r.Read(make([]byte, 1)); !errors.Is(err, context.Canceled) {
 		t.Errorf("read: %v", err)
+	}
+}
+
+func TestAmbiguousJSONRemoval(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "app.json")
+	const pg = `{"timestamp":"2026-07-18 03:10:56 UTC","pid":1,"error_severity":"LOG","message":"hello"}`
+	put(t, path, pg+"\n"+`{"timestamp":"2026-07-18 03:10:56 UTC","message":"app","payload":"important"}`)
+	for range 2 {
+		if code, out, errOut := runMain("--remove-source", path); code != 0 || !exists(path) || !strings.Contains(out, "--format json") {
+			t.Fatal(code, out, errOut)
+		}
+	}
+	if code, out, errOut := runMain("--format", "json", "--remove-source", path); code != 0 || exists(path) {
+		t.Fatal(code, out, errOut)
+	}
+	path = filepath.Join(t.TempDir(), "postgres.json")
+	put(t, path, pg)
+	if code, out, errOut := runMain("--remove-source", path); code != 0 || exists(path) {
+		t.Fatal(code, out, errOut)
 	}
 }

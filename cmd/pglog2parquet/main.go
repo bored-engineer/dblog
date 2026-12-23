@@ -34,6 +34,7 @@ import (
 )
 
 type options struct {
+	stdin                                                 bool
 	format, dir, prefix                                   string
 	force, skipInvalid, keepMessage, removeSource, dryRun bool
 	jobs                                                  int
@@ -209,7 +210,7 @@ func run(ctx context.Context, paths []string, o options, out io.Writer) error {
 		if o.dryRun {
 			return errors.New("--dry-run does not support stdin")
 		}
-		o.removeSource = false
+		o.stdin, o.removeSource = true, false
 		return fromStdin(ctx, o.format, o.dir, func(path string) error { return convert(ctx, path, "stdin", "stdin", o.format, o, out) })
 	}
 	format := o.format
@@ -450,7 +451,7 @@ func decompress(path string, r io.Reader) (io.Reader, func(), error) {
 		}
 		return xr, nop, nil
 	case bytes.HasPrefix(magic, lz4Magic):
-		return &lz4Reader{src: br}, nop, nil
+		return lz4.NewReader(br), nop, nil
 	}
 	lower := strings.ToLower(path)
 	for _, suffix := range compressionSuffixes {
@@ -462,31 +463,6 @@ func decompress(path string, r io.Reader) (io.Reader, func(), error) {
 }
 
 var lz4Magic = []byte{0x04, 0x22, 0x4d, 0x18}
-
-// lz4Reader reads concatenated frames. lz4.Reader stops after the first and
-// must not be read again once it reports io.EOF.
-type lz4Reader struct {
-	src   *bufio.Reader
-	frame *lz4.Reader
-}
-
-func (r *lz4Reader) Read(p []byte) (int, error) {
-	for {
-		if r.frame == nil {
-			if _, err := r.src.Peek(1); err != nil {
-				return 0, err
-			}
-			r.frame = lz4.NewReader(r.src)
-		}
-		n, err := r.frame.Read(p)
-		if err == io.EOF {
-			r.frame, err = nil, nil
-		}
-		if n > 0 || err != nil || len(p) == 0 {
-			return n, err
-		}
-	}
-}
 
 // Rotation can leave empty files, so errEmpty is normally nonfatal.
 var errEmpty = errors.New("empty PostgreSQL log")
@@ -507,12 +483,16 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 		return err
 	}
 	raw := &sourceReader{ctx: ctx, file: src, sum: sha256.New()}
-	pg := output[pgparquet.Row]{path: base + ".postgres.parquet"}
+	pg := output{path: base + ".postgres.parquet"}
 	defer pg.cleanup()
 	if err := pg.prepare(); err != nil {
 		return err
 	}
 	meta := provenance(kind)
+	// The spool is unlinked on return, so stdin also needs archive protection.
+	if o.stdin {
+		meta[archiveKey] = "true"
+	}
 	meta["source.path"] = filepath.ToSlash(relative)
 	meta["source.skip_invalid"] = strconv.FormatBool(o.skipInvalid)
 	meta["source.keep_message"] = strconv.FormatBool(o.keepMessage)
@@ -524,6 +504,7 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 	if o.prefix != "" && kind != "csv" && kind != "json" {
 		meta["source.prefix"] = o.prefix
 	}
+	protectCompleteArchive := false
 	if !o.force && pg.existing != nil {
 		if err := raw.preflight(); err != nil {
 			return err
@@ -532,6 +513,7 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 		if err != nil {
 			return err
 		}
+		protectCompleteArchive = meta[archiveKey] == "true" && lost.reason() == ""
 		// A matching footer tells us nothing about the data pages. Rebuild
 		// before deletion so even a damaged data page cannot cost the source.
 		if match && (!remove || lost.reason() != "") {
@@ -568,12 +550,22 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 	if err != nil {
 		return err
 	}
+	if raw.size != before.Size() {
+		return errors.New("input changed or was not fully read during conversion")
+	}
 	lost := loss{
 		dropped:  strconv.FormatInt(stats.skipped+stats.invalid, 10),
 		repaired: strconv.Itoa(stats.repaired),
 	}
 	meta[droppedKey], meta[repairedKey] = lost.dropped, lost.repaired
-	if remove && lost.reason() == "" {
+	reason := lost.reason()
+	if protectCompleteArchive && reason != "" {
+		return fmt.Errorf("%s: refusing to replace a complete archive because %s; choose another --out or use --force to replace", pg.path, reason)
+	}
+	if reason == "" && stats.ambiguousJSON {
+		reason = "ambiguous JSON records (specify --format json to remove)"
+	}
+	if remove && reason == "" {
 		info, err := os.Lstat(path)
 		if err != nil {
 			return err
@@ -614,7 +606,7 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 	}
 	if remove {
 		_ = src.Close()
-		return pg.removeSource(path, display, before, lost.reason(), out)
+		return pg.removeSource(path, display, before, reason, out)
 	}
 	return nil
 }
@@ -622,7 +614,7 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 // removeSource deletes a converted file unless that would lose data: when
 // some of it is not in the output, which lost explains, or it is only a link
 // to the log.
-func (o *output[T]) removeSource(path, display string, before os.FileInfo, lost string, out io.Writer) error {
+func (o *output) removeSource(path, display string, before os.FileInfo, lost string, out io.Writer) error {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return err
@@ -659,18 +651,18 @@ func checkInput(path string, before os.FileInfo) error {
 	return nil
 }
 
-type output[T any] struct {
+type output struct {
 	path     string
 	existing fs.FileInfo
 	written  fs.FileInfo
 	tmp      *os.File
-	w        *parquet.GenericWriter[T]
+	w        *parquet.GenericWriter[pgparquet.Row]
 	count    int
 	start    int64
-	buf      [1]T
+	buf      [1]pgparquet.Row
 }
 
-func (o *output[T]) prepare() error {
+func (o *output) prepare() error {
 	info, err := os.Lstat(o.path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -688,7 +680,7 @@ func (o *output[T]) prepare() error {
 	return nil
 }
 
-func (o *output[T]) cleanup() {
+func (o *output) cleanup() {
 	if o.tmp != nil {
 		o.tmp.Close()
 		if o.written == nil || unchanged(o.tmp.Name(), o.written) {
@@ -697,7 +689,7 @@ func (o *output[T]) cleanup() {
 	}
 }
 
-func (o *output[T]) add(r T) error {
+func (o *output) add(r pgparquet.Row) error {
 	if o.w == nil {
 		tmp, err := os.CreateTemp(filepath.Dir(o.path), ".pglog2parquet.tmp-*")
 		if err != nil {
@@ -705,14 +697,22 @@ func (o *output[T]) add(r T) error {
 		}
 		o.tmp = tmp
 		opts := append([]parquet.WriterOption{parquet.CreatedBy(repository, version, revision)}, pgparquet.WriterOptions()...)
-		o.w = parquet.NewGenericWriter[T](tmp, opts...)
+		o.w = parquet.NewGenericWriter[pgparquet.Row](tmp, opts...)
 	}
 	o.buf[0] = r
-	if _, err := o.w.Write(o.buf[:]); err != nil {
+	_, err := o.w.Write(o.buf[:])
+	o.buf[0] = pgparquet.Row{}
+	if err != nil {
 		return err
 	}
 	o.count++
-	if o.count%128 == 0 && o.w.Size()-o.start >= flushBytes {
+	return nil
+}
+
+// Size walks every column. Check periodically for small rows and after
+// large reads so we don't buffer 128 large SQL statements before checking.
+func (o *output) flushIfNeeded() error {
+	if o.w.Size()-o.start >= flushBytes {
 		if err := o.w.Flush(); err != nil {
 			return err
 		}
@@ -721,7 +721,7 @@ func (o *output[T]) add(r T) error {
 	return nil
 }
 
-func (o *output[T]) finish(meta metadata, raw *sourceReader) error {
+func (o *output) finish(meta metadata, raw *sourceReader) error {
 	if o.w == nil {
 		return nil
 	}
@@ -755,7 +755,7 @@ func (o *output[T]) finish(meta metadata, raw *sourceReader) error {
 	return nil
 }
 
-func (o *output[T]) publish(out io.Writer) error {
+func (o *output) publish(out io.Writer) error {
 	if !unchanged(o.tmp.Name(), o.written) {
 		return errors.New("temporary output changed during conversion")
 	}
@@ -815,14 +815,27 @@ func syncDir(dir string) {
 }
 
 type convertStats struct {
-	invalid int64
-	skipped int64
+	ambiguousJSON bool
+	invalid       int64
+	skipped       int64
 	// mismatched counts the skipped lines that look like PostgreSQL records.
 	mismatched int64
 	repaired   int
 }
 
-func writeParquet(ctx context.Context, src io.Reader, kind, relative string, o options, pg *output[pgparquet.Row]) (stats convertStats, err error) {
+type scanReader struct {
+	io.Reader
+	bytesSinceCheck int64
+}
+
+func (r *scanReader) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	r.bytesSinceCheck += int64(n)
+	return n, err
+}
+
+func writeParquet(ctx context.Context, input io.Reader, kind, relative string, o options, pg *output) (stats convertStats, err error) {
+	src := &scanReader{Reader: input}
 	var s pglog.Scanner
 	switch kind {
 	case "text":
@@ -877,6 +890,10 @@ func writeParquet(ctx context.Context, src io.Reader, kind, relative string, o o
 			}
 		}
 		entry := s.Entry()
+		// A generic application log can have a timestamp and message too.
+		if o.removeSource && o.format == "auto" && kind == "json" && (entry.Pid <= 0 || entry.ErrorSeverity == "") {
+			stats.ambiguousJSON = true
+		}
 		r, repaired, err := pgparquet.NewRow(entry, relative, s.Line(), pgparquet.Options{KeepMessage: o.keepMessage})
 		if repaired {
 			stats.repaired++
@@ -890,6 +907,12 @@ func writeParquet(ctx context.Context, src io.Reader, kind, relative string, o o
 		}
 		if err := pg.add(r); err != nil {
 			return convertStats{}, err
+		}
+		if pg.count%128 == 0 || src.bytesSinceCheck >= 1<<20 {
+			src.bytesSinceCheck = 0
+			if err := pg.flushIfNeeded(); err != nil {
+				return convertStats{}, err
+			}
 		}
 	}
 	if err := s.Err(); err != nil {

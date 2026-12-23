@@ -29,7 +29,11 @@ func BenchmarkScanners(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
-			data = bytes.Repeat(data, 20)
+			// Replaying the same process IDs and sequence numbers inside
+			// the syslog interleaving window creates duplicate chunks.
+			if bc.name != "syslog" {
+				data = bytes.Repeat(data, 20)
+			}
 			b.SetBytes(int64(len(data)))
 			b.ReportAllocs()
 			for b.Loop() {
