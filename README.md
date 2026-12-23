@@ -1,15 +1,10 @@
-# dblog
+# dblog [![Go Reference](https://pkg.go.dev/badge/github.com/bored-engineer/dblog.svg)](https://pkg.go.dev/github.com/bored-engineer/dblog)
 
-Convert database server logs to Zstandard-compressed Parquet. The command you choose determines the input formats and output schema.
+Convert PostgreSQL, MariaDB, and MySQL-family logs to Zstandard-compressed Parquet, or parse them in Go.
 
-| Command | Supported inputs |
-| --- | --- |
-| [`dblog postgres`](postgres/README.md) | PostgreSQL text, CSV, JSON, syslog, and cloud exports |
-| [`dblog mariadb`](mariadb/README.md) | MariaDB, MySQL, Percona Server, and Amazon Aurora MySQL error, general, slow query, and audit logs |
+## CLI
 
-`postgresql`, `pg`, and `aurora-postgres` are aliases for `postgres`. `mysql`, `percona`, and `aurora-mysql` are aliases for `mariadb`.
-
-## Install
+### Install
 
 Requires Go 1.26.3 or later.
 
@@ -17,23 +12,28 @@ Requires Go 1.26.3 or later.
 go install github.com/bored-engineer/dblog@latest
 ```
 
-To build from a checkout, run `go build .`. To verify a GitHub release archive's build provenance, run `gh attestation verify <archive> --repo bored-engineer/dblog`.
+### Usage
 
-## Usage
+| Command | Supported inputs | Aliases |
+| --- | --- | --- |
+| [`dblog postgres`](postgres/README.md) | PostgreSQL text, CSV, JSON, syslog, and cloud exports | `postgresql`, `pg`, `aurora-postgres` |
+| [`dblog mariadb`](mariadb/README.md) | Error, general, slow query, and audit logs from MariaDB, MySQL, Percona Server, and Aurora MySQL | `mysql`, `percona`, `aurora-mysql` |
 
 ```sh
 dblog postgres --format csv ./postgres-logs
-dblog mysql --format slow --timezone America/New_York ./slow.log
+dblog mysql --format slow ./slow.log
 dblog mariadb --format json -o ./parquet - < error.json
-dblog --help
 ```
 
-Both commands accept files, directories, and standard input. Run `dblog postgres --help` or `dblog mariadb --help` for engine-specific flags.
+Pass files, directories, or `-` with `--format` to read standard input. By default, each converted file produces a Parquet file alongside the input. Use `-o` to choose an output directory or `--dry-run` to preview outputs. Run `dblog postgres --help` or `dblog mariadb --help` for engine-specific flags.
 
-## Go libraries
+Build from a checkout with `go build .`. Verify release archives with `gh attestation verify <archive> --repo bored-engineer/dblog`.
 
-The [`postgres`](https://pkg.go.dev/github.com/bored-engineer/dblog/postgres) and [`mariadb`](https://pkg.go.dev/github.com/bored-engineer/dblog/mariadb) packages parse logs with the Go standard library. Each has a `parquet` subpackage that exports its row schemas and writer options.
+## Go packages
 
-```sh
-go test ./...
-```
+Both parser packages read from an `io.Reader`, produce one record at a time, and depend only on the Go standard library.
+
+- **`github.com/bored-engineer/dblog/postgres`** provides a scanner for each PostgreSQL format, such as `NewCSVScanner` and `NewCloudScanner`. Subpackages parse structured messages from pgAudit, auto_explain, statement logging, connection logging, and other server events. [PostgreSQL API reference](https://pkg.go.dev/github.com/bored-engineer/dblog/postgres)
+- **`github.com/bored-engineer/dblog/mariadb`** provides `NewScanner` for error, general, slow query, and JSON error logs, plus `NewAuditScanner` for audit logs. [MariaDB API reference](https://pkg.go.dev/github.com/bored-engineer/dblog/mariadb)
+
+Each package has a `parquet` subpackage with the row schemas and writer options used by the CLI.
