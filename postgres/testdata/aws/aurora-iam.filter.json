@@ -1,0 +1,39 @@
+{
+ "events": [
+  {
+   "logStreamName": "dblog-e2e-aurora-postgres-1",
+   "timestamp": 1798063382931,
+   "message": "2026-12-23T22:03:02,931 [ERROR] Failed to authenticate the connection request for user 'iam_user' because the provided token is malformed or otherwise invalid. (Status Code: 400, Error Code: InvalidToken)",
+   "ingestionTime": 1798063385244,
+   "eventId": "40098153353552227458442913667612551740725702191119990784"
+  },
+  {
+   "logStreamName": "dblog-e2e-aurora-postgres-1",
+   "timestamp": 1798063383479,
+   "message": "2026-12-23T22:03:03,479 [ERROR] Failed to authenticate the connection request for user 'iam_user' because the provided token is malformed or otherwise invalid. (Status Code: 400, Error Code: InvalidToken)",
+   "ingestionTime": 1798063385244,
+   "eventId": "40098153365773035827237695149174125354137004296397258753"
+  },
+  {
+   "logStreamName": "dblog-e2e-aurora-postgres-1",
+   "timestamp": 1798063384366,
+   "message": "2026-12-23T22:03:04,366 [ERROR] Failed to authenticate the connection request for user 'iam_user' because the provided token is malformed or otherwise invalid. (Status Code: 400, Error Code: InvalidToken)",
+   "ingestionTime": 1798063385244,
+   "eventId": "40098153385553796818334357875716307461976100952201887746"
+  },
+  {
+   "logStreamName": "dblog-e2e-aurora-postgres-1",
+   "timestamp": 1798063385530,
+   "message": "2026-12-23T22:03:05,530 [ERROR] Failed to authenticate the connection request for user 'iam_user' because the provided token is malformed or otherwise invalid. (Status Code: 400, Error Code: InvalidToken)",
+   "ingestionTime": 1798063401042,
+   "eventId": "40098153411511864229424003231562382553640962866528780288"
+  },
+  {
+   "logStreamName": "dblog-e2e-aurora-postgres-1",
+   "timestamp": 1798063539490,
+   "message": "2026-12-23T22:05:39,490 [ERROR] Failed to authenticate the connection request for user 'iam_user' because the provided token is malformed or otherwise invalid. (Status Code: 400, Error Code: InvalidToken)",
+   "ingestionTime": 1798063547428,
+   "eventId": "40098156844934594995198742279371721059452338010302709760"
+  }
+ ]
+}

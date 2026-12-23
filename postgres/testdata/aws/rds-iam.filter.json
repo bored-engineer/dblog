@@ -1,0 +1,39 @@
+{
+ "events": [
+  {
+   "logStreamName": "dblog-e2e-postgres",
+   "timestamp": 1798063328536,
+   "message": "2026-12-23T22:02:08,536 [ERROR] Failed to authenticate the connection request for user 'iam_user' because the provided token is malformed or otherwise invalid. (Status Code: 400, Error Code: InvalidToken)",
+   "ingestionTime": 1798063329127,
+   "eventId": "40098152140503192384369667815935597423983095351078617088"
+  },
+  {
+   "logStreamName": "dblog-e2e-postgres",
+   "timestamp": 1798063329641,
+   "message": "2026-12-23T22:02:09,641 [ERROR] Failed to authenticate the connection request for user 'iam_user' because the provided token is malformed or otherwise invalid. (Status Code: 400, Error Code: InvalidToken)",
+   "ingestionTime": 1798063332071,
+   "eventId": "40098152165145515828746006390892126135595990970652033024"
+  },
+  {
+   "logStreamName": "dblog-e2e-postgres",
+   "timestamp": 1798063331044,
+   "message": "2026-12-23T22:02:11,044 [ERROR] Failed to authenticate the connection request for user 'iam_user' because the provided token is malformed or otherwise invalid. (Status Code: 400, Error Code: InvalidToken)",
+   "ingestionTime": 1798063332071,
+   "eventId": "40098152196433461342284470658466738872121642163542556673"
+  },
+  {
+   "logStreamName": "dblog-e2e-postgres",
+   "timestamp": 1798063332257,
+   "message": "2026-12-23T22:02:12,257 [ERROR] Failed to authenticate the connection request for user 'iam_user' because the provided token is malformed or otherwise invalid. (Status Code: 400, Error Code: InvalidToken)",
+   "ingestionTime": 1798063335096,
+   "eventId": "40098152223484265268102116532806568922389044841584459776"
+  },
+  {
+   "logStreamName": "dblog-e2e-postgres",
+   "timestamp": 1798063333283,
+   "message": "2026-12-23T22:02:13,283 [ERROR] Failed to authenticate the connection request for user 'iam_user' because the provided token is malformed or otherwise invalid. (Status Code: 400, Error Code: InvalidToken)",
+   "ingestionTime": 1798063335096,
+   "eventId": "40098152246364829841794535876022215870126263746720366593"
+  }
+ ]
+}

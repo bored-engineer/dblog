@@ -1,0 +1,32 @@
+{
+ "events": [
+  {
+   "logStreamName": "dblog-e2e-mariadb",
+   "timestamp": 1798063423862,
+   "message": "2026-12-23T22:03:43,862 [ERROR] Failed to authenticate the connection request for user 'iamuser' because the provided token is malformed or otherwise invalid. (Status Code: 400, Error Code: InvalidToken)",
+   "ingestionTime": 1798063425403,
+   "eventId": "40098154266344029179499849522360021024693400183895097344"
+  },
+  {
+   "logStreamName": "dblog-e2e-mariadb",
+   "timestamp": 1798063424650,
+   "message": "2026-12-23T22:03:44,650 [ERROR] Failed to authenticate the connection request for user 'iamuser' because the provided token is malformed or otherwise invalid. (Status Code: 400, Error Code: InvalidToken)",
+   "ingestionTime": 1798063425403,
+   "eventId": "40098154283917016395941980557890167023540309050607665153"
+  },
+  {
+   "logStreamName": "dblog-e2e-mariadb",
+   "timestamp": 1798063425553,
+   "message": "2026-12-23T22:03:45,553 [ERROR] Failed to authenticate the connection request for user 'iamuser' because the provided token is malformed or otherwise invalid. (Status Code: 400, Error Code: InvalidToken)",
+   "ingestionTime": 1798063430261,
+   "eventId": "40098154304054589310215133260570236534977433529898500096"
+  },
+  {
+   "logStreamName": "dblog-e2e-mariadb",
+   "timestamp": 1798063426498,
+   "message": "2026-12-23T22:03:46,498 [ERROR] Failed to authenticate the connection request for user 'iamuser' because the provided token is malformed or otherwise invalid. (Status Code: 400, Error Code: InvalidToken)",
+   "ingestionTime": 1798063430261,
+   "eventId": "40098154325128793522826572129321490302630135153049993217"
+  }
+ ]
+}

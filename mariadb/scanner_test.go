@@ -379,7 +379,7 @@ func TestSlowLogExtraSetHeaders(t *testing.T) {
 func TestGeneralLogRepeatedTimes(t *testing.T) {
 	const in = "\t\t    1 Connect\tbefore any time\n" +
 		"261222  4:09:18\t    4 Query\tA\n261222  4:09:20\t    4 Query\tB\n\t\t    5 Query\tC\nmore\n\t\t    5 Quit\t\n" +
-		restartBanner + "\n\t\t    6 Query\tafter restart\n"
+		restartBanner + "\n\t\t    6 Query\tafter flush\n"
 	entries, _, _ := scanIn(t, GeneralLog, nil, in)
 	at := func(sec int) time.Time { return time.Date(2026, 12, 22, 4, 9, sec, 0, time.UTC) }
 	want := []Entry{
@@ -388,7 +388,9 @@ func TestGeneralLogRepeatedTimes(t *testing.T) {
 		{ThreadID: "4", Command: "Query", Message: "B", Timestamp: at(20)},
 		{ThreadID: "5", Command: "Query", Message: "C\nmore", Timestamp: at(20)},
 		{ThreadID: "5", Command: "Quit", Timestamp: at(20)},
-		{ThreadID: "6", Command: "Query", Message: "after restart"},
+		// FLUSH LOGS writes the banner too. A restarted server stamps its first
+		// entry, so an omitted time is the one before the banner.
+		{ThreadID: "6", Command: "Query", Message: "after flush", Timestamp: at(20)},
 	}
 	if len(entries) != len(want) {
 		t.Fatalf("%+v", entries)

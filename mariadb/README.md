@@ -24,11 +24,20 @@ Each input file writes one Parquet file beside the source (or under `--out` / `-
 | `slow` | `mysql-slowquery.log`, `mysql-slow.log`, `mysql_slow.log`, `slow-query.log`, `slow_query.log`, `slowquery.log`, `slow.log`, `*-slow.log` | `.mysql_slow.parquet` |
 | `audit` | `server_audit.log`, `audit.log`, `mysql-audit.log`, `audit_filter.log`, `audit.csv`, `audit_log.csv`, `audit_filter.xml`, `audit_log.xml`, `audit.xml`, `*.json`/`*.jsonl`/`*.ndjson` (audit events) | `.mysql_audit.parquet` |
 
-Audit conversion supports MariaDB `server_audit` (CSV and JSON), RDS/Aurora audit CSV, MySQL Enterprise `audit_log`/`audit_log_filter` (JSON and XML), and Percona `audit_log`/`audit_log_filter` (JSON and XML) and `audit_log` CSV. `server_audit` and Percona records sent to syslog under their default identifiers are read too, one record per line. Other programs' lines count as skipped, so mixed syslog files are kept. `server_audit` leaves the time to syslog, so the scanner assigns a missing year by choosing the latest matching date no later than 24 hours after the file's modification time. Files the server is still writing, without a closing `]` or `</AUDIT>`, are accepted. For table access events, `object` is the table and `query` is the SQL text. `priv_user` (Percona) and `login_user` (MySQL Enterprise) record identities that can differ from `username`. Percona's combined `priv_user[user] @ host [ip]` form is split into those columns, so `username` is the same in connection and query events. MariaDB table events have no return code, which is stored as 0. An unquoted table name ending in a comma and a number is ambiguous. The parser treats a valid numeric field as a return code for compatibility with RDS. A server crash report becomes its own `ERROR` record in the error log.
+Audit conversion supports MariaDB `server_audit` (CSV and JSON), RDS/Aurora audit CSV, MySQL Enterprise `audit_log`/`audit_log_filter` (JSON and XML), and Percona `audit_log`/`audit_log_filter` (JSON and XML) and `audit_log` CSV. `server_audit` and Percona records sent to syslog under their default identifiers are read too, one record per line. Other programs' lines count as skipped, so mixed syslog files are kept. `server_audit` leaves the time to syslog, so the scanner assigns a missing year by choosing the latest matching date no later than 24 hours after the file's modification time. Files the server is still writing, without a closing `]` or `</AUDIT>`, are accepted. For table access events, `object` is the table and `query` is the SQL text. `priv_user` (Percona) and `login_user` (MySQL Enterprise) record identities that can differ from `username`. Percona's combined `priv_user[user] @ host [ip]` form is split into those columns, so `username` is the same in connection and query events. MariaDB table events end with a comma and have no return code, which is stored as 0, so commas and numbers before that comma belong to the table name. `server_audit` writes user names without quotes or escapes, and any client can choose one with a failed login. The parser finds the fields after the username from the end of connection records, so commas in a username do not break or forge them. SQL text is never searched for those fields. A server crash report becomes its own `ERROR` record in the error log.
 
 Slow logs support MySQL's [short format](https://github.com/mysql/mysql-server/blob/8.4/sql/log.cc#L658-L688). When both the time and user headers are absent, the scanner uses the query counters to find record boundaries and `SET timestamp` for the statement start time. If the server omits a repeated `use`, the scanner carries the database forward only across consecutive entries with the same nonempty thread ID and matching user/host. An explicit empty `Schema` or a restart banner clears it. Counters without a column of their own are kept as a JSON object in `extra`.
 
 Symbolic links found in directories are listed but not followed.
+
+### Forged records
+
+Clients choose SQL text and user names, and these logs do not escape all of them. Do not rely on the following records as evidence without checking them.
+
+- **General and slow logs:** SQL text with newlines can hold lines that look like the start of another record. The parser then returns a record that no server wrote, and cuts the real one short.
+- **`server_audit` and Aurora audit logs:** user names are written without quotes or escapes. Connection records are read correctly even when a user name imitates the fields after it, as any client can try with a failed login. A statement or table record of an account with such a name can be misread. Creating that account needs the privilege to do so.
+
+The audit log is not affected by newlines in SQL text, so use it rather than the general or slow log for security questions.
 
 ### Cloud logs
 
@@ -50,9 +59,13 @@ dblog mariadb --cloud azure-monitor --format audit ./insights-logs-mysqlauditlog
 | `cloud-logging` | `error`, `general`, `slow`, `audit` | Cloud Storage files of a log sink; JSON output of `gcloud logging read` and `entries.list`. Audit events are the `MysqlAuditEntry` records in Data Access audit logs |
 | `azure-monitor` | `slow`, `audit` | `PT1H.json` files of a diagnostic setting; Event Hubs messages; `MySQLSlowLogs`, `MySQLAuditLogs` and `AzureDiagnostics` rows as JSON objects, such as the output of `az monitor log-analytics query` |
 
-In directories, files with the JSON names above are converted, as are S3 objects named by an export task (`000000.gz`) or Amazon Data Firehose with `--cloud cloudwatch`. Records of other logs are skipped and counted.
+In directories, files with the JSON names above are converted, as are S3 objects named by an export task (`000000.gz`) or Amazon Data Firehose with `--cloud cloudwatch`. Records of other logs are skipped and counted. `--format error` also reads the `iam-db-auth-error` log of RDS and Aurora.
 
 A record can take up several events, and take its time or database from the one before, so export logs oldest first. Logs of several servers can be mixed.
+
+CloudWatch Logs holds about 256 KiB of text in an event, and RDS publishes a longer entry as several events with the same time. They are joined. An entry that ends just short of that size is told apart from a cut one by the time of the next event, so two entries of the same millisecond can be read as one.
+
+An export task names every file `000000.gz` and its lines do not say which log they came from, so convert one log at a time, with a directory per log.
 
 Azure exports parsed fields instead of log text. `timestamp` is the time a slow query started, where MySQL's own log has the time it ended. It truncates SQL text to 2,048 characters. For Google Cloud audit events, `operation` is the SQL command, `object` the statement, and `extra_fields` the tables it used.
 
@@ -68,6 +81,8 @@ For logs exported from a log service, the optional struct column `source` holds 
 | `source.timestamp` | The time the service gave the event |
 | `source.ingestion_time` | The time the service received it |
 | `source.attributes` | JSON object of the service's other fields, under their original names, such as the log group, resource labels or category |
+
+MariaDB leaves the time out of general log lines that share it with the line before. In CloudWatch logs, a record with no earlier line to take it from has the time of its event.
 
 A record made up of several events has the values of the first one. Fields that are missing or empty in the export are left out, as are page tokens. The files of a CloudWatch Logs export task hold only the timestamp; `log_file` has their path, which includes the log stream. In CloudWatch and Google Cloud API responses, fields that follow the list of events are not read.
 

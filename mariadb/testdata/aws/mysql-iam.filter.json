@@ -1,0 +1,39 @@
+{
+ "events": [
+  {
+   "logStreamName": "dblog-e2e-mysql",
+   "timestamp": 1798063481649,
+   "message": "2026-12-23T22:04:41,649 [ERROR] Failed to authenticate the connection request for user 'iamuser' because the provided token is malformed or otherwise invalid. (Status Code: 400, Error Code: InvalidToken)",
+   "ingestionTime": 1798063485315,
+   "eventId": "40098155555037191966988969074714083282810876014571749376"
+  },
+  {
+   "logStreamName": "dblog-e2e-mysql",
+   "timestamp": 1798063482037,
+   "message": "2026-12-23T22:04:42,037 [ERROR] Failed to authenticate the connection request for user 'iamuser' because the provided token is malformed or otherwise invalid. (Status Code: 400, Error Code: InvalidToken)",
+   "ingestionTime": 1798063485315,
+   "eventId": "40098155563689881104018850853629941972598440278892150785"
+  },
+  {
+   "logStreamName": "dblog-e2e-mysql",
+   "timestamp": 1798063482516,
+   "message": "2026-12-23T22:04:42,516 [ERROR] Failed to authenticate the connection request for user 'iamuser' because the provided token is malformed or otherwise invalid. (Status Code: 400, Error Code: InvalidToken)",
+   "ingestionTime": 1798063485315,
+   "eventId": "40098155574371938054115019338425551025197005440256770050"
+  },
+  {
+   "logStreamName": "dblog-e2e-mysql",
+   "timestamp": 1798063483586,
+   "message": "2026-12-23T22:04:43,586 [ERROR] Failed to authenticate the connection request for user 'iamuser' because the provided token is malformed or otherwise invalid. (Status Code: 400, Error Code: InvalidToken)",
+   "ingestionTime": 1798063485315,
+   "eventId": "40098155598233735416542786099868769576930752251655815171"
+  },
+  {
+   "logStreamName": "dblog-e2e-mysql",
+   "timestamp": 1798063928591,
+   "message": "2026-12-23T22:12:08,591 [ERROR] Failed to authenticate the connection request for user 'iamuser' because the provided token is malformed or otherwise invalid. (Status Code: 400, Error Code: InvalidToken)",
+   "ingestionTime": 1798063931204,
+   "eventId": "40098165522176852488662737738017941411344300502475538432"
+  }
+ ]
+}

@@ -269,6 +269,9 @@ func process(path, display, relative, kind string, o options, out io.Writer) err
 	case errors.Is(err, errCurrent):
 		fmt.Fprintln(out, "skipped", dst)
 		return nil
+	case errors.Is(err, errOtherLogs):
+		fmt.Fprintln(out, "skipped", display, "(only records of other logs)")
+		return nil
 	case errors.Is(err, errEmpty):
 		fmt.Fprintln(out, "skipped", display, "(empty)")
 		return nil

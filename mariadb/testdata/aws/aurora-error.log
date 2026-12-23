@@ -1,0 +1,80 @@
+
+2026-12-23T21:57:49.004416Z 0 [Warning] [MY-011070] [Server] '--ssl-fips-mode' is deprecated and will be removed in a future release. (mysqld.cc:6963)
+2026-12-23T21:57:49.005908Z 0 [Warning] [MY-014067] [Server] Value for option 'ssl-cipher' contains cipher 'ECDHE-RSA-AES128-SHA256' that is either blocked or deprecated (and will be removed in a future release). Please refer to the documentation for more details. (ssl_init_callback.cc:112)
+2026-12-23T21:57:49.005924Z 0 [Warning] [MY-014067] [Server] Value for option 'ssl-cipher' contains cipher 'ECDHE-RSA-AES128-SHA' that is either blocked or deprecated (and will be removed in a future release). Please refer to the documentation for more details. (ssl_init_callback.cc:112)
+2026-12-23T21:57:49.005933Z 0 [Warning] [MY-014067] [Server] Value for option 'ssl-cipher' contains cipher 'ECDHE-ECDSA-AES128-SHA' that is either blocked or deprecated (and will be removed in a future release). Please refer to the documentation for more details. (ssl_init_callback.cc:112)
+2026-12-23T21:57:49.005940Z 0 [Warning] [MY-014067] [Server] Value for option 'ssl-cipher' contains cipher 'ECDHE-RSA-AES256-SHA' that is either blocked or deprecated (and will be removed in a future release). Please refer to the documentation for more details. (ssl_init_callback.cc:112)
+2026-12-23T21:57:49.005948Z 0 [Warning] [MY-014067] [Server] Value for option 'ssl-cipher' contains cipher 'ECDHE-ECDSA-AES256-SHA' that is either blocked or deprecated (and will be removed in a future release). Please refer to the documentation for more details. (ssl_init_callback.cc:112)
+2026-12-23T21:57:49.007140Z 0 [Warning] [MY-010918] [Server] 'default_authentication_plugin' is deprecated and will be removed in a future release. Please use authentication_policy instead. (sql_authentication.cc:1415)
+2026-12-23T21:57:49.007146Z 0 [Note] [MY-013932] [Server] BuildID[sha1]=dfef1711b68103dda5e29c7a06edf7bb4a90df65 (mysqld.cc:6444)
+2026-12-23T21:57:49.007153Z 0 [Note] [MY-010949] [Server] Basedir set to /rdsdbbin/oscar-8.0.mysql_aurora.3.10.3.0.156889.0/. (mysqld.cc:6448)
+2026-12-23T21:57:49.007162Z 0 [System] [MY-010116] [Server] /rdsdbbin/oscar/bin/mysqld (mysqld 8.0.42) starting as process 455 (mysqld.cc:6454)
+2026-12-23T21:57:49.013339Z 0 [Note] [MY-010747] [Server] Plugin 'FEDERATED' is disabled. (sql_plugin.cc:3659)
+261223 21:57:49 server_audit: Audit STARTED.
+Found DAS config file, trying to load DAS switcher from DAS config file.
+2026-12-23 21:57:49 70369599335680:[DAS][INFO]: Calculated persistence threads 4
+aurora_enable_das:0
+261223 21:57:49 server_audit: server_audit_incl_users set to ''.
+261223 21:57:49 server_audit: server_audit_excl_users set to ''.
+2026-12-23T21:57:49.021160Z 1 [System] [MY-013576] [InnoDB] InnoDB initialization has started. (ha_innodb.cc:14137)
+2026-12-23T21:57:49.021211Z 1 [Note] [MY-013547] [InnoDB] Atomic write disabled (ha_innodb.cc:14161)
+2026-12-23T21:57:49.021279Z 1 [Note] [MY-012932] [InnoDB] PUNCH HOLE support available (srv0start.cc:2340)
+2026-12-23T21:57:49.021296Z 1 [Note] [MY-012944] [InnoDB] Uses event mutexes (srv0start.cc:2385)
+2026-12-23T21:57:49.021308Z 1 [Note] [MY-012945] [InnoDB] GCC builtin __atomic_thread_fence() is used for memory barrier (srv0start.cc:2386)
+2026-12-23T21:57:49.021325Z 1 [Note] [MY-012948] [InnoDB] Compressed tables use zlib 1.3.1 (srv0start.cc:2404)
+2026-12-23T21:57:49.024078Z 1 [Note] [MY-012951] [InnoDB] Using hardware accelerated crc32 and polynomial multiplication. (srv0start.cc:2436)
+2026-12-23T21:57:49.024442Z 1 [Note] [MY-012203] [InnoDB] Directories to scan './' (srv0start.cc:2474)
+2026-12-23T21:57:49.028985Z 1 [Note] [MY-012955] [InnoDB] Initializing buffer pool, total size = 1.458984G, instances = 2, chunk size =747.000000M  (srv0start.cc:2557)
+2026-12-23T21:57:50.046132Z 1 [Note] [MY-012957] [InnoDB] Completed initialization of buffer pool (srv0start.cc:2960)
+2026-12-23T21:57:50.086728Z 1 [Note] [MY-013252] [InnoDB] Using undo tablespace './undo_001'. (srv0start.cc:1149)
+2026-12-23T21:57:50.088969Z 1 [Note] [MY-013252] [InnoDB] Using undo tablespace './undo_002'. (srv0start.cc:1149)
+2026-12-23T21:57:50.091737Z 1 [Note] [MY-013252] [InnoDB] Using undo tablespace './undo_003'. (srv0start.cc:1149)
+2026-12-23T21:57:50.094370Z 1 [Note] [MY-012910] [InnoDB] Opened 3 existing undo tablespaces. (srv0start.cc:1213)
+2026-12-23 21:57:50.094 70369685793088 [PROGRESS_INDICATOR IN OSCAR_RSEG_INIT]     1 th PAGE_READ
+2026-12-23T21:57:50.094502Z 1 [Note] [MY-011980] [InnoDB] GTID recovery trx_no: 131899 (clone0repl.h:141)
+2026-12-23T21:57:50.767474Z 1 [Note] [MY-013776] [InnoDB] Parallel initialization of rseg complete (trx0rseg.cc:685)
+2026-12-23T21:57:50.767528Z 1 [Note] [MY-013777] [InnoDB] Time taken to initialize rseg using 2 thread: 673056 ms. (trx0sys.cc:577)
+2026-12-23T21:57:50.767716Z 1 [Note] [MY-012923] [InnoDB] Creating shared tablespace for temporary tables (srv0start.cc:1877)
+2026-12-23T21:57:50.769821Z 1 [Note] [MY-012265] [InnoDB] Setting file './ibtmp1' size to 12 MB. Physically writing the file full; Please wait ... (fsp0sysspace.cc:394)
+2026-12-23T21:57:50.771834Z 1 [Note] [MY-012266] [InnoDB] File './ibtmp1' size is now 12 MB. (fsp0sysspace.cc:405)
+2026-12-23T21:57:50.817018Z 1 [Note] [MY-013018] [InnoDB] Created 128 and tracked 128 new rollback segment(s) in the temporary tablespace. 128 are now active. (trx0rseg.cc:1039)
+2026-12-23T21:57:50.848279Z 1 [System] [MY-013577] [InnoDB] InnoDB initialization has ended. (ha_innodb.cc:14274)
+2026-12-23T21:57:50.880029Z 1 [Note] [MY-011089] [Server] Data dictionary restarting version '80023'. (bootstrapper.cc:1351)
+2026-12-23T21:57:51.341485Z 1 [Note] [MY-012357] [InnoDB] Reading DD tablespace files (ha_innodb.cc:4490)
+2026-12-23T21:57:51.402384Z 1 [Note] [MY-010006] [Server] Using data dictionary with version '80023'. (bootstrapper.cc:996)
+2026-12-23T21:57:51.731191Z 0 [Note] [MY-010902] [Server] Thread priority attribute setting in Resource Group SQL shall be ignored due to unsupported platform or insufficient privilege. (resource_group_mgr.cc:302)
+2026-12-23T21:57:51.765924Z 0 [Note] [MY-013911] [Server] Crash recovery finished in binlog engine. No attempts to commit, rollback or prepare any transactions. (recovery.cc:235)
+2026-12-23T21:57:51.766013Z 0 [Note] [MY-013911] [Server] Crash recovery finished in InnoDB engine. No attempts to commit, rollback or prepare any transactions. (recovery.cc:235)
+2026-12-23T21:57:51.769182Z 0 [Note] [MY-012487] [InnoDB] DDL log recovery : begin (log0ddl.cc:2310)
+2026-12-23T21:57:51.771900Z 0 [Note] [MY-012488] [InnoDB] DDL log recovery : end (log0ddl.cc:2320)
+2026-12-23T21:57:51.813859Z 0 [Note] [MY-012922] [InnoDB] Waiting for purge to start (srv0start.cc:1678)
+2026-12-23T21:57:51.909249Z 0 [Note] [MY-010303] [Server] Skipping generation of SSL certificates as options related to SSL are specified. (sql_authentication.cc:5921)
+2026-12-23T21:57:51.913977Z 0 [Warning] [MY-010068] [Server] CA certificate /rdsdbdata/rds-metadata/ca-cert.pem is self signed. (ssl_init_callback.cc:347)
+2026-12-23T21:57:51.914014Z 0 [System] [MY-013602] [Server] Channel mysql_main configured to support TLS. Encrypted connections are now supported for this channel. (ssl_acceptor_context_operator.cc:89)
+2026-12-23T21:57:51.914083Z 0 [Note] [MY-010308] [Server] Skipping generation of RSA key pair through --sha256_password_auto_generate_rsa_keys as key files are present in data directory. (sql_authentication.cc:6015)
+2026-12-23T21:57:51.914102Z 0 [Note] [MY-010308] [Server] Skipping generation of RSA key pair through --caching_sha2_password_auto_generate_rsa_keys as key files are present in data directory. (sql_authentication.cc:6015)
+2026-12-23T21:57:51.914760Z 0 [Note] [MY-010252] [Server] Server hostname (bind-address): '*'; port: 3306 (socket_connection.cc:392)
+2026-12-23T21:57:51.914853Z 0 [Note] [MY-010253] [Server] IPv6 is available. (socket_connection.cc:443)
+2026-12-23T21:57:51.914869Z 0 [Note] [MY-010264] [Server]   - '::' resolves to '::'; (socket_connection.cc:506)
+2026-12-23T21:57:51.915079Z 0 [Note] [MY-010251] [Server] Server socket created on IP: '::'. (socket_connection.cc:354)
+2026-12-23T21:57:51.925886Z 0 [Warning] [MY-000067] [Server] unknown variable 'loose_authentication_kerberos_service_principal=mysql/dblog-e2e-aurora-mysql-1.example00000.us-west-2.rds.amazonaws.com'.
+2026-12-23T21:57:51.925932Z 0 [Warning] [MY-000067] [Server] unknown variable 'loose_eit_enabled=1'.
+2026-12-23T21:57:51.926067Z 0 [Warning] [MY-000067] [Server] unknown variable 'loose_authentication_kerberos_service_key_tab=/rdsdbdata/activedirectory/keytab'.
+2026-12-23T21:57:51.926079Z 0 [Warning] [MY-000067] [Server] unknown variable 'loose_aurora_fast_restart_caspian_enable_2=1'.
+2026-12-23T21:57:51.926086Z 0 [Warning] [MY-000067] [Server] unknown variable 'loose_aurora_fast_restart_caspian_enable_1=1'.
+2026-12-23T21:57:51.926093Z 0 [Warning] [MY-000067] [Server] unknown variable 'loose_authentication_kerberos_caseins_cmp=0'.
+2026-12-23T21:57:51.926100Z 0 [Warning] [MY-000067] [Server] unknown variable 'loose_rpc_v2_enabled=1'.
+2026-12-23T21:57:51.926154Z 0 [Warning] [MY-000067] [Server] unknown variable 'loose_aurora_buf_pool_enable_multiple_chunks=0'.
+2026-12-23T21:57:51.926163Z 0 [Warning] [MY-000067] [Server] unknown variable 'loose_aurora_fast_restart_enable_2=1'.
+2026-12-23T21:57:51.926171Z 0 [Warning] [MY-000067] [Server] unknown variable 'loose_aurora_fast_restart_enable_1=1'.
+2026-12-23T21:57:51.926179Z 0 [Warning] [MY-000067] [Server] unknown variable 'loose_aurora_ingest_oscar_seed_data_source=0'.
+2026-12-23T21:57:52.001331Z 7 [Note] [MY-010051] [Server] Event Scheduler: scheduler thread started with id 7 (event_scheduler.cc:582)
+2026-12-23T21:57:57.893151Z 0 [System] [MY-010931] [Server] /rdsdbbin/oscar/bin/mysqld: ready for connections. Version: '8.0.42'  socket: '/tmp/mysql.sock'  port: 3306  Source distribution.
+2026-12-23T21:57:57.893606Z 21 [Warning] [MY-013360] [Server] Plugin mysql_native_password reported: ''mysql_native_password' is deprecated and will be removed in a future release. Please use caching_sha2_password instead' (sql_authentication.cc:4321)
+2026-12-23T21:57:58.269269Z 22 [Note] [MY-010914] [Server] Aborted connection 22 to db: 'unconnected' user: 'rdsadmin' host: 'localhost' (Got an error reading communication packets). (sql_connect.cc:846)
+2026-12-23T21:58:01.161472Z 0 [Warning] [MY-011070] [Server] '--ssl-fips-mode' is deprecated and will be removed in a future release. (mysqld.cc:6963)
+2026-12-23T21:58:01.163446Z 0 [Warning] [MY-014067] [Server] Value for option 'ssl-cipher' contains cipher 'ECDHE-RSA-AES128-SHA256' that is either blocked or deprecated (and will be removed in a future release). Please refer to the documentation for more details. (ssl_init_callback.cc:112)
+2026-12-23T21:58:01.163457Z 0 [Warning] [MY-014067] [Server] Value for option 'ssl-cipher' contains cipher 'ECDHE-RSA-AES128-SHA' that is either blocked or deprecated (and will be removed in a future release). Please refer to the documentation for more details. (ssl_init_callback.cc:112)
+2026-12-23T21:58:01.163466Z 0 [Warning] [MY-014067] [Server] Value for option 'ssl-cipher' contains cipher 'ECDHE-ECDSA-AES128-SHA' that is either blocked or deprecated (and will be removed in a future release). Please refer to the documentation for more details. (ssl_init_callback.cc:112)
+2026-12-23T21:58:01.163472Z 0 [Warning] [MY-014067] [Server] Value for option 'ssl-cipher' contains cipher 'ECDHE-RSA-AES256-SHA' that is either blocked or deprecated (and will be removed in a future release). Please refer to the documentation for more details. (ssl_init_callback.cc:112)
+2026-12-23T21:58:01.163479Z 0 [Warning] [MY-014067] [Server] Value for option 'ssl-cipher' contains cipher 'ECDHE-ECDSA-AES256-SHA' that is either blocked or deprecated (and will be removed in a future release). Please refer to the documentation for more details. (ssl_init_callback.cc:112)

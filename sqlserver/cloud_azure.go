@@ -65,7 +65,7 @@ func (s *CloudScanner) addAzureError(rec *cloudlog.Record) (bool, error) {
 	if tsStr == "" {
 		return false, errors.New("missing timestamp")
 	}
-	ts, err := parseAuditTimestamp(tsStr, loc)
+	ts, err := parseAuditTimestamp(tsStr)
 	if err != nil {
 		return false, err
 	}

@@ -1,0 +1,22 @@
+ÿþ2026-12-23 16:06:50.20 Server      Microsoft SQL Server 2022 (RTM-CU28) (KB5125472) - 16.0.4325.4 (X64) 
+
+	Nov  4 2026 14:09:11 
+
+	Copyright (C) 2022 Microsoft Corporation
+
+	Express Edition (64-bit) on Windows Server 2019 Datacenter 10.0 <X64> (Build 17763: ) (Hypervisor)
+
+
+
+2026-12-23 16:06:50.20 Server      UTC adjustment: -6:00
+
+2026-12-23 16:10:33.41 spid68      Parallel redo is shutdown for database 'appdb' with worker pool size [1].
+
+2026-12-23 16:10:33.86 Logon       Error: 18456, Severity: 14, State: 8.
+
+2026-12-23 16:10:33.86 Logon       Login failed for user 'appuser'. Reason: Password did not match that for the login provided. [CLIENT: 203.0.113.10]
+
+2026-12-23 16:10:34.18 Logon       Error: 18456, Severity: 14, State: 8.
+
+2026-12-23 16:10:34.18 Logon       Login failed for user 'appuser'. Reason: Password did not match that for the login provided. [CLIENT: 203.0.113.10]
+

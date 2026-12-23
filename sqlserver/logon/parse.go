@@ -101,7 +101,21 @@ func Parse(src sqlserver.Entry) (Entry, bool) {
 	case strings.HasPrefix(body, "Login failed for user '"):
 		rest := body[len("Login failed for user '"):]
 		e.Event = EventFailed
-		if user, reason, ok := strings.Cut(rest, "'. Reason: "); ok {
+		// The client chooses the user name, which can hold a reason of its
+		// own. The server's is the last. A locked-out account's message lacks
+		// the space.
+		sep := "'. Reason: "
+		i := strings.LastIndex(rest, sep)
+		if i < 0 {
+			sep = "'.Reason: "
+			i = strings.LastIndex(rest, sep)
+		}
+		ok := i >= 0
+		var user, reason string
+		if ok {
+			user, reason = rest[:i], rest[i+len(sep):]
+		}
+		if ok {
 			e.User = user
 			e.Reason = strings.TrimSpace(reason)
 			if m := openDBRE.FindStringSubmatch(e.Reason); m != nil {

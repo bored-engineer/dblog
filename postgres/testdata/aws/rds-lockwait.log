@@ -1,0 +1,8 @@
+2026-12-23 22:02:37 UTC:203.0.113.10(53809):app_user@e2edb:[1686]:LOG:  process 1686 still waiting for AccessShareLock on relation 16485 of database 16422 after 509.274 ms at character 22
+2026-12-23 22:02:37 UTC:203.0.113.10(53812):app_user@e2edb:[1687]:LOG:  process 1687 still waiting for AccessShareLock on relation 16485 of database 16422 after 509.232 ms at character 22
+2026-12-23 22:02:37 UTC:203.0.113.10(53810):app_user@e2edb:[1685]:LOG:  process 1685 still waiting for AccessShareLock on relation 16485 of database 16422 after 509.269 ms at character 22
+2026-12-23 22:03:38 UTC:203.0.113.10(54009):app_user@e2edb:[1819]:LOG:  process 1819 still waiting for AccessShareLock on relation 16485 of database 16422 after 500.144 ms at character 22
+2026-12-23 22:03:38 UTC:203.0.113.10(54011):app_user@e2edb:[1820]:LOG:  process 1820 still waiting for AccessShareLock on relation 16485 of database 16422 after 500.117 ms at character 22
+2026-12-23 22:03:38 UTC:203.0.113.10(54012):app_user@e2edb:[1822]:LOG:  process 1822 still waiting for AccessShareLock on relation 16485 of database 16422 after 500.103 ms at character 22
+2026-12-23 22:06:07.117 UTC:203.0.113.10(54547):app_user@e2edb:[2066]:6:00000:2026-12-23 22:06:06 UTC:27/6:0:6b2c45ce.812:load-p2:LOG:  process 2066 still waiting for AccessShareLock on relation 16485 of database 16422 after 500.131 ms at character 22
+2026-12-23 22:06:07.219 UTC:203.0.113.10(54544):app_user@e2edb:[2064]:6:00000:2026-12-23 22:06:06 UTC:25/8:0:6b2c45ce.810:load-p2:LOG:  process 2064 still waiting for AccessShareLock on relation 16485 of database 16422 after 500.154 ms at character 22

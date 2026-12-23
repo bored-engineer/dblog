@@ -119,6 +119,9 @@ var (
 	bannerHeader   = regexp.MustCompile(`^Time\s+Id\s+Command\s+Argument$`)
 	slowUserHeader = regexp.MustCompile(`^# User@Host:\s*.*\[.*\] @ .* \[[^]]*\](?:\s+Id:\s*\d+)?\s*$`)
 	userHost       = regexp.MustCompile(`^# User@Host:\s*(.*?)\s+Id:\s*(\d+)\s*$`)
+	// RDS and Aurora write their own format to iam-db-auth-error and to the
+	// Aurora instance log, in UTC.
+	rdsStart = regexp.MustCompile(`^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d,\d{3})() \[([A-Z]+)\]()() (.*)$`)
 	// The crash handler writes outside the error log format, older releases
 	// without a date.
 	crashStart = regexp.MustCompile(`^(` + rfcStamp + `|\d\d:\d\d:\d\d) UTC - (?:mysqld|mariadbd) got (?:signal|exception) .*$`)
@@ -164,6 +167,8 @@ type Scanner struct {
 	skipped     int64
 	recLines    int
 	lastTime    time.Time
+	// inherited is set if the last record has the time of an earlier one.
+	inherited bool
 }
 
 // NewScanner defers unknown stream errors until the first Scan.
@@ -290,6 +295,11 @@ func (s *Scanner) head(line string, h *head) (head, bool) {
 	}
 	switch s.stream {
 	case ErrorLog:
+		if m := rdsStart.FindStringSubmatch(line); m != nil {
+			if ts, err := time.Parse("2006-01-02T15:04:05.000", m[1]); err == nil {
+				return head{headRecord, line, m, ts}, true
+			}
+		}
 		if next, ok := s.match(safeStart, headSafe, line); ok {
 			return next, true
 		}
@@ -343,7 +353,8 @@ func (s *Scanner) Scan() bool {
 	s.recLines = 0
 	if s.pending != nil {
 		if s.pending.kind == headBanner {
-			s.lastTime = time.Time{}
+			// The time is kept: after FLUSH LOGS, MariaDB writes the banner and
+			// still omits an unchanged time.
 			s.entry = Entry{}
 			inBanner = true
 		} else {
@@ -372,7 +383,6 @@ func (s *Scanner) Scan() bool {
 			}
 			if isHead {
 				if next.kind == headBanner {
-					s.lastTime = time.Time{}
 					s.entry = Entry{}
 					inBanner = true
 					continue
@@ -412,6 +422,7 @@ func (s *Scanner) Scan() bool {
 	if !begun {
 		return false
 	}
+	s.inherited = h.kind == headInherit
 	e := Entry{Stream: s.stream, Raw: raw.String()}
 	if h.kind == headInherit {
 		h.ts = s.lastTime
@@ -538,6 +549,8 @@ func parseSlow(e *Entry, tail string, previous Entry) {
 		case strings.HasPrefix(line, "# administrator command:"):
 			e.Command = strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(line, "# administrator command:")), ";")
 		case strings.HasPrefix(line, "# explain:"):
+		case line == "#":
+			// MariaDB surrounds its explain table with empty comments.
 		case line == "# Warnings":
 			statement := skipSlowWarnings(rest)
 			if statement == "" {

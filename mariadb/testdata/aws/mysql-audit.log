@@ -1,0 +1,60 @@
+20261223 22:20:18,ip-172-19-0-187,rdsadmin,localhost,7,584,QUERY,mysql,'SELECT count(*) from information_schema.PLUGINS WHERE PLUGIN_NAME = \'AWSAuthenticationPlugin\'',0,,
+20261223 22:20:21,ip-172-19-0-187,rdsadmin,localhost,7,585,QUERY,mysql,'SELECT @@session.transaction_read_only',0,,
+20261223 22:20:21,ip-172-19-0-187,rdsadmin,localhost,7,586,QUERY,mysql,'SELECT 1',0,,
+20261223 22:20:21,ip-172-19-0-187,rdsadmin,localhost,7,587,QUERY,mysql,'SELECT 1',0,,
+20261223 22:20:21,ip-172-19-0-187,rdsadmin,localhost,7,588,QUERY,mysql,'SELECT @@session.transaction_read_only',0,,
+20261223 22:20:21,ip-172-19-0-187,rdsadmin,localhost,7,589,QUERY,mysql,'SELECT 1',0,,
+20261223 22:20:21,ip-172-19-0-187,rdsadmin,localhost,7,590,QUERY,mysql,'SELECT count(*) from information_schema.TABLES WHERE TABLE_SCHEMA = \'mysql\' AND TABLE_NAME = \'rds_heartbeat2\'',0,,
+20261223 22:20:21,ip-172-19-0-187,rdsadmin,localhost,7,591,QUERY,mysql,'SELECT @@session.transaction_read_only',0,,
+20261223 22:20:21,ip-172-19-0-187,rdsadmin,localhost,7,592,QUERY,mysql,'SELECT 1',0,,
+20261223 22:20:21,ip-172-19-0-187,rdsadmin,localhost,7,593,QUERY,mysql,'SELECT value FROM mysql.rds_heartbeat2',0,,
+20261223 22:20:21,ip-172-19-0-187,rdsadmin,localhost,7,594,QUERY,mysql,'SELECT @@session.transaction_read_only',0,,
+20261223 22:20:21,ip-172-19-0-187,rdsadmin,localhost,7,595,QUERY,mysql,'SELECT 1',0,,
+20261223 22:20:21,ip-172-19-0-187,rdsadmin,localhost,7,596,QUERY,mysql,'SELECT @@GLOBAL.read_only',0,,
+20261223 22:20:23,ip-172-19-0-187,rdsadmin,localhost,7,597,QUERY,mysql,'SELECT @@session.transaction_read_only',0,,
+20261223 22:20:23,ip-172-19-0-187,rdsadmin,localhost,7,598,QUERY,mysql,'SELECT 1',0,,
+20261223 22:20:23,ip-172-19-0-187,rdsadmin,localhost,7,599,QUERY,mysql,'SELECT count(*) from information_schema.PLUGINS WHERE PLUGIN_NAME = \'AWSAuthenticationPlugin\'',0,,
+20261223 22:20:25,ip-172-19-0-187,rdsadmin,localhost,8,600,QUERY,,'select @@rds_security_audit_logging',0,,
+20261223 22:20:28,ip-172-19-0-187,rdsadmin,localhost,7,601,QUERY,mysql,'SELECT @@session.transaction_read_only',0,,
+20261223 22:20:28,ip-172-19-0-187,rdsadmin,localhost,7,602,QUERY,mysql,'SELECT 1',0,,
+20261223 22:20:28,ip-172-19-0-187,rdsadmin,localhost,7,603,QUERY,mysql,'SELECT count(*) from information_schema.PLUGINS WHERE PLUGIN_NAME = \'AWSAuthenticationPlugin\'',0,,
+20261223 22:20:33,ip-172-19-0-187,rdsadmin,localhost,7,604,QUERY,mysql,'SELECT @@session.transaction_read_only',0,,
+20261223 22:20:33,ip-172-19-0-187,rdsadmin,localhost,7,605,QUERY,mysql,'SELECT 1',0,,
+20261223 22:20:33,ip-172-19-0-187,rdsadmin,localhost,7,606,QUERY,mysql,'SELECT count(*) from information_schema.PLUGINS WHERE PLUGIN_NAME = \'AWSAuthenticationPlugin\'',0,,
+20261223 22:20:36,ip-172-19-0-187,rdsadmin,localhost,7,607,QUERY,mysql,'SELECT @@session.transaction_read_only',0,,
+20261223 22:20:36,ip-172-19-0-187,rdsadmin,localhost,7,608,QUERY,mysql,'SELECT 1',0,,
+20261223 22:20:36,ip-172-19-0-187,rdsadmin,localhost,7,609,QUERY,mysql,'SELECT 1',0,,
+20261223 22:20:36,ip-172-19-0-187,rdsadmin,localhost,7,610,QUERY,mysql,'SELECT @@session.transaction_read_only',0,,
+20261223 22:20:36,ip-172-19-0-187,rdsadmin,localhost,7,611,QUERY,mysql,'SELECT 1',0,,
+20261223 22:20:36,ip-172-19-0-187,rdsadmin,localhost,7,612,QUERY,mysql,'SELECT count(*) from information_schema.TABLES WHERE TABLE_SCHEMA = \'mysql\' AND TABLE_NAME = \'rds_heartbeat2\'',0,,
+20261223 22:20:36,ip-172-19-0-187,rdsadmin,localhost,7,613,QUERY,mysql,'SELECT @@session.transaction_read_only',0,,
+20261223 22:20:36,ip-172-19-0-187,rdsadmin,localhost,7,614,QUERY,mysql,'SELECT 1',0,,
+20261223 22:20:36,ip-172-19-0-187,rdsadmin,localhost,7,615,QUERY,mysql,'SELECT value FROM mysql.rds_heartbeat2',0,,
+20261223 22:20:36,ip-172-19-0-187,rdsadmin,localhost,7,616,QUERY,mysql,'SELECT @@session.transaction_read_only',0,,
+20261223 22:20:36,ip-172-19-0-187,rdsadmin,localhost,7,617,QUERY,mysql,'SELECT 1',0,,
+20261223 22:20:36,ip-172-19-0-187,rdsadmin,localhost,7,618,QUERY,mysql,'SELECT @@GLOBAL.read_only',0,,
+20261223 22:20:38,ip-172-19-0-187,rdsadmin,localhost,7,619,QUERY,mysql,'SELECT @@session.transaction_read_only',0,,
+20261223 22:20:38,ip-172-19-0-187,rdsadmin,localhost,7,620,QUERY,mysql,'SELECT 1',0,,
+20261223 22:20:38,ip-172-19-0-187,rdsadmin,localhost,7,621,QUERY,mysql,'SELECT count(*) from information_schema.PLUGINS WHERE PLUGIN_NAME = \'AWSAuthenticationPlugin\'',0,,
+20261223 22:20:43,ip-172-19-0-187,rdsadmin,localhost,7,622,QUERY,mysql,'SELECT @@session.transaction_read_only',0,,
+20261223 22:20:43,ip-172-19-0-187,rdsadmin,localhost,7,623,QUERY,mysql,'SELECT 1',0,,
+20261223 22:20:43,ip-172-19-0-187,rdsadmin,localhost,7,624,QUERY,mysql,'SELECT count(*) from information_schema.PLUGINS WHERE PLUGIN_NAME = \'AWSAuthenticationPlugin\'',0,,
+20261223 22:20:46,ip-172-19-0-187,rdsadmin,localhost,7,625,QUERY,mysql,'SELECT @@session.transaction_read_only',0,,
+20261223 22:20:46,ip-172-19-0-187,rdsadmin,localhost,7,626,QUERY,mysql,'SELECT 1',0,,
+20261223 22:20:46,ip-172-19-0-187,rdsadmin,localhost,7,627,QUERY,mysql,'SELECT NOW() - INTERVAL variable_value SECOND MySQL_Started FROM performance_schema.global_status WHERE variable_name=\'Uptime\'',0,,
+20261223 22:02:21,ip-172-19-0-187,rdsadmin,localhost,10,0,CONNECT,,,0,SOCKET
+20261223 22:02:21,ip-172-19-0-187,rdsadmin,localhost,10,0,DISCONNECT,,,0,SOCKET
+20261223 22:04:13,ip-172-19-0-187,admin,203-0-113-10.eu.example.net,14,0,FAILED_CONNECT,,,1045,SSL
+20261223 22:04:14,ip-172-19-0-187,app,203-0-113-10.eu.example.net,15,0,FAILED_CONNECT,,,1045,TCP/IP
+20261223 22:04:14,ip-172-19-0-187,nobody_here,203-0-113-10.eu.example.net,16,0,FAILED_CONNECT,,,1045,SSL
+20261223 22:04:14,ip-172-19-0-187,üser ?,x'y,203-0-113-10.eu.example.net,17,0,FAILED_CONNECT,,,1045,SSL
+20261223 22:04:14,ip-172-19-0-187,admin,203-0-113-10.eu.example.net,18,0,FAILED_CONNECT,,,1045,SSL
+20261223 22:04:16,ip-172-19-0-187,o'brien, j,203-0-113-10.eu.example.net,25,0,CONNECT,e2e,,0,SSL
+20261223 22:04:16,ip-172-19-0-187,o'brien, j,203-0-113-10.eu.example.net,25,0,DISCONNECT,e2e,,0,SSL
+20261223 22:05:36,ip-172-19-0-187,rdsadmin,localhost,119,0,CONNECT,,,0,SOCKET
+20261223 22:05:36,ip-172-19-0-187,rdsadmin,localhost,119,0,DISCONNECT,,,0,SOCKET
+20261223 22:07:07,ip-172-19-0-187,üser ?,x'y,203-0-113-10.eu.example.net,126,0,FAILED_CONNECT,,,1045,SSL
+20261223 22:07:09,ip-172-19-0-187,o'brien, j,203-0-113-10.eu.example.net,134,0,CONNECT,e2e,,0,SSL
+20261223 22:07:09,ip-172-19-0-187,o'brien, j,203-0-113-10.eu.example.net,134,0,DISCONNECT,e2e,,0,SSL
+20261223 22:09:06,ip-172-19-0-187,üser ?,x'y,203-0-113-10.eu.example.net,156,0,FAILED_CONNECT,,,1045,SSL
+20261223 22:11:56,ip-172-19-0-187,üser ?,x'y,203-0-113-10.eu.example.net,199,0,FAILED_CONNECT,,,1045,SSL

@@ -28,7 +28,11 @@ func NewCloudWatchAuditScanner(r io.Reader) *CloudAuditScanner {
 }
 
 func (s *CloudAuditScanner) decodeCloudWatch(rec *cloudlog.Record) (bool, error) {
-	if !rec.HasText || otherLog(rec.Log, AuditLog) {
+	if !rec.HasText {
+		return false, nil
+	}
+	if otherLog(rec.Log, AuditLog) {
+		s.otherLogs++
 		return false, nil
 	}
 	var entries []cloudResult[AuditEntry]

@@ -1,0 +1,58 @@
+
+
+1798063135133387,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,12,48,QUERY,,'SHOW CREATE PROCEDURE `mysql`.`rds_set_external_source`',0
+1798063136021201,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,10,55,QUERY,,'set local oscar_local_only_replica_host_status=1',0
+1798063136021401,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,10,56,QUERY,,'SELECT durable_lsn, current_read_point, server_id, last_update_timestamp FROM information_schema.replica_host_status',0
+1798063136021441,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,10,57,QUERY,,'set local oscar_local_only_replica_host_status=0',0
+1798063137054232,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,10,58,QUERY,,'set local oscar_local_only_replica_host_status=1',0
+1798063137054487,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,10,60,QUERY,,'set local oscar_local_only_replica_host_status=0',0
+1798063137060729,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,11,61,QUERY,,'SET @@sql_log_bin=off ',0
+1798063137063144,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,11,62,QUERY,mysql,'INSERT INTO mysql.rds_heartbeat2(id, value) values (1,1798063137059) ON DUPLICATE KEY UPDATE value = 1798063137059 ',0
+1798063137063240,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,11,63,QUERY,,'SET @@sql_log_bin=on',0
+1798063137064586,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,11,64,QUERY,,'COMMIT',0
+1798063138023691,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,10,65,QUERY,,'set local oscar_local_only_replica_host_status=1',0
+1798063138023913,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,10,66,QUERY,,'SELECT durable_lsn, current_read_point, server_id, last_update_timestamp FROM information_schema.replica_host_status',0
+1798063138023954,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,10,67,QUERY,,'set local oscar_local_only_replica_host_status=0',0
+1798063139054609,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,10,68,QUERY,,'set local oscar_local_only_replica_host_status=1',0
+1798063139063701,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,11,71,QUERY,,'SET @@sql_log_bin=off ',0
+1798063139066218,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,11,72,QUERY,mysql,'INSERT INTO mysql.rds_heartbeat2(id, value) values (1,1798063139062) ON DUPLICATE KEY UPDATE value = 1798063139062 ',0
+1798063139067743,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,11,74,QUERY,,'COMMIT',0
+1798063139390855,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,12,75,QUERY,mysql,'SELECT @@aurora_oom_response',0
+1798063140032428,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,10,78,QUERY,,'set local oscar_local_only_replica_host_status=1',0
+1798063140032652,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,10,79,QUERY,,'SELECT durable_lsn, current_read_point, server_id, last_update_timestamp FROM information_schema.replica_host_status',0
+1798063140032698,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,10,80,QUERY,,'set local oscar_local_only_replica_host_status=0',0
+1798063140227268,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,13,0,CONNECT,,,0
+1798063140228179,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,13,82,QUERY,,'SET SESSION wait_timeout=28800,SESSION time_zone=\'+00:00\',SESSION sql_mode=0,SESSION autocommit=1',0
+1798063140228860,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,13,83,QUERY,,'/* mysql-connector-j-9.0.0 (Revision: e0e8e3461e5257ba4aa19e6b3614a2685b298947) */SELECT  @@session.auto_increment_increment AS auto_increment_increment, @@character_set_client AS character_set_client, @@character_set_connection AS character_set_connection, @@character_set_results AS character_set_results, @@character_set_server AS character_set_server, @@collation_server AS collation_server, @@collation_connection AS collation_connection, @@init_connect AS init_connect, @@interactive_timeout AS interactive_timeout, @@license AS license, @@lower_case_table_names AS lower_case_table_names, @@max_allowed_packet AS max_allowed_packet, @@net_write_timeout AS net_write_timeout, @@performance_schema AS performance_schema, @@sql_mode AS sql_mode, @@system_time_zone AS system_time_zone, @@time_zone AS time_zone, @@transaction_isolation AS transaction_isolation, @@wait_timeout AS wait_timeout',0
+1798063140229862,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,13,84,QUERY,,'SET character_set_results = NULL',0
+1798063140235647,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,13,85,QUERY,,'SET autocommit=1',0
+1798063140235954,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,13,86,QUERY,,'SET sql_mode=\'STRICT_TRANS_TABLES\'',0
+1798063140236260,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,13,87,QUERY,,'SHOW WARNINGS',0
+1798063140247550,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,10,88,QUERY,,'set local oscar_local_only_replica_host_status=1',0
+1798063140247790,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,10,89,QUERY,,'SELECT durable_lsn, current_read_point, server_id, last_update_timestamp FROM information_schema.replica_host_status',0
+1798063140247836,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,10,90,QUERY,,'set local oscar_local_only_replica_host_status=0',0
+1798063140378946,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,14,0,CONNECT,,,0
+1798063140407234,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,14,99,QUERY,,'SELECT 1',0
+1798063140408857,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,14,0,DISCONNECT,,,0
+1798063142019004,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,10,108,QUERY,,'set local oscar_local_only_replica_host_status=1',0
+1798063142019287,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,10,110,QUERY,,'set local oscar_local_only_replica_host_status=0',0
+1798063144024291,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,10,118,QUERY,,'set local oscar_local_only_replica_host_status=1',0
+1798063144024513,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,10,119,QUERY,,'SELECT durable_lsn, current_read_point, server_id, last_update_timestamp FROM information_schema.replica_host_status',0
+1798063144024555,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,10,120,QUERY,,'set local oscar_local_only_replica_host_status=0',0
+1798063146021320,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,10,128,QUERY,,'set local oscar_local_only_replica_host_status=1',0
+1798063150990401,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,12,151,QUERY,performance_schema,'SELECT VARIABLE_NAME, VARIABLE_VALUE FROM performance_schema.global_status WHERE VARIABLE_NAME IN (\'QCACHE_HITS\', \'COM_SELECT\', \'INNODB_BUFFER_POOL_READS\', \'INNODB_BUFFER_POOL_READ_REQUESTS\')',0
+1798063151004530,dblog-e2e-aurora-mysql-1,rdsadmin,localhost,12,152,QUERY,performance_schema,'SELECT VARIABLE_NAME, VARIABLE_VALUE FROM performance_schema.global_status WHERE VARIABLE_NAME IN ( \'COM_DROP_TRIGGER\', \'COM_DROP_TABLE\', \'AURORADB_SELECT_STMT_DURATION\', \'COM_SELECT\', \'AURORA_LOCKMGR_MEMORY_USED\', \'COM_CREATE_UDF\', \'COM_DROP_FUNCTION\', \'COM_ALTER_EVENT\', \'COM_CREATE_INDEX\', \'COM_CREATE_PROCEDURE\', \'HANDLER_UPDATE\', \'COM_ALTER_TABLE\', \'HANDLER_WRITE\', \'COM_DELETE_MULTI\', \'AURORADB_DELETE_STMT_DURATION\', \'COM_TRUNCATE\', \'COM_ALTER_SERVER\', \'COM_DROP_PROCEDURE\', \'COM_CREATE_TABLE\', \'COM_CREATE_DB\', \'COUNT|COM_INSERT|COM_INSERT_SELECT\', \'HANDLER_DELETE\', \'COM_CREATE_EVENT\', \'COM_DELETE\', \'COM_CREATE_FUNCTION\', \'COM_ALTER_SYSTEM\', \'AURORADB_COMMIT_LATENCY\', \'COM_UPDATE_MULTI\', \'COUNT|COM_UPDATE|COM_UPDATE_MULTI\', \'AURORADB_INSERT_STMT_DURATION\', \'COM_ALTER_TABLESPACE\', \'COM_DROP_DB\', \'COM_DROP_SERVER\', \'COM_INSERT\', \'AURORADB_DDL_STMT_DURATION\', \'AURORA_ROLLBACK_SEGMENT_HISTORY_LENGTH\', \'AURORADB_UPDATE_STMT_DURATION\', \'COM_ALTER_DB\', \'COM_ALTER_PROCEDURE\', \'COM_INSERT_SELECT\', \'COM_CREATE_SERVER\', \'COM_CREATE_TRIGGER\', \'COUNT|COM_DELETE|COM_DELETE_MULTI|COM_TRUNCATE\', \'AURORADB_COMMITS\', \'COM_DROP_INDEX\', \'COM_UPDATE\', \'COM_ALTER_FUNCTION\', \'COM_CREATE_VIEW\', \'COM_DROP_EVENT\', \'COM_DROP_VIEW\')',0
+1798063429412420,dblog-e2e-aurora-mysql-1,we'ird,us er,203.0.113.10,60,0,FAILED_CONNECT,,,1045
+1798063429412501,dblog-e2e-aurora-mysql-1,we'ird,us er,203.0.113.10,60,0,DISCONNECT,,,0
+1798063430115823,dblog-e2e-aurora-mysql-1,locked,203.0.113.10,63,0,FAILED_CONNECT,,,3118
+1798063432171540,dblog-e2e-aurora-mysql-1,admin,203.0.113.10,70,0,FAILED_CONNECT,,,1049
+1798063434724201,dblog-e2e-aurora-mysql-1,we'ird,us er,203.0.113.10,78,0,FAILED_CONNECT,,,1045
+1798063435022266,dblog-e2e-aurora-mysql-1,admin,203.0.113.10,79,0,FAILED_CONNECT,,,1049
+1798063437784203,dblog-e2e-aurora-mysql-1,app,203.0.113.10,89,0,FAILED_CONNECT,,,1044
+1798063434724291,dblog-e2e-aurora-mysql-1,we'ird,us er,203.0.113.10,78,0,DISCONNECT,,,0
+1798064352657000,dblog-e2e-aurora-mysql-1,admin,10.0.0.1,1,1,CONNECT,,,0,203.0.113.10,94,0,FAILED_CONNECT,,,1045
+1798064352657113,dblog-e2e-aurora-mysql-1,admin,10.0.0.1,1,1,CONNECT,,,0,203.0.113.10,94,0,DISCONNECT,,,0
+1798064352863038,dblog-e2e-aurora-mysql-1,admin,10.0.0.1,1,1,CONNECT,,,0,203.0.113.10,95,0,FAILED_CONNECT,,,1045
+1798064352863141,dblog-e2e-aurora-mysql-1,admin,10.0.0.1,1,1,CONNECT,,,0,203.0.113.10,95,0,DISCONNECT,,,0
+1798064353102980,dblog-e2e-aurora-mysql-1,admin,10.0.0.1,1,1,CONNECT,,,0,203.0.113.10,96,0,FAILED_CONNECT,,,1045
+1798064353103082,dblog-e2e-aurora-mysql-1,admin,10.0.0.1,1,1,CONNECT,,,0,203.0.113.10,96,0,DISCONNECT,,,0

@@ -1,0 +1,74 @@
+{
+ "events": [
+  {
+   "logStreamName": "dblog-e2e-aurora-postgres-1",
+   "timestamp": 1798063537950,
+   "message": "2026-12-23 22:05:37.950 UTC:203.0.113.10(54474):app_rw@[unknown]:[1179]:4:28000:2026-12-23 22:05:37 UTC:208/1:0:6b2c45b1.49b:[unknown]:LOCATION:  ClientAuthentication, auth.c:547",
+   "ingestionTime": 1798063547429,
+   "eventId": "40098156810591447389461582641407584963330466719276793901"
+  },
+  {
+   "logStreamName": "dblog-e2e-aurora-postgres-1",
+   "timestamp": 1798063538115,
+   "message": "2026-12-23 22:05:38.115 UTC:203.0.113.10(54476):[unknown]@[unknown]:[1180]:1:00000:2026-12-23 22:05:38 UTC:0/0:0:6b2c45b2.49c:[unknown]:LOG:  00000: connection received: host=203.0.113.10 port=54476",
+   "ingestionTime": 1798063547429,
+   "eventId": "40098156814271070347219135459760978478317446367763562542"
+  },
+  {
+   "logStreamName": "dblog-e2e-aurora-postgres-1",
+   "timestamp": 1798063538115,
+   "message": "2026-12-23 22:05:38.115 UTC:203.0.113.10(54476):[unknown]@[unknown]:[1180]:2:00000:2026-12-23 22:05:38 UTC:0/0:0:6b2c45b2.49c:[unknown]:LOCATION:  BackendInitialize, backend_startup.c:294",
+   "ingestionTime": 1798063547429,
+   "eventId": "40098156814271070347219135459760978478317446367763562543"
+  },
+  {
+   "logStreamName": "dblog-e2e-aurora-postgres-1",
+   "timestamp": 1798063538275,
+   "message": "2026-12-23 22:05:38.275 UTC:203.0.113.10(54476):app_rw@rdsadmin:[1180]:3:28000:2026-12-23 22:05:38 UTC:99/1:0:6b2c45b2.49c:[unknown]:FATAL:  28000: pg_hba.conf rejects connection for host \"203.0.113.10\", user \"app_rw\", database \"rdsadmin\", SSL encryption",
+   "ingestionTime": 1798063547429,
+   "eventId": "40098156817839189578984035162406693401941184208720429104"
+  },
+  {
+   "logStreamName": "dblog-e2e-aurora-postgres-1",
+   "timestamp": 1798063538275,
+   "message": "2026-12-23 22:05:38.275 UTC:203.0.113.10(54476):app_rw@rdsadmin:[1180]:4:28000:2026-12-23 22:05:38 UTC:99/1:0:6b2c45b2.49c:[unknown]:LOCATION:  ClientAuthentication, auth.c:487",
+   "ingestionTime": 1798063547429,
+   "eventId": "40098156817839189578984035162406693401941184208720429105"
+  },
+  {
+   "logStreamName": "dblog-e2e-aurora-postgres-1",
+   "timestamp": 1798063538661,
+   "message": "2026-12-23 22:05:38.661 UTC:203.0.113.10(54479):[unknown]@[unknown]:[1182]:1:00000:2026-12-23 22:05:38 UTC:0/0:0:6b2c45b2.49e:[unknown]:LOG:  00000: connection received: host=203.0.113.10 port=54479",
+   "ingestionTime": 1798063547429,
+   "eventId": "40098156826447277225616855695039480655183451750028869682"
+  },
+  {
+   "logStreamName": "dblog-e2e-aurora-postgres-1",
+   "timestamp": 1798063538661,
+   "message": "2026-12-23 22:05:38.661 UTC:203.0.113.10(54479):[unknown]@[unknown]:[1182]:2:00000:2026-12-23 22:05:38 UTC:0/0:0:6b2c45b2.49e:[unknown]:LOCATION:  BackendInitialize, backend_startup.c:294\n* Host rdsauthproxy:1108 was resolved.\n* IPv6: (none)\n* IPv4: 172.19.15.2\n*   Trying 172.19.15.2:1108...\n* Established connection to rdsauthproxy (172.19.15.2 port 1108) from 172.19.15.3 port 39904 \n* using HTTP/1.x\n> POST /authenticateRequest HTTP/1.1\r\nHost: rdsauthproxy:1108\r\nAccept: */*\r\nContent-Length: 2383\r\nContent-Type: multipart/form-data; boundary=------------------------TIvhkoBYJTh6SYwrmmwXAM\r\n* upload completely sent off: 2383 bytes\n< HTTP/1.1 200 OK\r\n< Content-Type: text/html;charset=utf-8\r\n< Content-Length: 0\r\n< \r\n* Connection #0 to host rdsauthproxy:1108 left intact",
+   "ingestionTime": 1798063547429,
+   "eventId": "40098156826447277225616855695039480655183451750028869683"
+  },
+  {
+   "logStreamName": "dblog-e2e-aurora-postgres-1",
+   "timestamp": 1798063539053,
+   "message": "2026-12-23 22:05:39.053 UTC:203.0.113.10(54479):iam_user@app:[1182]:3:00000:2026-12-23 22:05:38 UTC:100/1:0:6b2c45b2.49e:[unknown]:LOG:  00000: connection authenticated: identity=\"iam_user\" method=pam (/rdsdbdata/config/pg_hba.conf:13)",
+   "ingestionTime": 1798063547429,
+   "eventId": "40098156835189169343440859966521482218061609460373192756"
+  },
+  {
+   "logStreamName": "dblog-e2e-aurora-postgres-1",
+   "timestamp": 1798063539053,
+   "message": "2026-12-23 22:05:39.053 UTC:203.0.113.10(54479):iam_user@app:[1182]:4:00000:2026-12-23 22:05:38 UTC:100/1:0:6b2c45b2.49e:[unknown]:LOCATION:  set_authn_id, auth.c:378",
+   "ingestionTime": 1798063547429,
+   "eventId": "40098156835189169343440859966521482218061609460373192757"
+  },
+  {
+   "logStreamName": "dblog-e2e-aurora-postgres-1",
+   "timestamp": 1798063539053,
+   "message": "2026-12-23 22:05:39.053 UTC:203.0.113.10(54479):iam_user@app:[1182]:5:00000:2026-12-23 22:05:38 UTC:100/1:0:6b2c45b2.49e:[unknown]:LOG:  00000: connection authorized: user=iam_user database=app application_name=iam-ok-p2 SSL enabled (protocol=TLSv1.3, cipher=TLS_AES_256_GCM_SHA384, bits=256)",
+   "ingestionTime": 1798063547429,
+   "eventId": "40098156835189169343440859966521482218061609460373192758"
+  }
+ ]
+}

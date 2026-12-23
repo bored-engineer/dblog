@@ -1,0 +1,70 @@
+261223 22:05:01	    70 Prepare	UPDATE big SET a=a+1 WHERE id=?
+		    78 Execute	DELETE FROM big WHERE id = 100340
+		    76 Close stmt	
+		    76 Query	INSERT INTO big(a,b) VALUES (47, 'worker 5
+line2 pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp')
+		    72 Close stmt	
+		    72 Prepare	DELETE FROM big WHERE id = ?
+		    69 Close stmt	
+		    69 Query	INSERT INTO big(a,b) VALUES (73, 'worker 11
+line2 pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp')
+		    75 Execute	UPDATE big SET a=a+1 WHERE id=392
+		    77 Close stmt	
+		    77 Query	INSERT INTO big(a,b) VALUES (36, 'worker 3
+line2 pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp')
+		    70 Execute	UPDATE big SET a=a+1 WHERE id=744
+		    72 Execute	DELETE FROM big WHERE id = 100332
+		    73 Prepare	DELETE FROM big WHERE id = ?
+		    78 Close stmt	
+		    75 Close stmt	
+		    69 Prepare	UPDATE big SET a=a+1 WHERE id=?
+		    76 Prepare	SELECT * FROM t1 WHERE id = ?
+		    74 Query	INSERT INTO big(a,b) VALUES (44, 'worker 7
+line2 pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp')
+		    77 Query	SELECT SLEEP(0.01), COUNT(*) FROM big WHERE id < 1000
+		    78 Query	SELECT SLEEP(0.01), COUNT(*) FROM big WHERE id < 1000
+		    70 Close stmt	
+		    70 Prepare	SELECT * FROM t1 WHERE id = ?
+		    75 Prepare	SELECT * FROM t1 WHERE id = ?
+		    71 Query	INSERT INTO big(a,b) VALUES (58, 'worker 2
+line2 pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp')
+		    72 Close stmt	
+		    73 Execute	DELETE FROM big WHERE id = 100086
+		    72 Prepare	DELETE FROM big WHERE id = ?
+		    69 Execute	UPDATE big SET a=a+1 WHERE id=251
+		    76 Execute	SELECT * FROM t1 WHERE id = 0
+		    70 Execute	SELECT * FROM t1 WHERE id = 3
+		    75 Execute	SELECT * FROM t1 WHERE id = 2
+		    74 Query	SELECT SLEEP(0.01), COUNT(*) FROM big WHERE id < 1000
+		    77 Prepare	UPDATE big SET a=a+1 WHERE id=?
+		    78 Prepare	UPDATE big SET a=a+1 WHERE id=?
+		    71 Query	INSERT INTO big(a,b) VALUES (59, 'worker 2
+line2 pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp')
+		    73 Close stmt	
+		    73 Prepare	DELETE FROM big WHERE id = ?
+		    69 Close stmt	
+		    75 Close stmt	
+		    72 Execute	DELETE FROM big WHERE id = 100180
+		    76 Close stmt	
+		    76 Query	INSERT INTO big(a,b) VALUES (49, 'worker 5
+line2 pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp')
+		    70 Close stmt	
+		    70 Query	INSERT INTO big(a,b) VALUES (76, 'worker 6
+line2 pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp')
+		    75 Prepare	SELECT * FROM t1 WHERE id = ?
+		    69 Prepare	SELECT * FROM t1 WHERE id = ?
+		    77 Execute	UPDATE big SET a=a+1 WHERE id=563
+		    78 Execute	UPDATE big SET a=a+1 WHERE id=649
+		    74 Prepare	UPDATE big SET a=a+1 WHERE id=?
+		    73 Execute	DELETE FROM big WHERE id = 100683
+		    75 Execute	SELECT * FROM t1 WHERE id = 3
+		    69 Execute	SELECT * FROM t1 WHERE id = 3
+		    71 Query	SELECT SLEEP(0.01), COUNT(*) FROM big WHERE id < 1000
+		    78 Close stmt	
+		    77 Close stmt	
+		    72 Close stmt	
+		    70 Prepare	DELETE FROM big WHERE id = ?
+		    74 Execute	UPDATE big SET a=a+1 WHERE id=313
+		    73 Close stmt	
+		    75 Close stmt	
+		    78 Query	INSERT INTO big(a,b) VALUES (33, 'worker 1

@@ -29,11 +29,13 @@ var errEmpty = errors.New("empty SQL Server log")
 var beforePublish func(tmp, dst string)
 
 var (
-	errCurrent = errors.New("output already current")
-	errSymlink = errors.New("symbolic link")
+	errCurrent   = errors.New("output already current")
+	errOtherLogs = errors.New("only records of other logs")
+	errSymlink   = errors.New("symbolic link")
 )
 
 type conversionResult struct {
+	otherLogs     int64
 	repaired      int64
 	archived      string
 	keptSymlink   bool
@@ -126,6 +128,9 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 	setSource := sourceSetter(o.source)
 	if o.cloud != "" && kind == "audit" {
 		s := sqlserver.NewAzureMonitorAuditScanner(scanSrc)
+		if o.cloud == "cloudwatch" {
+			s = sqlserver.NewCloudWatchAuditScanner(scanSrc)
+		}
 		s.KeepRaw = o.keepRaw
 		s.SkipInvalid = o.skipInvalid
 		s.Location = o.location
@@ -138,7 +143,7 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 			}
 			return r
 		})
-		skipped = s.Skipped()
+		skipped, result.otherLogs = s.Skipped(), s.OtherLogs()
 	} else if kind == "audit" {
 		s := sqlserver.NewAuditScanner(scanSrc)
 		s.KeepRaw = o.keepRaw
@@ -178,6 +183,9 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 			n, err = writeEntries(tmp, raw, scanSrc, meta, s, setSource, relative, opts, result, msparquet.ErrorWriterOptions(), msparquet.NewErrorRow)
 		}
 		skipped = s.Skipped()
+		if c, ok := s.(interface{ OtherLogs() int64 }); ok {
+			result.otherLogs = c.OtherLogs()
+		}
 	}
 	if err == nil && raw.size != before.Size() {
 		err = errors.New("input changed or was not fully read during conversion")
@@ -193,6 +201,10 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 		written, err = tmp.Stat()
 	}
 	closeErr := tmp.Close()
+	// Firehose and other mixed exports hold objects with nothing for this log.
+	if errors.Is(err, errEmpty) && skipped > 0 && skipped == result.otherLogs && existing == nil {
+		return 0, skipped, errOtherLogs
+	}
 	if errors.Is(err, errEmpty) && skipped > 0 {
 		if o.cloud == "" && kind == "audit" {
 			return 0, skipped, fmt.Errorf("no valid records (%d invalid skipped)", skipped)

@@ -1,0 +1,161 @@
+event_time,sequence_number,action_id,succeeded,permission_bitmask,is_column_permission,session_id,server_principal_id,database_principal_id,target_server_principal_id,target_database_principal_id,object_id,class_type,session_server_principal_name,server_principal_name,server_principal_sid,database_principal_name,target_server_principal_name,target_server_principal_sid,target_database_principal_name,server_instance_name,database_name,schema_name,object_name,statement,additional_information,file_name,audit_file_offset,user_defined_event_id,user_defined_information,audit_schema_version,sequence_group_id,transaction_id,client_ip,application_name,duration_milliseconds,response_rows,affected_rows,connection_id,data_sensitivity_information,host_name,session_context,client_tls_version,client_tls_version_name,database_transaction_id,ledger_start_sequence_number,external_policy_permissions_checked,obo_middle_tier_app_id,is_local_secondary_replica
+2026-12-23 22:26:11.0115401,1,LGO ,true,0x00000000000000000000000000000000,false,52,260,0,0,0,0,LX,WORKGROUP\EC2AMAZ-N78P347$,NT AUTHORITY\SYSTEM,0x010100000000000512000000,,,NULL,,EC2AMAZ-N78P347,,,,,"<action_info xmlns=""http://schemas.microsoft.com/sqlserver/2008/sqlaudit_data""><pooled_connection>1</pooled_connection><total_cpu>0</total_cpu><reads>123082</reads><writes>544</writes><is_dac>0</is_dac></action_info>",D:\rdsdbdata\SQLAudit\dblog_audit_882D5D33-880F-4516-9C34-70ACA5436EBA_0_134425383712940000.sqlaudit,6144,0,,1,0x90785763DA18CE4A9D9DC49C5D03568E,0,local machine,RdsAdminService,0,0,0,76F697C2736359459B68A7CAE3A39208,,EC2AMAZ-N78P347,,0,,0,0,,,false
+2026-12-23 22:26:11.0115401,1,LGIS,true,0x00000000000000000000000000000000,false,52,260,0,0,0,0,LX,WORKGROUP\EC2AMAZ-N78P347$,NT AUTHORITY\SYSTEM,0x010100000000000512000000,,,NULL,,EC2AMAZ-N78P347,,,,"-- network protocol: LPC
+set quoted_identifier on
+set arithabort off
+set numeric_roundabort off
+set ansi_warnings on
+set ansi_padding on
+set ansi_nulls on
+set concat_null_yields_null on
+set cursor_close_on_commit off
+set implicit_transactions off
+set language us_english
+set dateformat mdy
+set datefirst 7
+set transaction isolation level read committed
+","<action_info xmlns=""http://schemas.microsoft.com/sqlserver/2008/sqlaudit_data""><pooled_connection>1</pooled_connection><client_options>0x28000020</client_options><client_options1>0x0001f438</client_options1><connect_options>0x00000000</connect_options><packet_data_size>8000</packet_data_size><address>local machine</address><is_dac>0</is_dac></action_info>",D:\rdsdbdata\SQLAudit\dblog_audit_882D5D33-880F-4516-9C34-70ACA5436EBA_0_134425383712940000.sqlaudit,6144,0,,1,0x11193559FE9A0A4FA9C2B53ED4854FA5,0,local machine,RdsAdminService,0,0,0,76F697C2736359459B68A7CAE3A39208,,EC2AMAZ-N78P347,,0,,0,0,,,false
+2026-12-23 22:26:11.0995320,1,LGO ,true,0x00000000000000000000000000000000,false,52,260,0,0,0,0,LX,WORKGROUP\EC2AMAZ-N78P347$,NT AUTHORITY\SYSTEM,0x010100000000000512000000,,,NULL,,EC2AMAZ-N78P347,,,,,"<action_info xmlns=""http://schemas.microsoft.com/sqlserver/2008/sqlaudit_data""><pooled_connection>1</pooled_connection><total_cpu>31</total_cpu><reads>125135</reads><writes>544</writes><is_dac>0</is_dac></action_info>",D:\rdsdbdata\SQLAudit\dblog_audit_882D5D33-880F-4516-9C34-70ACA5436EBA_0_134425383712940000.sqlaudit,6144,0,,1,0x63413C3100E79944B8F76D0691D16EE5,0,local machine,RdsAdminService,0,0,0,76F697C2736359459B68A7CAE3A39208,,EC2AMAZ-N78P347,,0,,0,0,,,false
+2026-12-23 22:26:11.0995320,1,LGIS,true,0x00000000000000000000000000000000,false,52,260,0,0,0,0,LX,WORKGROUP\EC2AMAZ-N78P347$,NT AUTHORITY\SYSTEM,0x010100000000000512000000,,,NULL,,EC2AMAZ-N78P347,,,,"-- network protocol: LPC
+set quoted_identifier on
+set arithabort off
+set numeric_roundabort off
+set ansi_warnings on
+set ansi_padding on
+set ansi_nulls on
+set concat_null_yields_null on
+set cursor_close_on_commit off
+set implicit_transactions off
+set language us_english
+set dateformat mdy
+set datefirst 7
+set transaction isolation level read committed
+","<action_info xmlns=""http://schemas.microsoft.com/sqlserver/2008/sqlaudit_data""><pooled_connection>1</pooled_connection><client_options>0x28000020</client_options><client_options1>0x0001f438</client_options1><connect_options>0x00000000</connect_options><packet_data_size>8000</packet_data_size><address>local machine</address><is_dac>0</is_dac></action_info>",D:\rdsdbdata\SQLAudit\dblog_audit_882D5D33-880F-4516-9C34-70ACA5436EBA_0_134425383712940000.sqlaudit,6144,0,,1,0xA5591F77FC16B44C949D8C8EB1FFD580,0,local machine,RdsAdminService,0,0,0,76F697C2736359459B68A7CAE3A39208,,EC2AMAZ-N78P347,,0,,0,0,,,false
+2026-12-23 22:26:11.1005595,1,LGO ,true,0x00000000000000000000000000000000,false,52,260,0,0,0,0,LX,WORKGROUP\EC2AMAZ-N78P347$,NT AUTHORITY\SYSTEM,0x010100000000000512000000,,,NULL,,EC2AMAZ-N78P347,,,,,"<action_info xmlns=""http://schemas.microsoft.com/sqlserver/2008/sqlaudit_data""><pooled_connection>1</pooled_connection><total_cpu>0</total_cpu><reads>125167</reads><writes>544</writes><is_dac>0</is_dac></action_info>",D:\rdsdbdata\SQLAudit\dblog_audit_882D5D33-880F-4516-9C34-70ACA5436EBA_0_134425383712940000.sqlaudit,6144,0,,1,0xE0222A6851EC6449889FB7F113ED0CEE,0,local machine,RdsAdminService,0,0,0,76F697C2736359459B68A7CAE3A39208,,EC2AMAZ-N78P347,,0,,0,0,,,false
+2026-12-23 22:26:11.1005595,1,LGIS,true,0x00000000000000000000000000000000,false,52,260,0,0,0,0,LX,WORKGROUP\EC2AMAZ-N78P347$,NT AUTHORITY\SYSTEM,0x010100000000000512000000,,,NULL,,EC2AMAZ-N78P347,,,,"-- network protocol: LPC
+set quoted_identifier on
+set arithabort off
+set numeric_roundabort off
+set ansi_warnings on
+set ansi_padding on
+set ansi_nulls on
+set concat_null_yields_null on
+set cursor_close_on_commit off
+set implicit_transactions off
+set language us_english
+set dateformat mdy
+set datefirst 7
+set transaction isolation level read committed
+","<action_info xmlns=""http://schemas.microsoft.com/sqlserver/2008/sqlaudit_data""><pooled_connection>1</pooled_connection><client_options>0x28000020</client_options><client_options1>0x0001f438</client_options1><connect_options>0x00000000</connect_options><packet_data_size>8000</packet_data_size><address>local machine</address><is_dac>0</is_dac></action_info>",D:\rdsdbdata\SQLAudit\dblog_audit_882D5D33-880F-4516-9C34-70ACA5436EBA_0_134425383712940000.sqlaudit,6144,0,,1,0x51CC3D0009B9F94782945294876E49A6,0,local machine,RdsAdminService,0,0,0,76F697C2736359459B68A7CAE3A39208,,EC2AMAZ-N78P347,,0,,0,0,,,false
+2026-12-23 22:26:11.1225386,1,LGO ,true,0x00000000000000000000000000000000,false,52,260,0,0,0,0,LX,WORKGROUP\EC2AMAZ-N78P347$,NT AUTHORITY\SYSTEM,0x010100000000000512000000,,,NULL,,EC2AMAZ-N78P347,,,,,"<action_info xmlns=""http://schemas.microsoft.com/sqlserver/2008/sqlaudit_data""><pooled_connection>1</pooled_connection><total_cpu>16</total_cpu><reads>125392</reads><writes>544</writes><is_dac>0</is_dac></action_info>",D:\rdsdbdata\SQLAudit\dblog_audit_882D5D33-880F-4516-9C34-70ACA5436EBA_0_134425383712940000.sqlaudit,6144,0,,1,0x0712A5BDF676E141AD4B7AD8330ABD17,0,local machine,RdsAdminService,0,0,0,76F697C2736359459B68A7CAE3A39208,,EC2AMAZ-N78P347,,0,,0,0,,,false
+2026-12-23 22:26:11.1225386,1,LGIS,true,0x00000000000000000000000000000000,false,52,260,0,0,0,0,LX,WORKGROUP\EC2AMAZ-N78P347$,NT AUTHORITY\SYSTEM,0x010100000000000512000000,,,NULL,,EC2AMAZ-N78P347,,,,"-- network protocol: LPC
+set quoted_identifier on
+set arithabort off
+set numeric_roundabort off
+set ansi_warnings on
+set ansi_padding on
+set ansi_nulls on
+set concat_null_yields_null on
+set cursor_close_on_commit off
+set implicit_transactions off
+set language us_english
+set dateformat mdy
+set datefirst 7
+set transaction isolation level read committed
+","<action_info xmlns=""http://schemas.microsoft.com/sqlserver/2008/sqlaudit_data""><pooled_connection>1</pooled_connection><client_options>0x28000020</client_options><client_options1>0x0001f438</client_options1><connect_options>0x00000000</connect_options><packet_data_size>8000</packet_data_size><address>local machine</address><is_dac>0</is_dac></action_info>",D:\rdsdbdata\SQLAudit\dblog_audit_882D5D33-880F-4516-9C34-70ACA5436EBA_0_134425383712940000.sqlaudit,6144,0,,1,0x48D5A285E36D7A40B0923A35F3D3F4ED,0,local machine,RdsAdminService,0,0,0,76F697C2736359459B68A7CAE3A39208,,EC2AMAZ-N78P347,,0,,0,0,,,false
+2026-12-23 22:26:11.1235489,1,LGO ,true,0x00000000000000000000000000000000,false,52,260,0,0,0,0,LX,WORKGROUP\EC2AMAZ-N78P347$,NT AUTHORITY\SYSTEM,0x010100000000000512000000,,,NULL,,EC2AMAZ-N78P347,,,,,"<action_info xmlns=""http://schemas.microsoft.com/sqlserver/2008/sqlaudit_data""><pooled_connection>1</pooled_connection><total_cpu>0</total_cpu><reads>125427</reads><writes>544</writes><is_dac>0</is_dac></action_info>",D:\rdsdbdata\SQLAudit\dblog_audit_882D5D33-880F-4516-9C34-70ACA5436EBA_0_134425383712940000.sqlaudit,6144,0,,1,0xFD1F1E2CE1283B4AA95A1E527F4F967D,0,local machine,RdsAdminService,0,0,0,76F697C2736359459B68A7CAE3A39208,,EC2AMAZ-N78P347,,0,,0,0,,,false
+2026-12-23 22:26:11.1235489,1,LGIS,true,0x00000000000000000000000000000000,false,52,260,0,0,0,0,LX,WORKGROUP\EC2AMAZ-N78P347$,NT AUTHORITY\SYSTEM,0x010100000000000512000000,,,NULL,,EC2AMAZ-N78P347,,,,"-- network protocol: LPC
+set quoted_identifier on
+set arithabort off
+set numeric_roundabort off
+set ansi_warnings on
+set ansi_padding on
+set ansi_nulls on
+set concat_null_yields_null on
+set cursor_close_on_commit off
+set implicit_transactions off
+set language us_english
+set dateformat mdy
+set datefirst 7
+set transaction isolation level read committed
+","<action_info xmlns=""http://schemas.microsoft.com/sqlserver/2008/sqlaudit_data""><pooled_connection>1</pooled_connection><client_options>0x28000020</client_options><client_options1>0x0001f438</client_options1><connect_options>0x00000000</connect_options><packet_data_size>8000</packet_data_size><address>local machine</address><is_dac>0</is_dac></action_info>",D:\rdsdbdata\SQLAudit\dblog_audit_882D5D33-880F-4516-9C34-70ACA5436EBA_0_134425383712940000.sqlaudit,6144,0,,1,0x8BEA210B9ECFF94FBDBBF00F340BBB2E,0,local machine,RdsAdminService,0,0,0,76F697C2736359459B68A7CAE3A39208,,EC2AMAZ-N78P347,,0,,0,0,,,false
+2026-12-23 22:26:11.1245302,1,LGO ,true,0x00000000000000000000000000000000,false,52,260,0,0,0,0,LX,WORKGROUP\EC2AMAZ-N78P347$,NT AUTHORITY\SYSTEM,0x010100000000000512000000,,,NULL,,EC2AMAZ-N78P347,,,,,"<action_info xmlns=""http://schemas.microsoft.com/sqlserver/2008/sqlaudit_data""><pooled_connection>1</pooled_connection><total_cpu>0</total_cpu><reads>125462</reads><writes>544</writes><is_dac>0</is_dac></action_info>",D:\rdsdbdata\SQLAudit\dblog_audit_882D5D33-880F-4516-9C34-70ACA5436EBA_0_134425383712940000.sqlaudit,6144,0,,1,0x04A46DC8C1FCAB4C80F82DC38A131970,0,local machine,RdsAdminService,0,0,0,76F697C2736359459B68A7CAE3A39208,,EC2AMAZ-N78P347,,0,,0,0,,,false
+2026-12-23 22:26:11.1245302,1,LGIS,true,0x00000000000000000000000000000000,false,52,260,0,0,0,0,LX,WORKGROUP\EC2AMAZ-N78P347$,NT AUTHORITY\SYSTEM,0x010100000000000512000000,,,NULL,,EC2AMAZ-N78P347,,,,"-- network protocol: LPC
+set quoted_identifier on
+set arithabort off
+set numeric_roundabort off
+set ansi_warnings on
+set ansi_padding on
+set ansi_nulls on
+set concat_null_yields_null on
+set cursor_close_on_commit off
+set implicit_transactions off
+set language us_english
+set dateformat mdy
+set datefirst 7
+set transaction isolation level read committed
+","<action_info xmlns=""http://schemas.microsoft.com/sqlserver/2008/sqlaudit_data""><pooled_connection>1</pooled_connection><client_options>0x28000020</client_options><client_options1>0x0001f438</client_options1><connect_options>0x00000000</connect_options><packet_data_size>8000</packet_data_size><address>local machine</address><is_dac>0</is_dac></action_info>",D:\rdsdbdata\SQLAudit\dblog_audit_882D5D33-880F-4516-9C34-70ACA5436EBA_0_134425383712940000.sqlaudit,6144,0,,1,0x0D9EDDECA9BEA04FA3CDFFA80BD0760D,0,local machine,RdsAdminService,0,0,0,76F697C2736359459B68A7CAE3A39208,,EC2AMAZ-N78P347,,0,,0,0,,,false
+2026-12-23 22:26:20.5646562,1,LGO ,true,0x00000000000000000000000000000000,false,51,260,0,0,0,0,LX,WORKGROUP\EC2AMAZ-N78P347$,NT AUTHORITY\SYSTEM,0x010100000000000512000000,,,NULL,,EC2AMAZ-N78P347,,,,,"<action_info xmlns=""http://schemas.microsoft.com/sqlserver/2008/sqlaudit_data""><pooled_connection>1</pooled_connection><total_cpu>0</total_cpu><reads>336</reads><writes>0</writes><is_dac>0</is_dac></action_info>",D:\rdsdbdata\SQLAudit\dblog_audit_882D5D33-880F-4516-9C34-70ACA5436EBA_0_134425383712940000.sqlaudit,25088,0,,1,0xF049DDB9B8A55A479F4DEDC2A6101F61,0,10.0.30.227,RdsAdminService,0,0,0,288161DF4A572A4C9039F4AB4AFA7175,,EC2AMAZ-N78P347,,0,,0,0,,,false
+2026-12-23 22:26:20.5646562,1,LGIS,true,0x00000000000000000000000000000000,false,51,260,0,0,0,0,LX,WORKGROUP\EC2AMAZ-N78P347$,NT AUTHORITY\SYSTEM,0x010100000000000512000000,,,NULL,,EC2AMAZ-N78P347,,,,"-- network protocol: TCP/IP
+set quoted_identifier on
+set arithabort off
+set numeric_roundabort off
+set ansi_warnings on
+set ansi_padding on
+set ansi_nulls on
+set concat_null_yields_null on
+set cursor_close_on_commit off
+set implicit_transactions off
+set language us_english
+set dateformat mdy
+set datefirst 7
+set transaction isolation level read committed
+","<action_info xmlns=""http://schemas.microsoft.com/sqlserver/2008/sqlaudit_data""><pooled_connection>1</pooled_connection><client_options>0x28000020</client_options><client_options1>0x0001f438</client_options1><connect_options>0x00000000</connect_options><packet_data_size>8000</packet_data_size><address>10.0.30.227</address><is_dac>0</is_dac></action_info>",D:\rdsdbdata\SQLAudit\dblog_audit_882D5D33-880F-4516-9C34-70ACA5436EBA_0_134425383712940000.sqlaudit,25088,0,,1,0x8BB922EB9BE30649AD0EBCF1C1F0B031,0,10.0.30.227,RdsAdminService,0,0,0,288161DF4A572A4C9039F4AB4AFA7175,,EC2AMAZ-N78P347,,0,,0,0,,,false
+2026-12-23 22:26:20.5716514,1,LGO ,true,0x00000000000000000000000000000000,false,91,260,0,0,0,0,LX,WORKGROUP\EC2AMAZ-N78P347$,NT AUTHORITY\SYSTEM,0x010100000000000512000000,,,NULL,,EC2AMAZ-N78P347,,,,,"<action_info xmlns=""http://schemas.microsoft.com/sqlserver/2008/sqlaudit_data""><pooled_connection>1</pooled_connection><total_cpu>0</total_cpu><reads>51721</reads><writes>287</writes><is_dac>0</is_dac></action_info>",D:\rdsdbdata\SQLAudit\dblog_audit_882D5D33-880F-4516-9C34-70ACA5436EBA_0_134425383712940000.sqlaudit,25088,0,,1,0x1A840BDBAB6BF943BAE2FFAFD8FA3782,0,local machine,RdsAdminService,0,0,0,7FF53F3B3DEB3349A8F894F1F70079EF,,EC2AMAZ-N78P347,,0,,0,0,,,false
+2026-12-23 22:26:20.5716514,1,LGIS,true,0x00000000000000000000000000000000,false,91,260,0,0,0,0,LX,WORKGROUP\EC2AMAZ-N78P347$,NT AUTHORITY\SYSTEM,0x010100000000000512000000,,,NULL,,EC2AMAZ-N78P347,,,,"-- network protocol: LPC
+set quoted_identifier on
+set arithabort off
+set numeric_roundabort off
+set ansi_warnings on
+set ansi_padding on
+set ansi_nulls on
+set concat_null_yields_null on
+set cursor_close_on_commit off
+set implicit_transactions off
+set language us_english
+set dateformat mdy
+set datefirst 7
+set transaction isolation level read committed
+","<action_info xmlns=""http://schemas.microsoft.com/sqlserver/2008/sqlaudit_data""><pooled_connection>1</pooled_connection><client_options>0x28000020</client_options><client_options1>0x0001f438</client_options1><connect_options>0x00000000</connect_options><packet_data_size>8000</packet_data_size><address>local machine</address><is_dac>0</is_dac></action_info>",D:\rdsdbdata\SQLAudit\dblog_audit_882D5D33-880F-4516-9C34-70ACA5436EBA_0_134425383712940000.sqlaudit,25088,0,,1,0x8DAB253E08E67142A1D23E6BC5DFF2CF,0,local machine,RdsAdminService,0,0,0,7FF53F3B3DEB3349A8F894F1F70079EF,,EC2AMAZ-N78P347,,0,,0,0,,,false
+2026-12-23 22:26:21.9940020,1,LGO ,true,0x00000000000000000000000000000000,false,52,260,0,0,0,0,LX,WORKGROUP\EC2AMAZ-N78P347$,NT AUTHORITY\SYSTEM,0x010100000000000512000000,,,NULL,,EC2AMAZ-N78P347,,,,,"<action_info xmlns=""http://schemas.microsoft.com/sqlserver/2008/sqlaudit_data""><pooled_connection>1</pooled_connection><total_cpu>16</total_cpu><reads>125738</reads><writes>544</writes><is_dac>0</is_dac></action_info>",D:\rdsdbdata\SQLAudit\dblog_audit_882D5D33-880F-4516-9C34-70ACA5436EBA_0_134425383712940000.sqlaudit,31744,0,,1,0x121EB54E206EE847BAB364EAE75A9539,0,local machine,RdsAdminService,0,0,0,76F697C2736359459B68A7CAE3A39208,,EC2AMAZ-N78P347,,0,,0,0,,,false
+2026-12-23 22:26:21.9940020,1,LGIS,true,0x00000000000000000000000000000000,false,52,260,0,0,0,0,LX,WORKGROUP\EC2AMAZ-N78P347$,NT AUTHORITY\SYSTEM,0x010100000000000512000000,,,NULL,,EC2AMAZ-N78P347,,,,"-- network protocol: LPC
+set quoted_identifier on
+set arithabort off
+set numeric_roundabort off
+set ansi_warnings on
+set ansi_padding on
+set ansi_nulls on
+set concat_null_yields_null on
+set cursor_close_on_commit off
+set implicit_transactions off
+set language us_english
+set dateformat mdy
+set datefirst 7
+set transaction isolation level read committed
+","<action_info xmlns=""http://schemas.microsoft.com/sqlserver/2008/sqlaudit_data""><pooled_connection>1</pooled_connection><client_options>0x28000020</client_options><client_options1>0x0001f438</client_options1><connect_options>0x00000000</connect_options><packet_data_size>8000</packet_data_size><address>local machine</address><is_dac>0</is_dac></action_info>",D:\rdsdbdata\SQLAudit\dblog_audit_882D5D33-880F-4516-9C34-70ACA5436EBA_0_134425383712940000.sqlaudit,31744,0,,1,0x1717B0D6BBB37343830E15677458CB01,0,local machine,RdsAdminService,0,0,0,76F697C2736359459B68A7CAE3A39208,,EC2AMAZ-N78P347,,0,,0,0,,,false
+2026-12-23 22:26:22.0976335,1,LGO ,true,0x00000000000000000000000000000000,false,53,260,0,0,0,0,LX,WORKGROUP\EC2AMAZ-N78P347$,NT AUTHORITY\SYSTEM,0x010100000000000512000000,,,NULL,,EC2AMAZ-N78P347,,,,,"<action_info xmlns=""http://schemas.microsoft.com/sqlserver/2008/sqlaudit_data""><pooled_connection>1</pooled_connection><total_cpu>31</total_cpu><reads>99709</reads><writes>283</writes><is_dac>0</is_dac></action_info>",D:\rdsdbdata\SQLAudit\dblog_audit_882D5D33-880F-4516-9C34-70ACA5436EBA_0_134425383712940000.sqlaudit,31744,0,,1,0x943254E1DB80CF4C9C22C5AD47E7855D,0,local machine,RdsAdminService,0,0,0,9B82527C090F754085F193AD180A7AFC,,EC2AMAZ-N78P347,,0,,0,0,,,false
+2026-12-23 22:26:22.0976335,1,LGIS,true,0x00000000000000000000000000000000,false,53,260,0,0,0,0,LX,WORKGROUP\EC2AMAZ-N78P347$,NT AUTHORITY\SYSTEM,0x010100000000000512000000,,,NULL,,EC2AMAZ-N78P347,,,,"-- network protocol: LPC
+set quoted_identifier on
+set arithabort off
+set numeric_roundabort off
+set ansi_warnings on
+set ansi_padding on
+set ansi_nulls on
+set concat_null_yields_null on
+set cursor_close_on_commit off
+set implicit_transactions off
+set language us_english
+set dateformat mdy
+set datefirst 7
+set transaction isolation level read committed
+","<action_info xmlns=""http://schemas.microsoft.com/sqlserver/2008/sqlaudit_data""><pooled_connection>1</pooled_connection><client_options>0x28000020</client_options><client_options1>0x0001f438</client_options1><connect_options>0x00000000</connect_options><packet_data_size>8000</packet_data_size><address>local machine</address><is_dac>0</is_dac></action_info>",D:\rdsdbdata\SQLAudit\dblog_audit_882D5D33-880F-4516-9C34-70ACA5436EBA_0_134425383712940000.sqlaudit,31744,0,,1,0x7AD5EB2240F8B8448CBC69154EBEF595,0,local machine,RdsAdminService,0,0,0,9B82527C090F754085F193AD180A7AFC,,EC2AMAZ-N78P347,,0,,0,0,,,false

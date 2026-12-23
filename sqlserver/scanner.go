@@ -193,8 +193,51 @@ func (s *Scanner) Scan() bool {
 			s.queued = &next
 		}
 	}
+	if s.stream == ErrorLog && isDeadlockList(rec.entry.Message) {
+		return s.foldDeadlockGraph(rec)
+	}
 	s.entry = rec.entry
 	s.startLine = rec.startLine
+	return true
+}
+
+// Trace flag 1222 writes a deadlock graph as one log record per line, all from
+// the deadlock monitor within moments of the "deadlock-list" record.
+const maxGraphWindow = time.Second
+
+func isDeadlockList(message string) bool {
+	return strings.TrimSpace(message) == "deadlock-list"
+}
+
+// foldDeadlockGraph joins the records of a graph into its first one.
+func (s *Scanner) foldDeadlockGraph(first rawRecord) bool {
+	entry := first.entry
+	var message, raw strings.Builder
+	message.WriteString(strings.TrimRight(entry.Message, " \r\n"))
+	raw.WriteString(entry.Raw)
+	for {
+		next, ok := s.nextRaw()
+		if !ok {
+			if s.err != nil {
+				return false
+			}
+			break
+		}
+		diff := next.entry.Timestamp.Sub(first.entry.Timestamp)
+		if next.entry.ProcessInfo != entry.ProcessInfo || diff < 0 || diff > maxGraphWindow ||
+			next.isHeader || isDeadlockList(next.entry.Message) || raw.Len()+1+len(next.entry.Raw) > maxRecord {
+			s.queued = &next
+			break
+		}
+		message.WriteByte('\n')
+		message.WriteString(next.entry.Message)
+		raw.WriteByte('\n')
+		raw.WriteString(next.entry.Raw)
+		entry.Repaired = entry.Repaired || next.entry.Repaired
+	}
+	entry.Message, entry.Raw = message.String(), raw.String()
+	s.entry = entry
+	s.startLine = first.startLine
 	return true
 }
 
@@ -245,7 +288,9 @@ func (s *Scanner) nextRaw() (rawRecord, bool) {
 		rep := s.text.takeRepaired()
 		line := s.lines.Text()
 		if s.line == 1 {
-			line = strings.TrimPrefix(line, "\xef\xbb\xbf")
+			// download-db-log-file-portion mangles a UTF-16 byte order mark
+			// into these two characters.
+			line = strings.TrimPrefix(strings.TrimPrefix(line, "\xef\xbb\xbf"), "\u00ff\u00fe")
 		}
 		if _, isHead := s.parseHead(line); isHead {
 			if begun {
@@ -288,6 +333,14 @@ func (s *Scanner) nextRaw() (rawRecord, bool) {
 		}
 	}
 	isHeader := false
+	// download-db-log-file-portion adds a blank line after every line, which
+	// does not make an "Error:" header a multiline record.
+	if s.stream == ErrorLog && multi && strings.TrimSpace(tail) == "" {
+		if _, _, _, ok := parseErrorHeader(strings.TrimRight(strings.TrimSuffix(head.Message, tail), "\n")); ok {
+			head.Message = strings.TrimRight(strings.TrimSuffix(head.Message, tail), "\n")
+			head.Raw, multi = strings.TrimRight(head.Raw, "\r\n"), false
+		}
+	}
 	if s.stream == ErrorLog && !multi {
 		if num, sev, state, ok := parseErrorHeader(head.Message); ok {
 			head.ErrorNumber = &num

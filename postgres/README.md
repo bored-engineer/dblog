@@ -53,6 +53,10 @@ If Amazon Data Firehose extracts the messages before delivery, no envelope is le
 
 Google Cloud splits long entries into chunks, which are joined in any order. If some are missing from a file, the others are skipped and counted. pgAudit events in Data Access audit logs have no process ID, and `session_id` holds their `databaseSessionId`.
 
+With `cloudwatch`, the `iam-db-auth-error` log and the Aurora `instance` log are read too. Other output in those events, such as messages of other programs, is skipped and counted.
+
+CloudWatch Logs holds about 256 KiB of text in an event, and RDS publishes a longer entry as several events with the same time. They are joined. An entry that ends just short of that size is told apart from a cut one by the time of the next event, so two entries of the same millisecond can be read as one.
+
 A CloudNativePG record with a log time must supply a message or a pgAudit object, or a process ID and a severity if its message is empty.
 
 ### Output

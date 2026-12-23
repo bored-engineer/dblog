@@ -1,0 +1,130 @@
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  received SIGHUP, reloading configuration files
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  skipping missing configuration file "/rdsdbdata/config/recovery.conf"
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  parameter "pgaudit.role" changed to "rds_pgaudit"
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  parameter "listen_addresses" cannot be changed without restarting the server
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  invalid configuration parameter name "rds.enable_plan_management"
+2026-12-23 22:00:03 UTC::@:[734]:DETAIL:  "rds" is a reserved prefix.
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  parameter "log_statement" changed to "ddl"
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  parameter "pgaudit.log_parameter" changed to "1"
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  parameter "auto_explain.log_analyze" changed to "1"
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  invalid configuration parameter name "rds.babelfish_status"
+2026-12-23 22:00:03 UTC::@:[734]:DETAIL:  "rds" is a reserved prefix.
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  parameter "log_min_duration_statement" changed to "500"
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  invalid configuration parameter name "rds.adaptive_autovacuum"
+2026-12-23 22:00:03 UTC::@:[734]:DETAIL:  "rds" is a reserved prefix.
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  parameter "log_lock_waits" changed to "1"
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  parameter "log_connections" changed to "1"
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  invalid configuration parameter name "rds.queryid_counters_min_eviction_sec"
+2026-12-23 22:00:03 UTC::@:[734]:DETAIL:  "rds" is a reserved prefix.
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  parameter "log_disconnections" changed to "1"
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  parameter "rds.force_autovacuum_logging_level" changed to "log"
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  parameter "unix_socket_permissions" cannot be changed without restarting the server
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  parameter "auto_explain.log_min_duration" changed to "400"
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  parameter "pgaudit.log" changed to "all"
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  parameter "log_temp_files" changed to "0"
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  invalid configuration parameter name "rds.csd_test_parameter_3"
+2026-12-23 22:00:03 UTC::@:[734]:DETAIL:  "rds" is a reserved prefix.
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  parameter "log_autovacuum_min_duration" changed to "0"
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  invalid configuration parameter name "rds.proxy_protocol_trusted_cidr"
+2026-12-23 22:00:03 UTC::@:[734]:DETAIL:  "rds" is a reserved prefix.
+2026-12-23 22:00:03.527 UTC,,,734,,6b2c444c.2de,1,,2026-12-23 21:59:40 UTC,0/0,0,LOG,00000,"parameter ""log_destination"" changed to ""stderr,csvlog""",,,,,,,,,"","postmaster",,0
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  parameter "log_destination" changed to "stderr,csvlog"
+2026-12-23 22:00:03.527 UTC,,,734,,6b2c444c.2de,2,,2026-12-23 21:59:40 UTC,0/0,0,LOG,42602,"invalid configuration parameter name ""rds.proxy_protocol_enabled""","""rds"" is a reserved prefix.",,,,,,,,"","postmaster",,0
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  invalid configuration parameter name "rds.proxy_protocol_enabled"
+2026-12-23 22:00:03 UTC::@:[734]:DETAIL:  "rds" is a reserved prefix.
+2026-12-23 22:00:03.527 UTC,,,734,,6b2c444c.2de,3,,2026-12-23 21:59:40 UTC,0/0,0,LOG,55P02,"parameter ""shared_preload_libraries"" cannot be changed without restarting the server",,,,,,,,,"","postmaster",,0
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  parameter "shared_preload_libraries" cannot be changed without restarting the server
+2026-12-23 22:00:03.527 UTC,,,734,,6b2c444c.2de,4,,2026-12-23 21:59:40 UTC,0/0,0,LOG,F0000,"configuration file ""/rdsdbdata/config/postgresql.conf"" contains errors; unaffected changes were applied",,,,,,,,,"","postmaster",,0
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  configuration file "/rdsdbdata/config/postgresql.conf" contains errors; unaffected changes were applied
+2026-12-23 22:00:03 UTC::@:[741]:LOG:  skipping missing configuration file "/rdsdbdata/config/recovery.conf"
+2026-12-23 22:00:03 UTC::@:[772]:LOG:  skipping missing configuration file "/rdsdbdata/config/recovery.conf"
+2026-12-23 22:00:03 UTC::@:[735]:LOG:  skipping missing configuration file "/rdsdbdata/config/recovery.conf"
+2026-12-23 22:00:03 UTC::@:[764]:LOG:  skipping missing configuration file "/rdsdbdata/config/recovery.conf"
+2026-12-23 22:00:03 UTC::@:[770]:LOG:  skipping missing configuration file "/rdsdbdata/config/recovery.conf"
+2026-12-23 22:00:03 UTC::@:[771]:LOG:  skipping missing configuration file "/rdsdbdata/config/recovery.conf"
+2026-12-23 22:00:03 UTC::@:[765]:LOG:  skipping missing configuration file "/rdsdbdata/config/recovery.conf"
+2026-12-23 22:00:03 UTC::@:[773]:LOG:  skipping missing configuration file "/rdsdbdata/config/recovery.conf"
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  received SIGHUP, reloading configuration files
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  skipping missing configuration file "/rdsdbdata/config/recovery.conf"
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  parameter "listen_addresses" cannot be changed without restarting the server
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  invalid configuration parameter name "rds.enable_plan_management"
+2026-12-23 22:00:03 UTC::@:[734]:DETAIL:  "rds" is a reserved prefix.
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  invalid configuration parameter name "rds.babelfish_status"
+2026-12-23 22:00:03 UTC::@:[734]:DETAIL:  "rds" is a reserved prefix.
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  invalid configuration parameter name "rds.adaptive_autovacuum"
+2026-12-23 22:00:03 UTC::@:[734]:DETAIL:  "rds" is a reserved prefix.
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  invalid configuration parameter name "rds.queryid_counters_min_eviction_sec"
+2026-12-23 22:00:03 UTC::@:[734]:DETAIL:  "rds" is a reserved prefix.
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  parameter "unix_socket_permissions" cannot be changed without restarting the server
+2026-12-23 22:00:03 UTC::@:[734]:LOG:  invalid configuration parameter name "rds.csd_test_parameter_3"
+2026-12-23 22:00:03 UTC::@:[734]:DETAIL:  "rds" is a reserved prefix.
+2026-12-23 22:02:45 UTC:203.0.113.10(53826):dbadmin@app:[886]:LOG:  AUDIT: SESSION,1,1,MISC,SHOW,,,show shared_preload_libraries,<none>
+2026-12-23 22:02:45 UTC:203.0.113.10(53826):dbadmin@app:[886]:LOG:  AUDIT: SESSION,2,1,MISC,SHOW,,,show log_destination,<none>
+2026-12-23 22:02:45 UTC:203.0.113.10(53826):dbadmin@app:[886]:LOG:  AUDIT: SESSION,3,1,MISC,SHOW,,,show log_line_prefix,<none>
+2026-12-23 22:02:45 UTC:203.0.113.10(53826):dbadmin@app:[886]:LOG:  AUDIT: SESSION,4,1,MISC,SHOW,,,show log_connections,<none>
+2026-12-23 22:02:45 UTC:203.0.113.10(53826):dbadmin@app:[886]:LOG:  AUDIT: SESSION,5,1,MISC,SHOW,,,show pgaudit.log,<none>
+2026-12-23 22:02:46 UTC:203.0.113.10(53830):dbadmin@app:[888]:LOG:  AUDIT: SESSION,1,1,DDL,CREATE EXTENSION,,,CREATE EXTENSION IF NOT EXISTS pgaudit,<none>
+2026-12-23 22:02:46 UTC:203.0.113.10(53830):dbadmin@app:[888]:LOG:  statement: CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
+2026-12-23 22:02:46 UTC:203.0.113.10(53830):dbadmin@app:[888]:LOG:  AUDIT: SESSION,2,1,DDL,CREATE EXTENSION,,,CREATE EXTENSION IF NOT EXISTS pg_stat_statements,<none>
+2026-12-23 22:02:46 UTC:203.0.113.10(53830):dbadmin@app:[888]:LOG:  AUDIT: SESSION,2,1,DDL,CREATE EXTENSION,EXTENSION,pg_stat_statements,CREATE EXTENSION IF NOT EXISTS pg_stat_statements,<none>
+2026-12-23 22:02:46 UTC:203.0.113.10(53830):dbadmin@app:[888]:LOG:  statement: CREATE ROLE rds_pgaudit NOLOGIN;
+2026-12-23 22:02:46 UTC:203.0.113.10(53830):dbadmin@app:[888]:LOG:  AUDIT: SESSION,3,1,ROLE,CREATE ROLE,,,CREATE ROLE rds_pgaudit NOLOGIN,<none>
+2026-12-23 22:02:46 UTC:203.0.113.10(53830):dbadmin@app:[888]:LOG:  statement: CREATE ROLE app_rw LOGIN PASSWORD 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+2026-12-23 22:02:46 UTC:203.0.113.10(53830):dbadmin@app:[888]:LOG:  AUDIT: SESSION,4,1,ROLE,CREATE ROLE,,,CREATE ROLE app_rw LOGIN PASSWORD <REDACTED>,<none>
+2026-12-23 22:02:46 UTC:203.0.113.10(53830):dbadmin@app:[888]:LOG:  statement: CREATE ROLE app_ro LOGIN PASSWORD 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+2026-12-23 22:02:46 UTC:203.0.113.10(53830):dbadmin@app:[888]:LOG:  AUDIT: SESSION,5,1,ROLE,CREATE ROLE,,,CREATE ROLE app_ro LOGIN PASSWORD <REDACTED>,<none>
+2026-12-23 22:02:46 UTC:203.0.113.10(53830):dbadmin@app:[888]:LOG:  AUDIT: SESSION,6,1,ROLE,CREATE ROLE,,,CREATE ROLE iam_user LOGIN,<none>
+2026-12-23 22:02:46 UTC:203.0.113.10(53830):dbadmin@app:[888]:LOG:  statement: GRANT rds_iam TO iam_user;
+2026-12-23 22:02:46 UTC:203.0.113.10(53830):dbadmin@app:[888]:LOG:  AUDIT: SESSION,7,1,ROLE,GRANT ROLE,,,GRANT rds_iam TO iam_user,<none>
+2026-12-23 22:02:46 UTC:203.0.113.10(53830):dbadmin@app:[888]:LOG:  statement: CREATE ROLE limited LOGIN PASSWORD 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' CONNECTION LIMIT 1;
+2026-12-23 22:02:46 UTC:203.0.113.10(53830):dbadmin@app:[888]:LOG:  AUDIT: SESSION,8,1,ROLE,CREATE ROLE,,,CREATE ROLE limited LOGIN PASSWORD <REDACTED>,<none>
+2026-12-23 22:02:47 UTC:203.0.113.10(53830):dbadmin@app:[888]:ERROR:  unrecognized role option "q" at character 28
+2026-12-23 22:02:47 UTC:203.0.113.10(53830):dbadmin@app:[888]:STATEMENT:  CREATE ROLE "weird user, \"q
+	CREATE DATABASE "weird db é,x";
+2026-12-23 22:02:47 UTC:203.0.113.10(53830):dbadmin@app:[888]:LOG:  statement: CREATE TABLE accounts(id int PRIMARY KEY, owner text NOT NULL, balance numeric CHECK (balance>=0));
+2026-12-23 22:02:47 UTC:203.0.113.10(53830):dbadmin@app:[888]:LOG:  AUDIT: SESSION,11,1,DDL,CREATE TABLE,TABLE,public.accounts,"CREATE TABLE accounts(id int PRIMARY KEY, owner text NOT NULL, balance numeric CHECK (balance>=0))",<none>
+2026-12-23 22:02:56 UTC:203.0.113.10(53853):limited@app:[903]:LOG:  duration: 5025.111 ms  plan:
+	Query Text: select pg_sleep(5)
+	Result  (cost=0.00..0.01 rows=1 width=4) (actual time=5024.181..5024.182 rows=1 loops=1)
+2026-12-23 22:02:56 UTC:203.0.113.10(53853):limited@app:[903]:LOG:  duration: 5026.006 ms  statement: select pg_sleep(5)
+2026-12-23 22:02:56 UTC:203.0.113.10(53853):limited@app:[903]:LOG:  disconnection: session time: 0:00:05.463 user=limited database=app host=203.0.113.10 port=53853
+2026-12-23 22:03:06 UTC:203.0.113.10(53907):app_rw@app:[927]:ERROR:  syntax error at or near "SELEC" at character 1
+2026-12-23 22:03:06 UTC:203.0.113.10(53907):app_rw@app:[927]:STATEMENT:  SELEC p1;
+2026-12-23 22:03:06 UTC:203.0.113.10(53907):app_rw@app:[927]:ERROR:  relation "missing_table_p1" does not exist at character 15
+2026-12-23 22:03:06 UTC:203.0.113.10(53907):app_rw@app:[927]:STATEMENT:  SELECT * FROM missing_table_p1;
+2026-12-23 22:03:06 UTC:203.0.113.10(53907):app_rw@app:[927]:LOG:  AUDIT: SESSION,1,1,WRITE,INSERT,,,"INSERT INTO accounts VALUES (1,'dup',1)",<none>
+2026-12-23 22:03:06 UTC:203.0.113.10(53907):app_rw@app:[927]:ERROR:  duplicate key value violates unique constraint "accounts_pkey"
+2026-12-23 22:03:06 UTC:203.0.113.10(53907):app_rw@app:[927]:DETAIL:  Key (id)=(1) already exists.
+2026-12-23 22:03:06 UTC:203.0.113.10(53907):app_rw@app:[927]:STATEMENT:  INSERT INTO accounts VALUES (1,'dup',1);
+2026-12-23 22:03:06 UTC:203.0.113.10(53907):app_rw@app:[927]:LOG:  AUDIT: SESSION,2,1,WRITE,INSERT,,,INSERT INTO orders(account_id) VALUES (999),<none>
+2026-12-23 22:03:06 UTC:203.0.113.10(53907):app_rw@app:[927]:ERROR:  insert or update on table "orders" violates foreign key constraint "orders_account_id_fkey"
+2026-12-23 22:03:06 UTC:203.0.113.10(53907):app_rw@app:[927]:ERROR:  new row for relation "accounts" violates check constraint "accounts_balance_check"
+2026-12-23 22:03:06 UTC:203.0.113.10(53907):app_rw@app:[927]:DETAIL:  Failing row contains (1, alice, -5).
+2026-12-23 22:03:06 UTC:203.0.113.10(53907):app_rw@app:[927]:STATEMENT:  UPDATE accounts SET balance=-5 WHERE id=1;
+2026-12-23 22:03:06 UTC:203.0.113.10(53907):app_rw@app:[927]:LOG:  AUDIT: SESSION,4,1,WRITE,INSERT,,,INSERT INTO accounts(id) VALUES (50),<none>
+2026-12-23 22:03:06 UTC:203.0.113.10(53907):app_rw@app:[927]:ERROR:  null value in column "owner" of relation "accounts" violates not-null constraint
+2026-12-23 22:03:08 UTC:203.0.113.10(53911):app_rw@app:[930]:LOG:  duration: 603.293 ms  plan:
+	Query Text: SELECT pg_sleep(0.6), length('longline
+	longline
+	longline
+	longline
+2026-12-23 22:03:08 UTC:203.0.113.10(53911):app_rw@app:[930]:LOG:  duration: 605.284 ms  statement: SELECT pg_sleep(0.6), length('longline
+	longline
+	longline
+	longline
+	longline
+2026-12-23 22:03:10 UTC:203.0.113.10(53919):dbadmin@app:[933]:LOG:  duration: 504.153 ms  plan:
+	Query Text: SELECT f_p1(3);
+	Result  (cost=0.00..0.26 rows=1 width=8) (actual time=504.147..504.148 rows=1 loops=1)
+2026-12-23 22:03:10 UTC:203.0.113.10(53919):dbadmin@app:[933]:LOG:  duration: 504.602 ms  statement: SELECT f_p1(3);
+2026-12-23 22:03:10 UTC:203.0.113.10(53919):dbadmin@app:[933]:LOG:  statement: CREATE PROCEDURE pr_p1() LANGUAGE plpgsql AS $f$ BEGIN UPDATE accounts SET balance=balance; COMMIT; END $f$;
+2026-12-23 22:03:32 UTC:203.0.113.10(53972):app_rw@app:[958]:ERROR:  deadlock detected
+2026-12-23 22:03:32 UTC:203.0.113.10(53972):app_rw@app:[958]:DETAIL:  Process 958 waits for ShareLock on transaction 8492; blocked by process 957.
+	Process 957 waits for ShareLock on transaction 8491; blocked by process 958.
+	Process 958: UPDATE accounts SET balance=balance WHERE id=1 /* dl-b
+	p1 */
+2026-12-23 22:06:07.103 UTC:203.0.113.10(54540):app_rw@app:[1225]:24:40P01:2026-12-23 22:06:02 UTC:118/4:8802:6b2c45ca.4c9:app_rw-p2:ERROR:  40P01: deadlock detected
+2026-12-23 22:06:07.103 UTC:203.0.113.10(54540):app_rw@app:[1225]:25:40P01:2026-12-23 22:06:02 UTC:118/4:8802:6b2c45ca.4c9:app_rw-p2:DETAIL:  Process 1225 waits for ShareLock on transaction 8803; blocked by process 1224.
+	Process 1224 waits for ShareLock on transaction 8802; blocked by process 1225.
+	Process 1225: UPDATE accounts SET balance=balance WHERE id=2 /* dl-a p2 */
+	Process 1224: UPDATE accounts SET balance=balance WHERE id=1 /* dl-b

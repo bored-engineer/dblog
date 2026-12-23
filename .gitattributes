@@ -1,2 +1,3 @@
 postgres/testdata/** -text
 mariadb/testdata/** -text
+sqlserver/testdata/** -text

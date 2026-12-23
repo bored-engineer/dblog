@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -207,44 +208,139 @@ func (s *AuditScanner) Scan() bool {
 	return false
 }
 
+// The server writes no quotes or escapes around user and database names, so the
+// fields after the username are found by their shape: a host, the numeric
+// connection and query IDs, and the operation. A username can imitate that run of
+// fields, as any client can with a failed login.
+var (
+	auditAnchor = regexp.MustCompile(`,([^,']*),([0-9]+),([0-9]+),([A-Z][A-Z_]*),`)
+	// A connection event ends with a database, an empty object, the return code
+	// and, on RDS MySQL, the connection type. The database name has no quotes,
+	// so the strict form, without commas, is tried first.
+	auditPlainConnection = regexp.MustCompile(`^([^,]*),,-?[0-9]+(?:,[A-Za-z/_]*){0,2}$`)
+	auditConnection      = regexp.MustCompile(`^(.*),,-?[0-9]+(?:,[A-Za-z/_]*){0,2}$`)
+)
+
+func isConnectionEvent(operation string) bool {
+	switch operation {
+	case "CONNECT", "DISCONNECT", "FAILED_CONNECT":
+		return true
+	}
+	return false
+}
+
+// maxAuditUsername is above the longest username that either server accepts and
+// below the length at which Aurora truncates SQL text.
+const maxAuditUsername = 512
+
+// findAuditAnchor returns the submatch indexes of the fields that follow the
+// username in s, or nil.
+func findAuditAnchor(s string) []int {
+	// The last run of fields is the server's own. SQL text cannot end a line
+	// as a connection event does, as its closing quote precedes the return code.
+	var connections [][]int
+	for offset := 0; ; {
+		m := auditAnchor.FindStringSubmatchIndex(s[offset:])
+		if m == nil || offset+m[0] > maxAuditUsername {
+			break
+		}
+		for i := range m {
+			m[i] += offset
+		}
+		if isConnectionEvent(s[m[8]:m[9]]) {
+			connections = append(connections, m)
+		}
+		offset = m[0] + 1
+	}
+	for _, end := range []*regexp.Regexp{auditPlainConnection, auditConnection} {
+		for _, m := range slices.Backward(connections) {
+			if end.MatchString(s[m[1]:]) {
+				return m
+			}
+		}
+	}
+	// Otherwise SQL text follows the first statement or table event, and can
+	// itself look like these fields.
+	var last []int
+	for offset := 0; ; {
+		m := auditAnchor.FindStringSubmatchIndex(s[offset:])
+		if m == nil {
+			return last
+		}
+		for i := range m {
+			m[i] += offset
+		}
+		if !isConnectionEvent(s[m[8]:m[9]]) {
+			return m
+		}
+		last, offset = m, m[0]+1
+	}
+}
+
 // The query field can contain arbitrary commas and MySQL quoting.
 func parseAudit(line string, loc *time.Location) (AuditEntry, bool) {
 	var e AuditEntry
-	f := strings.SplitN(line, ",", 9)
-	if len(f) != 9 {
+	stamp, rest, _ := strings.Cut(line, ",")
+	server, rest, ok := strings.Cut(rest, ",")
+	if !ok {
 		return e, false
 	}
-	rds := strings.Contains(f[0], " ")
-	end := strings.LastIndexByte(f[8], ',')
+	m := findAuditAnchor(rest)
+	if m == nil {
+		return e, false
+	}
+	username, host := rest[:m[0]], rest[m[2]:m[3]]
+	connectionID, queryID, operation := rest[m[4]:m[5]], rest[m[6]:m[7]], rest[m[8]:m[9]]
+	// The anchor can stop short of the end of the line.
+	tail := rest[m[1]:]
+	database, object, ok := strings.Cut(tail, ",")
+	if !ok {
+		return e, false
+	}
+	// Database names are unquoted and can hold commas. A statement is quoted,
+	// and a connection event's object is empty.
+	if isConnectionEvent(operation) {
+		if g := auditConnection.FindStringSubmatchIndex(tail); g != nil {
+			database, object = tail[:g[3]], tail[g[3]+1:]
+		}
+	} else if strings.HasPrefix(operation, "QUERY") && !strings.HasPrefix(object, "'") {
+		if i := strings.Index(tail, ",'"); i >= 0 {
+			database, object = tail[:i], tail[i+1:]
+		}
+	}
+	rds := strings.Contains(stamp, " ")
+	end := strings.LastIndexByte(object, ',')
+	// MariaDB ends table events with a comma and no return code, so everything
+	// before it belongs to the table name.
+	noCode := isTableEvent(operation) && strings.HasSuffix(object, ",")
 	switch {
-	case strings.HasPrefix(f[8], "'"):
+	case noCode:
+		end = len(object) - 1
+	case strings.HasPrefix(object, "'"):
 		// A quoted object ends at its last closing quote, so fields appended
 		// after the return code (RDS MySQL 8.4) are preserved.
-		if q := strings.LastIndex(f[8], "',"); q > 0 && !escapedQuote(f[8], q) {
+		if q := strings.LastIndex(object, "',"); q > 0 && !escapedQuote(object, q) {
 			end = q + 1
-		} else if rds && !isTableEvent(f[6]) {
+		} else if rds && !isTableEvent(operation) {
 			// Aurora may truncate long queries inside the quotes before ",0",
 			// so only reject unclosed quotes for RDS/MariaDB records.
 			return e, false
 		}
-	case strings.HasPrefix(f[8], ","):
+	case strings.HasPrefix(object, ","):
 		end = 0
-	case f[6] != "QUERY" && !strings.HasPrefix(f[6], "QUERY_"):
-		end = strings.IndexByte(f[8], ',')
+	case operation != "QUERY" && !strings.HasPrefix(operation, "QUERY_"):
+		end = strings.IndexByte(object, ',')
 	}
 	if end < 0 {
 		return e, false
 	}
-	rc, extra, _ := strings.Cut(f[8][end+1:], ",")
-	code, err := strconv.ParseInt(rc, 10, 32)
-	if err != nil {
-		// MariaDB ends table events with a comma and no return code.
-		if !isTableEvent(f[6]) || !strings.HasSuffix(f[8], ",") {
+	rc, extra, _ := strings.Cut(object[end+1:], ",")
+	var code int64
+	var err error
+	if !noCode {
+		if code, err = strconv.ParseInt(rc, 10, 32); err != nil {
 			return e, false
 		}
-		// Everything before the final comma belongs to the table name.
-		// Discard ParseInt's saturated result on overflow.
-		end, extra, code = len(f[8])-1, "", 0
 	}
 	e.ExtraFields = extra
 	e.ReturnCode = int32(code)
@@ -253,27 +349,27 @@ func parseAudit(line string, loc *time.Location) (AuditEntry, bool) {
 			loc = time.UTC
 		}
 		var ts time.Time
-		ts, err = parseLocal("20060102 15:04:05", f[0], loc)
+		ts, err = parseLocal("20060102 15:04:05", stamp, loc)
 		e.Timestamp = ts.UTC()
 	} else {
 		var us int64
-		us, err = strconv.ParseInt(f[0], 10, 64)
+		us, err = strconv.ParseInt(stamp, 10, 64)
 		e.Timestamp = time.UnixMicro(us).UTC()
 	}
 	if err != nil || e.Timestamp.Year() < 2000 || e.Timestamp.Year() > 9999 {
 		return e, false
 	}
-	e.ServerHost, e.Username, e.Host = f[1], f[2], f[3]
-	e.ConnectionID, err = strconv.ParseInt(f[4], 10, 64)
+	e.ServerHost, e.Username, e.Host = server, username, host
+	e.ConnectionID, err = strconv.ParseInt(connectionID, 10, 64)
 	if err != nil {
 		return e, false
 	}
-	e.QueryID, err = strconv.ParseInt(f[5], 10, 64)
+	e.QueryID, err = strconv.ParseInt(queryID, 10, 64)
 	if err != nil {
 		return e, false
 	}
-	e.Operation, e.Database, e.Object = f[6], f[7], f[8][:end]
-	return e, e.Operation != ""
+	e.Operation, e.Database, e.Object = operation, database, object[:end]
+	return e, true
 }
 
 // A quote after an odd run of backslashes belongs to the SQL text.

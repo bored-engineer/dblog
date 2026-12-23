@@ -1,0 +1,11 @@
+{
+ "events": [
+  {
+   "logStreamName": "dblog-e2e-aurora-postgres-1",
+   "timestamp": 1798063637519,
+   "message": "2026-12-23T22:07:17,519 [INFO] Auto-pause blockers registered since 2026-12-23T21:57:16.327Z: database activity before auto-pause timeout, continuous backup lag, service or customer maintenance action",
+   "ingestionTime": 1798063655160,
+   "eventId": "40098159031054346061957198351216196949605584300478496768"
+  }
+ ]
+}

@@ -71,7 +71,13 @@ func checkCloud(cloud, format string) error {
 	switch cloud {
 	case "":
 		return nil
-	case "cloudwatch", "cloud-logging":
+	case "cloudwatch":
+		switch format {
+		case "error", "agent", "audit":
+			return nil
+		}
+		return fmt.Errorf("--cloud %s requires --format error, agent or audit", cloud)
+	case "cloud-logging":
 		switch format {
 		case "error", "agent":
 			return nil

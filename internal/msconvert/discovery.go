@@ -59,6 +59,10 @@ func detect(path string) string {
 	case ".xz", ".bz2", ".zip", ".zst", ".gz", ".lz4", ".enc", ".parquet", ".xel", ".sqlaudit", ".trc":
 		return ""
 	}
+	// RDS names its error logs ERROR, ERROR.1 and so on.
+	if name == "error" {
+		return "error"
+	}
 	for _, pair := range [][2]string{
 		{"errorlog", "error"},
 		{"errorlog.log", "error"},

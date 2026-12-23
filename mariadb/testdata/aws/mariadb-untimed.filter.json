@@ -1,0 +1,144 @@
+{
+ "events": [
+  {
+   "logStreamName": "dblog-e2e-mariadb",
+   "timestamp": 1798063113000,
+   "message": "\t\t     3 Query\tset autocommit=1, session_track_schema=1, sql_mode = concat(@@sql_mode,',STRICT_TRANS_TABLES')",
+   "ingestionTime": 1798063141450,
+   "eventId": "40098147333889775273873278155005884994895173194030972929"
+  },
+  {
+   "logStreamName": "dblog-e2e-mariadb",
+   "timestamp": 1798063113000,
+   "message": "\t\t     3 Query\tSELECT @@max_allowed_packet,@@system_time_zone,@@time_zone,@@auto_increment_increment",
+   "ingestionTime": 1798063141450,
+   "eventId": "40098147333889775273873278155005884994895173194030972930"
+  },
+  {
+   "logStreamName": "dblog-e2e-mariadb",
+   "timestamp": 1798063113000,
+   "message": "\t\t     3 Query\tSET STATEMENT max_statement_time=60 FOR SELECT 1",
+   "ingestionTime": 1798063141450,
+   "eventId": "40098147333889775273873278155005884994895173194030972931"
+  },
+  {
+   "logStreamName": "dblog-e2e-mariadb",
+   "timestamp": 1798063113000,
+   "message": "\t\t     3 Query\tSET STATEMENT max_statement_time=60 FOR set @@session.binlog_format='STATEMENT'",
+   "ingestionTime": 1798063141450,
+   "eventId": "40098147333889775273873278155005884994895173194030972932"
+  },
+  {
+   "logStreamName": "dblog-e2e-mariadb",
+   "timestamp": 1798063113000,
+   "message": "\t\t     3 Query\tSET STATEMENT max_statement_time=60 FOR set @@session.tx_isolation='REPEATABLE-READ'",
+   "ingestionTime": 1798063141450,
+   "eventId": "40098147333889775273873278155005884994895173194030972933"
+  },
+  {
+   "logStreamName": "dblog-e2e-mariadb",
+   "timestamp": 1798063113000,
+   "message": "\t\t     3 Query\tSET STATEMENT max_statement_time=60 FOR set @@session.old_passwords=0",
+   "ingestionTime": 1798063141450,
+   "eventId": "40098147333889775273873278155005884994895173194030972934"
+  },
+  {
+   "logStreamName": "dblog-e2e-mariadb",
+   "timestamp": 1798063113000,
+   "message": "\t\t     3 Query\tSET STATEMENT max_statement_time=60 FOR SELECT 1",
+   "ingestionTime": 1798063141450,
+   "eventId": "40098147333889775273873278155005884994895173194030972935"
+  },
+  {
+   "logStreamName": "dblog-e2e-mariadb",
+   "timestamp": 1798063113000,
+   "message": "\t\t     3 Query\tSET STATEMENT max_statement_time=60 FOR set @@session.time_zone='+00:00'",
+   "ingestionTime": 1798063141450,
+   "eventId": "40098147333889775273873278155005884994895173194030972936"
+  },
+  {
+   "logStreamName": "dblog-e2e-mariadb",
+   "timestamp": 1798063113000,
+   "message": "\t\t     3 Query\tSET STATEMENT max_statement_time=60 FOR SELECT 1",
+   "ingestionTime": 1798063141450,
+   "eventId": "40098147333889775273873278155005884994895173194030972937"
+  },
+  {
+   "logStreamName": "dblog-e2e-mariadb",
+   "timestamp": 1798063113000,
+   "message": "\t\t     3 Query\tSET STATEMENT max_statement_time=60 FOR set @@session.sql_safe_updates=OFF",
+   "ingestionTime": 1798063141450,
+   "eventId": "40098147333889775273873278155005884994895173194030972938"
+  },
+  {
+   "logStreamName": "dblog-e2e-mariadb",
+   "timestamp": 1798063113000,
+   "message": "\t\t     3 Query\tSET STATEMENT max_statement_time=60 FOR SELECT 1",
+   "ingestionTime": 1798063141450,
+   "eventId": "40098147333889775273873278155005884994895173194030972939"
+  },
+  {
+   "logStreamName": "dblog-e2e-mariadb",
+   "timestamp": 1798063113000,
+   "message": "\t\t     3 Query\tSET STATEMENT max_statement_time=60 FOR set @@session.sql_select_limit=DEFAULT",
+   "ingestionTime": 1798063141450,
+   "eventId": "40098147333889775273873278155005884994895173194030972940"
+  },
+  {
+   "logStreamName": "dblog-e2e-mariadb",
+   "timestamp": 1798063113000,
+   "message": "\t\t     3 Query\tSET STATEMENT max_statement_time=60 FOR SELECT 1",
+   "ingestionTime": 1798063141450,
+   "eventId": "40098147333889775273873278155005884994895173194030972941"
+  },
+  {
+   "logStreamName": "dblog-e2e-mariadb",
+   "timestamp": 1798063113000,
+   "message": "\t\t     3 Query\tSET STATEMENT max_statement_time=60 FOR set @@session.autocommit=1",
+   "ingestionTime": 1798063141450,
+   "eventId": "40098147333889775273873278155005884994895173194030972942"
+  },
+  {
+   "logStreamName": "dblog-e2e-mariadb",
+   "timestamp": 1798063113000,
+   "message": "\t\t     3 Query\tSET STATEMENT max_statement_time=60 FOR SELECT 1",
+   "ingestionTime": 1798063141450,
+   "eventId": "40098147333889775273873278155005884994895173194030972943"
+  },
+  {
+   "logStreamName": "dblog-e2e-mariadb",
+   "timestamp": 1798063113000,
+   "message": "\t\t     3 Query\tSET STATEMENT max_statement_time=60 FOR set @@sql_mode='NO_ENGINE_SUBSTITUTION'",
+   "ingestionTime": 1798063141450,
+   "eventId": "40098147333889775273873278155005884994895173194030972944"
+  },
+  {
+   "logStreamName": "dblog-e2e-mariadb",
+   "timestamp": 1798063113000,
+   "message": "\t\t     3 Query\tSET STATEMENT max_statement_time=60 FOR SELECT 1",
+   "ingestionTime": 1798063141450,
+   "eventId": "40098147333889775273873278155005884994895173194030972945"
+  },
+  {
+   "logStreamName": "dblog-e2e-mariadb",
+   "timestamp": 1798063113000,
+   "message": "\t\t     3 Query\tSET STATEMENT max_statement_time=60 FOR set @@session.collation_connection='utf8_general_ci'",
+   "ingestionTime": 1798063141450,
+   "eventId": "40098147333889775273873278155005884994895173194030972946"
+  },
+  {
+   "logStreamName": "dblog-e2e-mariadb",
+   "timestamp": 1798063113000,
+   "message": "\t\t     3 Query\tSET STATEMENT max_statement_time=60 FOR SELECT 1",
+   "ingestionTime": 1798063141450,
+   "eventId": "40098147333889775273873278155005884994895173194030972947"
+  },
+  {
+   "logStreamName": "dblog-e2e-mariadb",
+   "timestamp": 1798063113000,
+   "message": "\t\t     3 Query\tSET STATEMENT max_statement_time=60 FOR SELECT NOW() - INTERVAL variable_value SECOND MySQL_Started FROM information_schema.global_status WHERE variable_name='Uptime'",
+   "ingestionTime": 1798063141450,
+   "eventId": "40098147333889775273873278155005884994895173194030972948"
+  }
+ ]
+}

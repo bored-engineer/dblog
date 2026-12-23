@@ -1,0 +1,85 @@
+# Time: 2026-12-23T22:02:23.929896Z
+# User@Host: admin[admin] @  [203.0.113.10]  Id:    46
+# Query_time: 0.000112  Lock_time: 0.000000 Rows_sent: 0  Rows_examined: 0
+use e2e;
+SET timestamp=1798063343;
+SET SESSION long_query_time = 0;
+# Time: 2026-12-23T22:02:23.944798Z
+# User@Host: admin[admin] @  [203.0.113.10]  Id:    46
+# Query_time: 0.000149  Lock_time: 0.000000 Rows_sent: 1  Rows_examined: 1
+SET timestamp=1798063343;
+SELECT 'it''s', "double \"q\"", 'back\\slash', 'comma,comma,,';
+# Time: 2026-12-23T22:02:23.962240Z
+# User@Host: admin[admin] @  [203.0.113.10]  Id:    46
+# Query_time: 0.000130  Lock_time: 0.000000 Rows_sent: 1  Rows_examined: 1
+SET timestamp=1798063343;
+SELECT 'emoji 🎉🚀 ünïcødé 中文 العربية' AS u;
+# Time: 2026-12-23T22:02:23.979410Z
+# User@Host: admin[admin] @  [203.0.113.10]  Id:    46
+# Query_time: 0.000135  Lock_time: 0.000000 Rows_sent: 1  Rows_examined: 1
+SET timestamp=1798063343;
+SELECT
+	1 AS a,
+	2 AS b
+-- trailing comment, with 'quote
+FROM DUAL;
+# Time: 2026-12-23T22:02:23.995403Z
+# User@Host: admin[admin] @  [203.0.113.10]  Id:    46
+# Query_time: 0.000134  Lock_time: 0.000000 Rows_sent: 1  Rows_examined: 1
+SET timestamp=1798063343;
+SELECT 'line1
+line2
+line3	tab' AS nl;
+# Time: 2026-12-23T22:02:24.009832Z
+# User@Host: admin[admin] @  [203.0.113.10]  Id:    46
+# Query_time: 0.000235  Lock_time: 0.000000 Rows_sent: 1  Rows_examined: 1
+SET timestamp=1798063344;
+SELECT 'escaped\nnewline\ttab\0nul' AS e;
+# Time: 2026-12-23T22:02:24.025016Z
+# User@Host: admin[admin] @  [203.0.113.10]  Id:    46
+# Query_time: 0.000167  Lock_time: 0.000000 Rows_sent: 1  Rows_examined: 1
+SET timestamp=1798063344;
+SELECT '
+# Time: 2026-12-23T22:02:24.104942Z
+# User@Host: admin[admin] @  [203.0.113.10]  Id:    46
+# Query_time: 0.000151  Lock_time: 0.000000 Rows_sent: 1  Rows_examined: 1
+SET timestamp=1798063344;
+SELECT 1;
+# Time: 2026-12-23T22:02:24.119698Z
+# User@Host: admin[admin] @  [203.0.113.10]  Id:    46
+# Query_time: 0.000127  Lock_time: 0.000000 Rows_sent: 1  Rows_examined: 1
+SET timestamp=1798063344;
+SELECT /* trailing comment */ 1 # hash comment;
+# Time: 2026-12-23T22:02:24.134917Z
+# User@Host: admin[admin] @  [203.0.113.10]  Id:    46
+# Query_time: 0.000125  Lock_time: 0.000000 Rows_sent: 1  Rows_examined: 1
+SET timestamp=1798063344;
+SELECT 'ends with backslash \\';
+# Time: 2026-12-23T22:02:24.150188Z
+# User@Host: admin[admin] @  [203.0.113.10]  Id:    46
+# Query_time: 0.000130  Lock_time: 0.000000 Rows_sent: 1  Rows_examined: 1
+SET timestamp=1798063344;
+SELECT 'quote,comma'',0' AS c;
+# Time: 2026-12-23T22:02:24.317225Z
+# User@Host: admin[admin] @  [203.0.113.10]  Id:    46
+# Query_time: 0.000155  Lock_time: 0.000000 Rows_sent: 1  Rows_examined: 1
+SET timestamp=1798063344;
+SELECT X'00ff10', _binary'��' AS bin;
+# Time: 2026-12-23T22:02:24.418401Z
+# User@Host: admin[admin] @  [203.0.113.10]  Id:    46
+# Query_time: 0.000117  Lock_time: 0.000000 Rows_sent: 0  Rows_examined: 0
+use mysql;
+SET timestamp=1798063344;
+USE mysql;
+# Time: 2026-12-23T22:02:24.449950Z
+# User@Host: admin[admin] @  [203.0.113.10]  Id:    46
+# Query_time: 0.000119  Lock_time: 0.000000 Rows_sent: 0  Rows_examined: 0
+use e2e;
+SET timestamp=1798063344;
+USE e2e;
+# Time: 2026-12-23T22:06:15.953930Z
+# User@Host: admin[admin] @  [203.0.113.10]  Id:    23
+# Query_time: 1.500234  Lock_time: 0.000000 Rows_sent: 1  Rows_examined: 1
+use e2e;
+SET timestamp=1798063574;
+SELECT /* slow after reboot */ SLEEP(1.5);

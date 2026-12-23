@@ -1,0 +1,39 @@
+{
+ "events": [
+  {
+   "logStreamName": "dblog-e2e-aurora-mysql-1",
+   "timestamp": 1798063443394,
+   "message": "2026-12-23T22:04:03,394 [ERROR] Failed to authenticate the connection request for user 'iam_ok' because the provided token is malformed or otherwise invalid. (Status Code: 400, Error Code: InvalidToken)",
+   "ingestionTime": 1798063444133,
+   "eventId": "40098154701922184397199980745479277688061419410134794240"
+  },
+  {
+   "logStreamName": "dblog-e2e-aurora-mysql-1",
+   "timestamp": 1798063443635,
+   "message": "2026-12-23T22:04:03,635 [ERROR] Failed to authenticate the connection request for user 'iam_ok' because the provided token is malformed or otherwise invalid. (Status Code: 400, Error Code: InvalidToken)",
+   "ingestionTime": 1798063444133,
+   "eventId": "40098154707296663990045860922589385791769674533076074497"
+  },
+  {
+   "logStreamName": "dblog-e2e-aurora-mysql-1",
+   "timestamp": 1798063444211,
+   "message": "2026-12-23T22:04:04,211 [ERROR] Failed to authenticate the connection request for user 'iam_ok' because the provided token is malformed or otherwise invalid. (Status Code: 400, Error Code: InvalidToken)",
+   "ingestionTime": 1798063459178,
+   "eventId": "40098154720141893224399499870301836103919210199321346048"
+  },
+  {
+   "logStreamName": "dblog-e2e-aurora-mysql-1",
+   "timestamp": 1798063445667,
+   "message": "2026-12-23T22:04:05,667 [ERROR] Failed to authenticate the connection request for user 'iam_ok' because the provided token is malformed or otherwise invalid. (Status Code: 400, Error Code: InvalidToken)",
+   "ingestionTime": 1798063459178,
+   "eventId": "40098154752611778233460087164377841908895224552028831745"
+  },
+  {
+   "logStreamName": "dblog-e2e-aurora-mysql-1",
+   "timestamp": 1798063446371,
+   "message": "2026-12-23T22:04:06,371 [ERROR] Failed to authenticate the connection request for user 'iam_ok' because the provided token is malformed or otherwise invalid. (Status Code: 400, Error Code: InvalidToken)",
+   "ingestionTime": 1798063459178,
+   "eventId": "40098154768311502853225645856018987572839671052239044610"
+  }
+ ]
+}

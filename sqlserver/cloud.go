@@ -63,9 +63,11 @@ type cloudQueue[E any] struct {
 	ready   []cloudResult[E]
 	current cloudResult[E]
 	skipped int64
-	done    bool
-	failure error
-	err     error
+	// otherLogs is the part of skipped that is another log's.
+	otherLogs int64
+	done      bool
+	failure   error
+	err       error
 }
 
 func (q *cloudQueue[E]) reset(r io.Reader) {
@@ -80,6 +82,9 @@ func (q *cloudQueue[E]) Err() error { return q.err }
 
 // Line returns the one-based physical line where the current entry starts.
 func (q *cloudQueue[E]) Line() int64 { return q.current.line }
+
+// OtherLogs counts the skipped records that belong to another log.
+func (q *cloudQueue[E]) OtherLogs() int64 { return q.otherLogs }
 
 // Skipped counts records of other logs, unrecognized lines, and any malformed
 // records SkipInvalid has dropped.
@@ -155,18 +160,25 @@ func (s *CloudScanner) decode(rec *cloudlog.Record) (bool, error) {
 	if s.service == cloudlog.AzureMonitor {
 		return s.addAzureError(rec)
 	}
-	if !rec.HasText || otherLog(rec.Log, s.stream) {
+	if !rec.HasText {
+		return false, nil
+	}
+	if otherLog(rec.Log, s.stream) {
+		s.otherLogs++
 		return false, nil
 	}
 	return true, s.addText(rec)
 }
+
+// auditLog names the audit log for otherLog. It is not a Scanner stream.
+const auditLog = "audit"
 
 // otherLog reports whether name is the CloudWatch log group or Cloud Logging
 // log ID of a stream other than the wanted one.
 func otherLog(name, want string) bool {
 	stream, ok := map[string]string{
 		// CloudWatch log groups: /aws/rds/instance/NAME/error and /agent.
-		"error": ErrorLog, "agent": AgentLog,
+		"error": ErrorLog, "agent": AgentLog, "sqlaudit": auditLog,
 		// Cloud Logging log IDs: cloudsql.googleapis.com/sqlserver.err and /sqlagent.out.
 		"sqlserver.err": ErrorLog, "sqlagent.out": AgentLog,
 	}[name]
@@ -182,6 +194,7 @@ type cloudStream struct {
 	openHeader bool // last record in text is an unfolded single-line "Error: N, Severity: S, State: T." header
 	lines      int64
 	marks      []cloudMark
+	openGraph  string // ProcessInfo of the deadlock graph being buffered
 }
 
 type cloudMark struct {
@@ -210,7 +223,10 @@ func (c *cloudStream) physical(line int64) (int64, *cloudlog.Source) {
 const maxStreams = 64
 
 func (s *CloudScanner) addText(rec *cloudlog.Record) error {
-	text := strings.TrimSuffix(strings.TrimSuffix(rec.Text, "\n"), "\r")
+	// SQL Server starts each ERRORLOG with a byte order mark, which is then in
+	// the middle of the log stream.
+	text := strings.TrimPrefix(rec.Text, "\ufeff")
+	text = strings.TrimSuffix(strings.TrimSuffix(text, "\n"), "\r")
 	i := slices.IndexFunc(s.streams, func(c *cloudStream) bool { return c.key == rec.Stream })
 	if i < 0 {
 		if len(s.streams) == maxStreams {
@@ -231,12 +247,19 @@ func (s *CloudScanner) addText(rec *cloudlog.Record) error {
 			// Keep an unfolded "Error: N, Severity: S, State: T." header buffered
 			// across single-line events so it can fold with the message event that
 			// immediately follows it.
-			if first && c.hasHead && !c.openHeader {
+			// The lines of a deadlock graph are events of their own.
+			graphLine := c.openGraph != "" && head.ProcessInfo == c.openGraph && !isDeadlockList(head.Message)
+			if first && c.hasHead && !c.openHeader && !graphLine {
 				if err := s.flush(c); err != nil {
 					return err
 				}
 			}
 			c.hasHead = true
+			if s.stream == ErrorLog && isDeadlockList(head.Message) {
+				c.openGraph = head.ProcessInfo
+			} else if !graphLine {
+				c.openGraph = ""
+			}
 			_, _, _, isHdr := parseErrorHeader(head.Message)
 			c.openHeader = s.stream == ErrorLog && isHdr
 			starts = true
@@ -285,6 +308,7 @@ func (s *CloudScanner) addText(rec *cloudlog.Record) error {
 func (s *CloudScanner) drop(c *cloudStream) {
 	c.text.Reset()
 	c.marks, c.lines, c.hasHead, c.openHeader, c.repaired = c.marks[:0], 0, false, false, false
+	c.openGraph = ""
 }
 
 func (s *CloudScanner) flush(c *cloudStream) error {

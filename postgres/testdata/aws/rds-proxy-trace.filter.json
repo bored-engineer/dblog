@@ -1,0 +1,123 @@
+{
+ "events": [
+  {
+   "logStreamName": "dblog-e2e-postgres",
+   "timestamp": 1798062986000,
+   "message": "2026-12-23 21:56:26 UTC::@:[1375]:LOG:  starting PostgreSQL 18.7 on aarch64-unknown-linux-gnu, compiled by aarch64-unknown-linux-gnu-gcc (GCC) 12.4.0, 64-bit",
+   "ingestionTime": 1798063158718,
+   "eventId": "40098144501695135060484139200845153898934317589886992384"
+  },
+  {
+   "logStreamName": "dblog-e2e-postgres",
+   "timestamp": 1798062986000,
+   "message": "2026-12-23 21:56:26 UTC::@:[1375]:LOG:  listening on IPv4 address \"0.0.0.0\", port 5432",
+   "ingestionTime": 1798063158718,
+   "eventId": "40098144501695135060484139200845153898934317589886992385"
+  },
+  {
+   "logStreamName": "dblog-e2e-postgres",
+   "timestamp": 1798062986000,
+   "message": "2026-12-23 21:56:26 UTC::@:[1375]:LOG:  listening on IPv6 address \"::\", port 5432",
+   "ingestionTime": 1798063158718,
+   "eventId": "40098144501695135060484139200845153898934317589886992386"
+  },
+  {
+   "logStreamName": "dblog-e2e-postgres",
+   "timestamp": 1798062986000,
+   "message": "2026-12-23 21:56:26 UTC::@:[1375]:LOG:  listening on Unix socket \"/tmp/.s.PGSQL.5432\"",
+   "ingestionTime": 1798063158718,
+   "eventId": "40098144501695135060484139200845153898934317589886992387"
+  },
+  {
+   "logStreamName": "dblog-e2e-postgres",
+   "timestamp": 1798062986000,
+   "message": "2026-12-23 21:56:26 UTC::@:[1379]:LOG:  database system was shut down at 2026-11-11 20:24:49 UTC",
+   "ingestionTime": 1798063158718,
+   "eventId": "40098144501695135060484139200845153898934317589886992388"
+  },
+  {
+   "logStreamName": "dblog-e2e-postgres",
+   "timestamp": 1798063309000,
+   "message": "2026-12-23 22:01:49 UTC:203.0.113.10(53735):dbadmin@e2edb:[1598]:LOG:  AUDIT: SESSION,1,1,MISC,SHOW,,,show shared_preload_libraries,<none>,0",
+   "ingestionTime": 1798063311122,
+   "eventId": "40098151704835834185875414101127098456420595779304357892"
+  },
+  {
+   "logStreamName": "dblog-e2e-postgres",
+   "timestamp": 1798063309000,
+   "message": "2026-12-23 22:01:49 UTC:203.0.113.10(53735):dbadmin@e2edb:[1598]:LOG:  AUDIT: SESSION,2,1,MISC,SHOW,,,show log_line_prefix,<none>,0",
+   "ingestionTime": 1798063311122,
+   "eventId": "40098151704835834185875414101127098456420595779304357893"
+  },
+  {
+   "logStreamName": "dblog-e2e-postgres",
+   "timestamp": 1798063309000,
+   "message": "2026-12-23 22:01:49 UTC:203.0.113.10(53735):dbadmin@e2edb:[1598]:LOG:  AUDIT: SESSION,3,1,MISC,SHOW,,,show log_connections,<none>,0",
+   "ingestionTime": 1798063311122,
+   "eventId": "40098151704835834185875414101127098456420595779304357894"
+  },
+  {
+   "logStreamName": "dblog-e2e-postgres",
+   "timestamp": 1798063317000,
+   "message": "2026-12-23 22:01:57 UTC:203.0.113.10(53754):[unknown]@[unknown]:[1620]:LOG:  connection received: host=203.0.113.10 port=53754\n* Host rdsauthproxy:1108 was resolved.\n* IPv6: (none)\n* IPv4: 127.0.0.1\n*   Trying 127.0.0.1:1108...\n* Established connection to rdsauthproxy (127.0.0.1 port 1108) from 127.0.0.1 port 10668 \n* using HTTP/1.x\n> POST /authenticateRequest HTTP/1.1\r\nHost: rdsauthproxy:1108\r\nAccept: */*\r\nContent-Length: 2374\r\nContent-Type: multipart/form-data; boundary=------------------------P6p4iiamq2Y328pxXrt83J\r\n* upload completely sent off: 2374 bytes",
+   "ingestionTime": 1798063323050,
+   "eventId": "40098151883241795774120399247833206858113599023344123907"
+  },
+  {
+   "logStreamName": "dblog-e2e-postgres",
+   "timestamp": 1798063317000,
+   "message": "< HTTP/1.1 200 OK\r\n< Content-Type: text/html;charset=utf-8\r\n< Content-Length: 0\r\n< \r\n* Connection #0 to host rdsauthproxy:1108 left intact",
+   "ingestionTime": 1798063329044,
+   "eventId": "40098151883241795774120399255079328579176014205108420608"
+  },
+  {
+   "logStreamName": "dblog-e2e-postgres",
+   "timestamp": 1798063327000,
+   "message": "2026-12-23 22:02:07 UTC:203.0.113.10(53758):[unknown]@[unknown]:[1627]:LOG:  connection received: host=203.0.113.10 port=53758\n* Host rdsauthproxy:1108 was resolved.\n* IPv6: (none)\n* IPv4: 127.0.0.1\n*   Trying 127.0.0.1:1108...\n* Established connection to rdsauthproxy (127.0.0.1 port 1108) from 127.0.0.1 port 16656 \n* using HTTP/1.x\n> POST /authenticateRequest HTTP/1.1\r\nHost: rdsauthproxy:1108\r\nAccept: */*\r\nContent-Length: 2374\r\nContent-Type: multipart/form-data; boundary=------------------------ZVKSuhCTl5d8tkB5nlmiEJ\r\n* upload completely sent off: 2374 bytes\n< HTTP/1.1 403 Forbidden\r\n< Content-Type: text/html;charset=utf-8\r\n< Content-Length: 0\r\n< \r\n* Connection #0 to host rdsauthproxy:1108 left intact",
+   "ingestionTime": 1798063329044,
+   "eventId": "40098152106249247759426630670436511305659629264912580614"
+  },
+  {
+   "logStreamName": "dblog-e2e-postgres",
+   "timestamp": 1798063350000,
+   "message": "2026-12-23 22:02:30 UTC:203.0.113.10(53799):app_user@e2edb:[1677]:LOG:  process 1677 still waiting for ShareLock on transaction 974 after 510.615 ms",
+   "ingestionTime": 1798063350051,
+   "eventId": "40098152619166387325630962951153930374418855043388669976"
+  },
+  {
+   "logStreamName": "dblog-e2e-postgres",
+   "timestamp": 1798063351000,
+   "message": "2026-12-23 22:02:31 UTC:203.0.113.10(53804):app_user@e2edb:[1678]:LOG:  process 1678 still waiting for ShareLock on transaction 974 after 500.660 ms",
+   "ingestionTime": 1798063353046,
+   "eventId": "40098152641467132524161586096310541140153053197160939528"
+  },
+  {
+   "logStreamName": "dblog-e2e-postgres",
+   "timestamp": 1798063354000,
+   "message": "2026-12-23 22:02:34 UTC:203.0.113.10(53805):app_user@e2edb:[1681]:LOG:  process 1681 still waiting for ShareLock on transaction 978 after 500.144 ms",
+   "ingestionTime": 1798063356037,
+   "eventId": "40098152708369368119753455524533591364621378606155759626"
+  },
+  {
+   "logStreamName": "dblog-e2e-postgres",
+   "timestamp": 1798063354000,
+   "message": "2026-12-23 22:02:34 UTC:203.0.113.10(53806):app_user@e2edb:[1680]:ERROR:  deadlock detected",
+   "ingestionTime": 1798063356037,
+   "eventId": "40098152708369368119753455524533591364621378606155759630"
+  },
+  {
+   "logStreamName": "dblog-e2e-postgres",
+   "timestamp": 1798063415000,
+   "message": "2026-12-23 22:03:35 UTC:203.0.113.10(53998):app_user@e2edb:[1814]:ERROR:  deadlock detected",
+   "ingestionTime": 1798063416034,
+   "eventId": "40098154068714825230121467230744535770810449187179659278"
+  },
+  {
+   "logStreamName": "dblog-e2e-postgres",
+   "timestamp": 1798063564000,
+   "message": "2026-12-23 22:06:04.602 UTC:203.0.113.10(54538):app_user@e2edb:[2059]:19:40P01:2026-12-23 22:06:01 UTC:23/97:1181:6b2c45c9.80b:load-p2:ERROR:  deadlock detected",
+   "ingestionTime": 1798063566033,
+   "eventId": "40098157391525859811184315500904168943223641172587380752"
+  }
+ ]
+}

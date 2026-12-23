@@ -18,7 +18,7 @@ import (
 
 // AuditEntry holds one SQL Server Audit record from sys.fn_get_audit_file
 // exports (JSON or CSV) or Azure SQL SQLSecurityAuditEvents.
-// Timestamps are converted to UTC.
+// Timestamps are converted to UTC. Those without an offset are already UTC.
 type AuditEntry struct {
 	Timestamp                   time.Time
 	SequenceNumber              *int32
@@ -77,7 +77,7 @@ type AuditScanner struct {
 	SkipInvalid bool
 	// KeepRaw retains the original record text in AuditEntry.Raw.
 	KeepRaw bool
-	// Location defaults to UTC. Set it for timestamps without a UTC offset.
+	// Location is not used: SQL Server Audit times are UTC.
 	Location *time.Location
 
 	text    *textReader
@@ -405,7 +405,7 @@ func parseAuditFields(v map[string]string, loc *time.Location) (AuditEntry, erro
 	if tsStr == "" {
 		return AuditEntry{}, errors.New("missing event_time")
 	}
-	ts, err := parseAuditTimestamp(tsStr, loc)
+	ts, err := parseAuditTimestamp(tsStr)
 	if err != nil {
 		return AuditEntry{}, fmt.Errorf("invalid event_time: %w", err)
 	}
@@ -487,7 +487,7 @@ func parseAuditBool(v string) (*bool, error) {
 	return &b, nil
 }
 
-func parseAuditTimestamp(v string, loc *time.Location) (time.Time, error) {
+func parseAuditTimestamp(v string) (time.Time, error) {
 	v = strings.TrimSpace(v)
 	if strings.Contains(v, "T") && (strings.HasSuffix(v, "Z") || hasNumericOffset(v)) {
 		return parseRFC3339(v)
@@ -498,7 +498,8 @@ func parseAuditTimestamp(v string, loc *time.Location) (time.Time, error) {
 		offset := strings.TrimSpace(v[m:])
 		return parseRFC3339(strings.Replace(base, " ", "T", 1) + offset)
 	}
-	return parseStamp(v, loc)
+	// SQL Server writes event_time in UTC, whatever the server's time zone.
+	return parseStamp(v, time.UTC)
 }
 
 type cloudNumbers struct{ err error }

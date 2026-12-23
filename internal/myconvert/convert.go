@@ -30,8 +30,9 @@ var errEmpty = errors.New("empty MySQL log")
 var beforePublish func(tmp, dst string)
 
 var (
-	errCurrent = errors.New("output already current")
-	errSymlink = errors.New("symbolic link")
+	errCurrent   = errors.New("output already current")
+	errOtherLogs = errors.New("only records of other logs")
+	errSymlink   = errors.New("symbolic link")
 )
 
 type conversionResult struct {
@@ -40,6 +41,7 @@ type conversionResult struct {
 	archived      string
 	keptSymlink   bool
 	ambiguousJSON bool
+	otherLogs     int64
 }
 
 func convert(path, display, dst, kind, relative string, o options, result *conversionResult) (n int, skipped int64, err error) {
@@ -151,7 +153,7 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 			}
 			return r
 		})
-		skipped = s.Skipped()
+		skipped, result.otherLogs = s.Skipped(), s.OtherLogs()
 	} else if kind == "audit" {
 		s := mariadb.NewAuditScanner(scanSrc)
 		s.Reference = before.ModTime()
@@ -198,6 +200,9 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 			n, err = writeEntries(tmp, raw, scanSrc, meta, s, setSource, relative, opts, result, mysqlparquet.ErrorWriterOptions(), mysqlparquet.NewErrorRow)
 		}
 		skipped = s.Skipped()
+		if c, ok := s.(interface{ OtherLogs() int64 }); ok {
+			result.otherLogs = c.OtherLogs()
+		}
 	}
 	if err == nil && raw.size != before.Size() {
 		err = errors.New("input changed or was not fully read during conversion")
@@ -213,6 +218,10 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 		written, err = tmp.Stat()
 	}
 	closeErr := tmp.Close()
+	// Firehose and other mixed exports hold objects with nothing for this log.
+	if errors.Is(err, errEmpty) && skipped > 0 && skipped == result.otherLogs && existing == nil {
+		return 0, skipped, errOtherLogs
+	}
 	if errors.Is(err, errEmpty) && skipped > 0 {
 		if o.cloud == "" && (kind == "audit" || kind == "json") {
 			return 0, skipped, fmt.Errorf("no valid records (%d invalid skipped)", skipped)

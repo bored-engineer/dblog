@@ -75,6 +75,8 @@ type cloudQueue[E any] struct {
 	ready   []cloudResult[E]
 	current cloudResult[E]
 	skipped int64
+	// otherLogs is the part of skipped that is another log's.
+	otherLogs int64
 	// done is set at the end of input. failure is reported once the entries
 	// before it have been returned.
 	done    bool
@@ -94,6 +96,9 @@ func (q *cloudQueue[E]) Err() error { return q.err }
 
 // Line returns the one-based physical line where the current entry starts.
 func (q *cloudQueue[E]) Line() int64 { return q.current.line }
+
+// OtherLogs counts the skipped records that belong to another log.
+func (q *cloudQueue[E]) OtherLogs() int64 { return q.otherLogs }
 
 // Skipped counts records of other logs, unrecognized lines, and any malformed
 // records SkipInvalid has dropped.
@@ -172,7 +177,11 @@ func (s *CloudScanner) decode(rec *cloudlog.Record) (bool, error) {
 	if s.service == cloudlog.AzureMonitor {
 		return s.addAzureSlow(rec)
 	}
-	if !rec.HasText || otherLog(rec.Log, s.stream) {
+	if !rec.HasText {
+		return false, nil
+	}
+	if otherLog(rec.Log, s.stream) {
+		s.otherLogs++
 		return false, nil
 	}
 	return true, s.addText(rec)
@@ -184,6 +193,7 @@ func otherLog(name, want string) bool {
 	stream, ok := map[string]string{
 		// CloudWatch log groups are named /aws/rds/instance/NAME/slowquery.
 		"error": ErrorLog, "general": GeneralLog, "slowquery": SlowLog, "audit": AuditLog,
+		"iam-db-auth-error": ErrorLog, "instance": ErrorLog,
 		// Cloud Logging log IDs are named cloudsql.googleapis.com/mysql.err.
 		"mysql.err": ErrorLog, "mysql-general.log": GeneralLog, "mysql-slow.log": SlowLog,
 	}[name]
@@ -197,6 +207,12 @@ type cloudStream struct {
 	scan     *Scanner
 	text     strings.Builder
 	repaired bool
+	// split is set if the last event is continued by the next, which has the
+	// time splitAt.
+	split   bool
+	splitAt time.Time
+	// stampedAt is the event time of the last record that had a time.
+	stampedAt time.Time
 	// head starts the last record in text, which has recLines lines, or is nil
 	// if no record has started.
 	head     *head
@@ -232,11 +248,42 @@ func (c *cloudStream) physical(line int64) (int64, *cloudlog.Source) {
 	return m.physical, m.source
 }
 
+// splitEventSize is just under the text CloudWatch Logs holds in one event.
+// RDS publishes a longer log entry as several events with the same time, cut at
+// any character.
+const splitEventSize = 262100
+
+// cutBannerHeader removes the column header of a general or slow log from the
+// end of an event. RDS drops the "started with:" line before it, which would end
+// the record, so the header would otherwise continue it.
+func cutBannerHeader(text string) (rest string, found bool) {
+	for {
+		i := strings.LastIndexByte(text, '\n')
+		switch strings.TrimSuffix(text[i+1:], "\r") {
+		case "Time                 Id Command    Argument", "Time\t\t    Id Command\tArgument":
+		default:
+			return text, found
+		}
+		text, found = strings.TrimSuffix(text[:max(i, 0)], "\r"), true
+	}
+}
+
 // maxStreams limits how many logs have their state kept.
 const maxStreams = 64
 
 func (s *CloudScanner) addText(rec *cloudlog.Record) error {
-	text := strings.TrimSuffix(strings.TrimSuffix(rec.Text, "\n"), "\r")
+	// A newline at the cut of a split entry belongs to it.
+	split := s.service == cloudlog.CloudWatch && len(rec.Text) >= splitEventSize
+	text := rec.Text
+	if !split {
+		text = strings.TrimSuffix(strings.TrimSuffix(text, "\n"), "\r")
+	}
+	if s.service == cloudlog.CloudWatch && s.stream != ErrorLog {
+		var header bool
+		if text, header = cutBannerHeader(text); header && text == "" {
+			return nil
+		}
+	}
 	i := slices.IndexFunc(s.streams, func(c *cloudStream) bool { return c.key == rec.Stream })
 	if i < 0 {
 		if len(s.streams) == maxStreams {
@@ -250,8 +297,14 @@ func (s *CloudScanner) addText(rec *cloudlog.Record) error {
 	}
 	c := s.streams[i]
 	c.scan.Location = s.Location
+	// The first line of a continuation is the middle of a line.
+	joined := c.split && c.lines > 0 && rec.Source().Timestamp.Equal(c.splitAt)
 	first, starts := true, c.lines == 0
 	for line := range strings.SplitSeq(text, "\n") {
+		if joined && first {
+			first = false
+			continue
+		}
 		line = strings.TrimSuffix(line, "\r")
 		if c.head == nil || c.head.kind == headBanner {
 			c.recLines = 0
@@ -276,17 +329,31 @@ func (s *CloudScanner) addText(rec *cloudlog.Record) error {
 		s.drop(c)
 		return errors.New("MySQL log record exceeds maximum size")
 	}
-	if c.lines > 0 {
+	if c.lines > 0 && !joined {
 		c.text.WriteByte('\n')
 	}
 	c.text.WriteString(text)
+	added := int64(strings.Count(text, "\n"))
 	mark := cloudMark{out: c.lines + 1, physical: rec.Line, each: rec.Exported}
 	if starts {
 		mark.source = rec.Source()
 	}
-	c.marks = append(c.marks, mark)
-	c.lines += int64(strings.Count(text, "\n")) + 1
+	// A continuation without a newline adds no line to mark.
+	if !joined {
+		added++
+		c.marks = append(c.marks, mark)
+	} else if added > 0 {
+		if mark.each {
+			mark.physical++
+		}
+		c.marks = append(c.marks, mark)
+	}
+	c.lines += added
 	c.repaired = c.repaired || rec.Repaired
+	c.split = split
+	if split {
+		c.splitAt = rec.Source().Timestamp
+	}
 	if c.head == nil {
 		// Nothing can turn these lines into a record.
 		return s.flush(c)
@@ -311,7 +378,7 @@ func (s *CloudScanner) addText(rec *cloudlog.Record) error {
 
 func (s *CloudScanner) drop(c *cloudStream) {
 	c.text.Reset()
-	c.marks, c.lines, c.head, c.recLines, c.repaired = c.marks[:0], 0, nil, 0, false
+	c.marks, c.lines, c.head, c.recLines, c.repaired, c.split = c.marks[:0], 0, nil, 0, false, false
 }
 
 // flush parses the records in the text of a stream.
@@ -333,6 +400,18 @@ func (s *CloudScanner) flush(c *cloudStream) error {
 		e.Repaired = c.repaired
 		line, source := c.physical(c.scan.Line())
 		e.Source = newSource(source)
+		// MariaDB omits a time that has not changed. The line it would come
+		// from can be on another page or object, and export files are not in
+		// time order. RDS stamps each event with its line's time, so an event
+		// with another time than that line's does not follow it.
+		if s.service == cloudlog.CloudWatch && source != nil && !source.Timestamp.IsZero() {
+			switch {
+			case !c.scan.inherited:
+				c.stampedAt = source.Timestamp
+			case e.Timestamp.IsZero() || !source.Timestamp.Equal(c.stampedAt):
+				e.Timestamp = source.Timestamp.UTC()
+			}
+		}
 		s.push(e, line)
 	}
 	s.skipped += c.scan.skipped - before

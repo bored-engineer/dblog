@@ -1,0 +1,70 @@
+2026-12-23T22:00:03.221597Z	   11 Query	INSERT INTO mysql.rds_heartbeat2(id, value) values (1,1798063203207) ON DUPLICATE KEY UPDATE value = 1798063203207 ;
+2026-12-23T22:00:03.242588Z	   11 Query	SET @@sql_log_bin=on
+2026-12-23T22:00:03.245499Z	   11 Query	COMMIT
+2026-12-23T22:00:03.428014Z	   10 Query	set local oscar_local_only_replica_host_status=1;
+2026-12-23T22:00:03.428161Z	   10 Query	SELECT durable_lsn, current_read_point, server_id, last_update_timestamp FROM information_schema.replica_host_status;
+2026-12-23T22:00:03.428351Z	   10 Query	set local oscar_local_only_replica_host_status=0
+2026-12-23T22:00:03.433371Z	   23 Query	SET @@sql_log_bin=off ;
+2026-12-23T22:00:03.433480Z	   23 Query	FLUSH SLOW LOGS ;
+2026-12-23T22:00:03.433689Z	   23 Query	SET @@sql_log_bin=on
+2026-12-23T22:00:04.236354Z	   10 Query	set local oscar_local_only_replica_host_status=1;
+2026-12-23T22:00:04.236512Z	   10 Query	SELECT durable_lsn, current_read_point, server_id, last_update_timestamp FROM information_schema.replica_host_status;
+2026-12-23T22:00:04.236722Z	   10 Query	set local oscar_local_only_replica_host_status=0
+2026-12-23T22:00:05.061640Z	   10 Query	set local oscar_local_only_replica_host_status=1;
+2026-12-23T22:00:05.061795Z	   10 Query	SELECT durable_lsn, current_read_point, server_id, last_update_timestamp FROM information_schema.replica_host_status;
+2026-12-23T22:00:05.061967Z	   10 Query	set local oscar_local_only_replica_host_status=0
+2026-12-23T22:00:05.069904Z	   11 Query	SET @@sql_log_bin=off ;
+2026-12-23T22:00:05.070036Z	   11 Query	INSERT INTO mysql.rds_heartbeat2(id, value) values (1,1798063205068) ON DUPLICATE KEY UPDATE value = 1798063205068 ;
+2026-12-23T22:00:05.072410Z	   11 Query	SET @@sql_log_bin=on
+2026-12-23T22:00:05.075083Z	   11 Query	COMMIT
+2026-12-23T22:00:06.018069Z	   10 Query	set local oscar_local_only_replica_host_status=1;
+2026-12-23T22:00:06.018207Z	   10 Query	SELECT durable_lsn, current_read_point, server_id, last_update_timestamp FROM information_schema.replica_host_status;
+2026-12-23T22:00:06.018381Z	   10 Query	set local oscar_local_only_replica_host_status=0
+2026-12-23T22:00:07.011013Z	   12 Quit	
+2026-12-23T22:00:07.019937Z	   24 Connect	rdsadmin@localhost on  using Socket
+2026-12-23T22:00:07.020578Z	   24 Query	SET SESSION wait_timeout=28800,SESSION time_zone='+00:00',SESSION sql_mode=0,SESSION autocommit=1
+2026-12-23T22:00:07.020991Z	   24 Query	/* mysql-connector-j-9.0.0 (Revision: e0e8e3461e5257ba4aa19e6b3614a2685b298947) */SELECT  @@session.auto_increment_increment AS auto_increment_increment, @@character_set_client AS character_set_client, @@character_set_connection AS character_set_connection, @@character_set_results AS character_set_results, @@character_set_server AS character_set_server, @@collation_server AS collation_server, @@collation_connection AS collation_connection, @@init_connect AS init_connect, @@interactive_timeout AS interactive_timeout, @@license AS license, @@lower_case_table_names AS lower_case_table_names, @@max_allowed_packet AS max_allowed_packet, @@net_write_timeout AS net_write_timeout, @@performance_schema AS performance_schema, @@sql_mode AS sql_mode, @@system_time_zone AS system_time_zone, @@time_zone AS time_zone, @@transaction_isolation AS transaction_isolation, @@wait_timeout AS wait_timeout
+2026-12-23T22:00:07.021742Z	   24 Query	SET character_set_results = NULL
+2026-12-23T22:00:07.022052Z	   24 Query	SET autocommit=1
+2026-12-23T22:00:07.022326Z	   24 Query	SET sql_mode='STRICT_TRANS_TABLES'
+2026-12-23T22:00:07.022493Z	   24 Query	SHOW WARNINGS
+2026-12-23T22:00:07.024533Z	   24 Query	SELECT variable_name, variable_value from performance_schema.global_status where variable_name in ('AURORA_RESERVED_MEM_EXCEEDED_INCIDENTS')
+2026-12-23T22:00:07.035869Z	   24 Query	SHOW GLOBAL VARIABLES LIKE 'aurora_enable_global_diag'
+2026-12-23T22:00:07.052829Z	   10 Query	set local oscar_local_only_replica_host_status=1;
+2026-12-23T22:00:07.052951Z	   10 Query	SELECT durable_lsn, current_read_point, server_id, last_update_timestamp FROM information_schema.replica_host_status;
+2026-12-23T22:00:07.053120Z	   10 Query	set local oscar_local_only_replica_host_status=0
+2026-12-23T22:00:07.063645Z	   11 Query	SET @@sql_log_bin=off ;
+2026-12-23T22:00:07.063804Z	   11 Query	INSERT INTO mysql.rds_heartbeat2(id, value) values (1,1798063207062) ON DUPLICATE KEY UPDATE value = 1798063207062 ;
+2026-12-23T22:00:07.066827Z	   11 Query	SET @@sql_log_bin=on
+2026-12-23T22:00:07.068189Z	   11 Query	COMMIT
+2026-12-23T22:00:08.028945Z	   10 Query	set local oscar_local_only_replica_host_status=1;
+2026-12-23T22:00:08.029065Z	   10 Query	SELECT durable_lsn, current_read_point, server_id, last_update_timestamp FROM information_schema.replica_host_status;
+2026-12-23T22:00:08.029232Z	   10 Query	set local oscar_local_only_replica_host_status=0
+2026-12-23T22:00:08.031805Z	   24 Query	SELECT count(*) from mysql.plugin WHERE name = 'AWSAuthenticationPlugin'
+2026-12-23T22:00:08.070657Z	   19 Query	SELECT 1
+2026-12-23T22:00:09.053507Z	   10 Query	set local oscar_local_only_replica_host_status=1;
+2026-12-23T22:00:09.053620Z	   10 Query	SELECT durable_lsn, current_read_point, server_id, last_update_timestamp FROM information_schema.replica_host_status;
+2026-12-23T22:00:09.053937Z	   10 Query	set local oscar_local_only_replica_host_status=0
+2026-12-23T22:00:09.071052Z	   11 Query	SET @@sql_log_bin=off ;
+2026-12-23T22:00:09.071174Z	   11 Query	INSERT INTO mysql.rds_heartbeat2(id, value) values (1,1798063209069) ON DUPLICATE KEY UPDATE value = 1798063209069 ;
+2026-12-23T22:00:09.074013Z	   11 Query	SET @@sql_log_bin=on
+2026-12-23T22:00:09.075482Z	   11 Query	COMMIT
+2026-12-23T22:00:10.029819Z	   10 Query	set local oscar_local_only_replica_host_status=1;
+2026-12-23T22:00:10.029954Z	   10 Query	SELECT durable_lsn, current_read_point, server_id, last_update_timestamp FROM information_schema.replica_host_status;
+2026-12-23T22:00:10.030146Z	   10 Query	set local oscar_local_only_replica_host_status=0
+2026-12-23T22:00:10.966248Z	   24 Query	SELECT VARIABLE_NAME, VARIABLE_VALUE FROM performance_schema.global_status WHERE VARIABLE_NAME IN ('QCACHE_HITS', 'COM_SELECT', 'INNODB_BUFFER_POOL_READS', 'INNODB_BUFFER_POOL_READ_REQUESTS')
+2026-12-23T22:00:11.014875Z	   24 Query	SELECT VARIABLE_NAME, VARIABLE_VALUE FROM performance_schema.global_status WHERE VARIABLE_NAME IN ( 'COM_DROP_TRIGGER', 'COM_DROP_TABLE', 'AURORADB_SELECT_STMT_DURATION', 'COM_SELECT', 'AURORA_LOCKMGR_MEMORY_USED', 'COM_CREATE_UDF', 'COM_DROP_FUNCTION', 'COM_ALTER_EVENT', 'COM_CREATE_INDEX', 'COM_CREATE_PROCEDURE', 'HANDLER_UPDATE', 'COM_ALTER_TABLE', 'HANDLER_WRITE', 'COM_DELETE_MULTI', 'AURORADB_DELETE_STMT_DURATION', 'COM_TRUNCATE', 'COM_ALTER_SERVER', 'COM_DROP_PROCEDURE', 'COM_CREATE_TABLE', 'COM_CREATE_DB', 'COUNT|COM_INSERT|COM_INSERT_SELECT', 'HANDLER_DELETE', 'COM_CREATE_EVENT', 'COM_DELETE', 'COM_CREATE_FUNCTION', 'COM_ALTER_SYSTEM', 'AURORADB_COMMIT_LATENCY', 'COM_UPDATE_MULTI', 'COUNT|COM_UPDATE|COM_UPDATE_MULTI', 'AURORADB_INSERT_STMT_DURATION', 'COM_ALTER_TABLESPACE', 'COM_DROP_DB', 'COM_DROP_SERVER', 'COM_INSERT', 'AURORADB_DDL_STMT_DURATION', 'AURORA_ROLLBACK_SEGMENT_HISTORY_LENGTH', 'AURORADB_UPDATE_STMT_DURATION', 'COM_ALTER_DB', 'COM_ALTER_PROCEDURE', 'COM_INSERT_SELECT', 'COM_CREATE_SERVER', 'COM_CREATE_TRIGGER', 'COUNT|COM_DELETE|COM_DELETE_MULTI|COM_TRUNCATE', 'AURORADB_COMMITS', 'COM_DROP_INDEX', 'COM_UPDATE', 'COM_ALTER_FUNCTION', 'COM_CREATE_VIEW', 'COM_DROP_EVENT', 'COM_DROP_VIEW')
+2026-12-23T22:00:11.018558Z	   24 Query	show global status where variable_name like 'com_%'
+2026-12-23T22:00:11.053837Z	   10 Query	set local oscar_local_only_replica_host_status=1;
+2026-12-23T22:00:11.053948Z	   10 Query	SELECT durable_lsn, current_read_point, server_id, last_update_timestamp FROM information_schema.replica_host_status;
+2026-12-23T22:00:11.054103Z	   10 Query	set local oscar_local_only_replica_host_status=0
+2026-12-23T22:00:11.068468Z	   11 Query	SET @@sql_log_bin=off ;
+2026-12-23T22:00:11.068588Z	   11 Query	INSERT INTO mysql.rds_heartbeat2(id, value) values (1,1798063211066) ON DUPLICATE KEY UPDATE value = 1798063211066 ;
+2026-12-23T22:00:11.071177Z	   11 Query	SET @@sql_log_bin=on
+2026-12-23T22:00:11.072538Z	   11 Query	COMMIT
+2026-12-23T22:00:11.137005Z	   24 Query	SELECT VARIABLE_NAME, VARIABLE_VALUE FROM performance_schema.global_status WHERE VARIABLE_NAME IN ( 'ABORTED_CONNECTS', 'QUERIES', 'THREADS_CONNECTED')
+2026-12-23T22:00:11.140597Z	   24 Query	show global status where variable_name like 'com_%'
+2026-12-23T22:00:11.169264Z	   24 Query	SELECT count(*) from information_schema.TABLES WHERE TABLE_SCHEMA = 'information_schema' AND TABLE_NAME = 'RDS_METRICS_META'
+2026-12-23T22:00:11.171676Z	   24 Query	select name, count_since_reset, visibility from information_schema.rds_metrics_counter inner join information_schema.rds_metrics_meta on rds_metrics_meta.id = rds_metrics_counter.metric_id
+2026-12-23T22:00:11.176674Z	   24 Query	select name, value, visibility from information_schema.rds_metrics_gauge inner join information_schema.rds_metrics_meta on rds_metrics_meta.id = rds_metrics_gauge.metric_id
+2026-12-23T22:00:11.189126Z	   24 Query	select name, value from information_schema.rds_metrics_gauge g, information_schema.rds_metrics_meta m where g.metric_id = m.id and m.name in ('InnodbDeadlocks', 'InnodbRowLockCumulativeWaits', 'InnodbTransactionsSinceStartup')

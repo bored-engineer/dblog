@@ -1,0 +1,175 @@
+# Time: 261223 22:03:27
+# User@Host: admin[admin] @ 203-0-113-10.eu.example.net [203.0.113.10]
+# Thread_id: 16  Schema: appdb  QC_hit: No
+# Query_time: 1.008272  Lock_time: 0.000100  Rows_sent: 2  Rows_examined: 3
+# Rows_affected: 1  Bytes_sent: 125
+# Full_scan: Yes  Full_join: No  Tmp_table: No  Tmp_table_on_disk: No
+# Filesort: No  Filesort_on_disk: No  Merge_passes: 0  Priority_queue: No
+use `appdb`;
+SET timestamp=1798063407;
+CALL p1(1);
+# Time: 261223 22:03:47
+# User@Host: admin[admin] @ 203-0-113-10.eu.example.net [203.0.113.10]
+# Thread_id: 16  Schema: appdb  QC_hit: No
+# Query_time: 1.049642  Lock_time: 0.000000  Rows_sent: 0  Rows_examined: 0
+# Rows_affected: 0  Bytes_sent: 114
+#
+# explain: id	select_type	table	type	possible_keys	key	key_len	ref	rows	r_rows	filtered	r_filtered	Extra
+# explain: 1	SIMPLE	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	No tables used
+#
+SET timestamp=1798063427;
+SET STATEMENT max_statement_time=1 FOR SELECT SLEEP(3);
+# Time: 261223 22:03:50
+# User@Host: admin[admin] @ 203-0-113-10.eu.example.net [203.0.113.10]
+# Thread_id: 16  Schema: appdb  QC_hit: No
+# Query_time: 0.614487  Lock_time: 0.000000  Rows_sent: 1  Rows_examined: 0
+# Rows_affected: 0  Bytes_sent: 116
+#
+# explain: id	select_type	table	type	possible_keys	key	key_len	ref	rows	r_rows	filtered	r_filtered	Extra
+# explain: 1	SIMPLE	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	No tables used
+#
+SET timestamp=1798063430;
+/* block
+ comment */ SELECT SLEEP(0.6), 'multi
+line
+slow';
+# Time: 250101  0:00:00
+# User@Host: evil[evil] @  [1.2.3.4]
+# Query_time: 99  Lock_time: 0  Rows_sent: 0  Rows_examined: 0
+SET timestamp=1;
+DROP TABLE x;';
+# Time: 261223 22:03:52
+# User@Host: admin[admin] @ 203-0-113-10.eu.example.net [203.0.113.10]
+# Thread_id: 16  Schema: appdb  QC_hit: No
+# Query_time: 0.624813  Lock_time: 0.000000  Rows_sent: 1  Rows_examined: 0
+# Rows_affected: 0  Bytes_sent: 144
+#
+# explain: id	select_type	table	type	possible_keys	key	key_len	ref	rows	r_rows	filtered	r_filtered	Extra
+# explain: 1	SIMPLE	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	No tables used
+#
+SET timestamp=1798063432;
+SELECT SLEEP(0.6), 'ends with quote and number\',0';
+# Time: 261223 22:03:54
+# User@Host: admin[admin] @ 203-0-113-10.eu.example.net [203.0.113.10]
+# Thread_id: 16  Schema: appdb  QC_hit: No
+# Query_time: 0.731109  Lock_time: 0.021486  Rows_sent: 0  Rows_examined: 200000
+# Rows_affected: 200000  Bytes_sent: 58
+# Full_scan: Yes  Full_join: No  Tmp_table: No  Tmp_table_on_disk: No
+# Filesort: No  Filesort_on_disk: No  Merge_passes: 0  Priority_queue: No
+#
+# explain: id	select_type	table	type	possible_keys	key	key_len	ref	rows	r_rows	filtered	r_filtered	Extra
+# explain: 1	SIMPLE	seq_1_to_200000	index	NULL	PRIMARY	8	NULL	200000	200000.00	100.00	100.00	Using index
+#
+SET timestamp=1798063434;
+INSERT INTO big(a,b) SELECT seq % 100, CONCAT('row ', seq) FROM seq_1_to_200000;
+# Time: 261223 22:03:55
+# User@Host: admin[admin] @ 203-0-113-10.eu.example.net [203.0.113.10]
+# Thread_id: 16  Schema: appdb  QC_hit: No
+# Query_time: 36.711973  Lock_time: 0.030854  Rows_sent: 10  Rows_examined: 202012
+# Rows_affected: 0  Bytes_sent: 647
+# Tmp_tables: 1  Tmp_disk_tables: 0  Tmp_table_sizes: 4194240
+# Full_scan: Yes  Full_join: Yes  Tmp_table: Yes  Tmp_table_on_disk: No
+# Filesort: Yes  Filesort_on_disk: No  Merge_passes: 0  Priority_queue: Yes
+#
+# explain: id	select_type	table	type	possible_keys	key	key_len	ref	rows	r_rows	filtered	r_filtered	Extra
+# explain: 1	SIMPLE	b1	ALL	NULL	NULL	NULL	NULL	200001	200001.00	100.00	1.00	Using where; Using temporary; Using filesort
+# explain: 1	SIMPLE	b2	ALL	NULL	NULL	NULL	NULL	200001	200001.00	100.00	0.00	Using where; Using join buffer (flat, BNL join)
+#
+SET timestamp=1798063435;
+SELECT * FROM big b1 JOIN big b2 ON b1.b = b2.b WHERE b1.a = 1 ORDER BY b2.b LIMIT 10;
+# Time: 261223 22:04:32
+# User@Host: admin[admin] @ 203-0-113-10.eu.example.net [203.0.113.10]
+# Thread_id: 16  Schema: appdb  QC_hit: No
+# Query_time: 4.587618  Lock_time: 0.003410  Rows_sent: 5  Rows_examined: 400009
+# Rows_affected: 0  Bytes_sent: 170
+# Tmp_tables: 2  Tmp_disk_tables: 1  Tmp_table_sizes: 13049856
+# Max_tmp_disk_space_used: 13049856
+# Full_scan: Yes  Full_join: No  Tmp_table: Yes  Tmp_table_on_disk: Yes
+# Filesort: Yes  Filesort_on_disk: No  Merge_passes: 0  Priority_queue: Yes
+#
+# explain: id	select_type	table	type	possible_keys	key	key_len	ref	rows	r_rows	filtered	r_filtered	Extra
+# explain: 1	SIMPLE	big	ALL	NULL	NULL	NULL	NULL	200026	200003.00	100.00	100.00	Using temporary; Using filesort
+#
+SET timestamp=1798063472;
+SELECT b, COUNT(*) FROM big GROUP BY b ORDER BY 2, 1 DESC LIMIT 5;
+# Time: 261223 22:04:37
+# User@Host: admin[admin] @ 203-0-113-10.eu.example.net [203.0.113.10]
+# Thread_id: 16  Schema: appdb  QC_hit: No
+# Query_time: 0.672097  Lock_time: 0.015347  Rows_sent: 1  Rows_examined: 1
+# Rows_affected: 0  Bytes_sent: 69
+# Tmp_tables: 1  Tmp_disk_tables: 0  Tmp_table_sizes: 16352
+# Full_scan: Yes  Full_join: No  Tmp_table: Yes  Tmp_table_on_disk: No
+# Filesort: No  Filesort_on_disk: No  Merge_passes: 0  Priority_queue: No
+#
+# explain: id	select_type	table	type	possible_keys	key	key_len	ref	rows	r_rows	filtered	r_filtered	Extra
+# explain: 1	PRIMARY	child	index	t1_id	t1_id	5	NULL	1	0.00	100.00	100.00	Using where; Using index; LooseScan
+# explain: 1	PRIMARY	t1	eq_ref	PRIMARY	PRIMARY	4	appdb.child.t1_id	1	NULL	100.00	NULL	
+# explain: 3	UNCACHEABLE UNION	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	No tables used
+# explain: NULL	UNION RESULT	<union1,3>	ALL	NULL	NULL	NULL	NULL	NULL	1.00	NULL	NULL	
+#
+SET timestamp=1798063477;
+SELECT SLEEP(0.6) FROM t1 WHERE id IN (SELECT t1_id FROM child) UNION SELECT SLEEP(0.6);
+# Time: 261223 22:04:38
+# User@Host: admin[admin] @ 203-0-113-10.eu.example.net [203.0.113.10]
+# Thread_id: 16  Schema: appdb  QC_hit: No
+# Query_time: 0.006148  Lock_time: 0.000000  Rows_sent: 0  Rows_examined: 0
+# Rows_affected: 0  Bytes_sent: 11
+SET timestamp=1798063478;
+SET SESSION log_slow_verbosity='full', long_query_time=0;
+# User@Host: admin[admin] @ 203-0-113-10.eu.example.net [203.0.113.10]
+# Thread_id: 16  Schema: appdb  QC_hit: No
+# Query_time: 0.010348  Lock_time: 0.002260  Rows_sent: 1  Rows_examined: 1
+# Rows_affected: 0  Bytes_sent: 194
+# Pages_accessed: 1  Pages_read: 0  Pages_prefetched: 0  Pages_updated: 0  Old_rows_read: 0
+# Pages_read_time: 0.0000  Engine_time: 0.7476
+# Full_scan: Yes  Full_join: No  Tmp_table: No  Tmp_table_on_disk: No
+# Filesort: No  Filesort_on_disk: No  Merge_passes: 0  Priority_queue: No
+#
+# explain: id	select_type	table	type	possible_keys	key	key_len	ref	rows	r_rows	filtered	r_filtered	Extra
+# explain: 1	SIMPLE	t1	ALL	NULL	NULL	NULL	NULL	4	1.00	100.00	100.00	
+#
+SET timestamp=1798063478;
+SELECT * FROM t1 LIMIT 1;
+# User@Host: admin[admin] @ 203-0-113-10.eu.example.net [203.0.113.10]
+# Thread_id: 16  Schema: appdb  QC_hit: No
+# Query_time: 0.023193  Lock_time: 0.007924  Rows_sent: 0  Rows_examined: 99
+# Rows_affected: 99  Bytes_sent: 54
+# Pages_accessed: 303  Pages_read: 0  Pages_prefetched: 0  Pages_updated: 201  Old_rows_read: 0
+# Pages_read_time: 0.0000  Engine_time: 6.7643
+#
+# explain: id	select_type	table	type	possible_keys	key	key_len	ref	rows	r_rows	filtered	r_filtered	Extra
+# explain: 1	SIMPLE	big	range	PRIMARY	PRIMARY	4	NULL	99	99.00	100.00	100.00	Using where
+#
+SET timestamp=1798063478;
+UPDATE big SET a = a + 1 WHERE id < 100;
+# User@Host: admin[admin] @ 203-0-113-10.eu.example.net [203.0.113.10]
+# Thread_id: 16  Schema: otherdb  QC_hit: No
+# Query_time: 0.003707  Lock_time: 0.000000  Rows_sent: 0  Rows_examined: 0
+# Rows_affected: 0  Bytes_sent: 11
+use `otherdb`;
+SET timestamp=1798063478;
+USE otherdb;
+# Time: 261223 22:04:46
+# User@Host: admin[admin] @ 203-0-113-10.eu.example.net [203.0.113.10]
+# Thread_id: 47  Schema: appdb  QC_hit: No
+# Query_time: 3.013580  Lock_time: 0.000000  Rows_sent: 1  Rows_examined: 0
+# Rows_affected: 0  Bytes_sent: 57
+#
+# explain: id	select_type	table	type	possible_keys	key	key_len	ref	rows	r_rows	filtered	r_filtered	Extra
+# explain: 1	SIMPLE	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	No tables used
+#
+use `appdb`;
+SET timestamp=1798063486;
+SELECT SLEEP(3) /* client cancel */;
+# Time: 261223 22:04:52
+# User@Host: app[app] @ 203-0-113-10.eu.example.net [203.0.113.10]
+# Thread_id: 55  Schema: appdb  QC_hit: No
+# Query_time: 0.560919  Lock_time: 0.000000  Rows_sent: 1  Rows_examined: 0
+# Rows_affected: 0  Bytes_sent: 60
+#
+# explain: id	select_type	table	type	possible_keys	key	key_len	ref	rows	r_rows	filtered	r_filtered	Extra
+# explain: 1	SIMPLE	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	No tables used
+#
+use `appdb`;
+SET timestamp=1798063492;
+SELECT SLEEP(0.55) /* concurrent slow */;

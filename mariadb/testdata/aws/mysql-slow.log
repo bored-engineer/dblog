@@ -1,0 +1,78 @@
+# Time: 2026-12-23T22:00:09.611441Z
+# User@Host: rdsadmin[rdsadmin] @ localhost []  Id:     7
+# Query_time: 0.012198  Lock_time: 0.000000 Rows_sent: 0  Rows_examined: 0
+SET timestamp=1798063209;
+FLUSH SLOW LOGS;
+# Time: 2026-12-23T22:00:09.611959Z
+# User@Host: rdsadmin[rdsadmin] @ localhost []  Id:     7
+# Query_time: 0.000467  Lock_time: 0.000000 Rows_sent: 1  Rows_examined: 1
+SET timestamp=1798063209;
+SELECT @@session.transaction_read_only;
+# Time: 2026-12-23T22:00:09.612058Z
+# User@Host: rdsadmin[rdsadmin] @ localhost []  Id:     7
+# Query_time: 0.000058  Lock_time: 0.000000 Rows_sent: 1  Rows_examined: 1
+SET timestamp=1798063209;
+SELECT 1;
+# Time: 2026-12-23T22:00:09.614039Z
+# User@Host: rdsadmin[rdsadmin] @ localhost []  Id:     7
+# Query_time: 0.001051  Lock_time: 0.000000 Rows_sent: 0  Rows_examined: 0
+SET timestamp=1798063209;
+set sql_log_bin = 1;
+# Time: 2026-12-23T22:00:13.114608Z
+# User@Host: rdsadmin[rdsadmin] @ localhost []  Id:     7
+# Query_time: 0.064011  Lock_time: 0.000000 Rows_sent: 1  Rows_examined: 1
+SET timestamp=1798063213;
+SELECT @@session.transaction_read_only;
+# Time: 2026-12-23T22:00:13.116681Z
+# User@Host: rdsadmin[rdsadmin] @ localhost []  Id:     7
+# Query_time: 0.000154  Lock_time: 0.000000 Rows_sent: 1  Rows_examined: 1
+SET timestamp=1798063213;
+SELECT 1;
+# Time: 2026-12-23T22:00:13.173565Z
+# User@Host: rdsadmin[rdsadmin] @ localhost []  Id:     7
+# Query_time: 0.055602  Lock_time: 0.000683 Rows_sent: 1  Rows_examined: 50
+SET timestamp=1798063213;
+SELECT count(*) from information_schema.PLUGINS WHERE PLUGIN_NAME = 'AWSAuthenticationPlugin';
+# Time: 2026-12-23T22:00:16.766084Z
+# User@Host: rdsadmin[rdsadmin] @ localhost []  Id:     7
+# Query_time: 0.017170  Lock_time: 0.000000 Rows_sent: 1  Rows_examined: 1
+SET timestamp=1798063216;
+SELECT @@session.transaction_read_only;
+# Time: 2026-12-23T22:00:16.766686Z
+# User@Host: rdsadmin[rdsadmin] @ localhost []  Id:     7
+# Query_time: 0.000093  Lock_time: 0.000000 Rows_sent: 1  Rows_examined: 1
+SET timestamp=1798063216;
+SELECT 1;
+# Time: 2026-12-23T22:00:16.797157Z
+# User@Host: rdsadmin[rdsadmin] @ localhost []  Id:     7
+# Query_time: 0.029408  Lock_time: 0.000625 Rows_sent: 1  Rows_examined: 1
+SET timestamp=1798063216;
+SELECT NOW() - INTERVAL variable_value SECOND MySQL_Started FROM performance_schema.global_status WHERE variable_name='Uptime';
+# Time: 2026-12-23T22:00:18.031806Z
+# User@Host: rdsadmin[rdsadmin] @ localhost []  Id:     7
+# Query_time: 0.000154  Lock_time: 0.000000 Rows_sent: 1  Rows_examined: 1
+SET timestamp=1798063218;
+SELECT @@session.transaction_read_only;
+# Time: 2026-12-23T22:00:18.032282Z
+# User@Host: rdsadmin[rdsadmin] @ localhost []  Id:     7
+# Query_time: 0.000086  Lock_time: 0.000000 Rows_sent: 1  Rows_examined: 1
+SET timestamp=1798063218;
+SELECT 1;
+# Time: 2026-12-23T22:02:21.646247Z
+# User@Host: rdsadmin[rdsadmin] @ localhost []  Id:     7
+# Query_time: 0.005593  Lock_time: 0.000000 Rows_sent: 0  Rows_examined: 0
+use mysql;
+SET timestamp=1798063341;
+use mysql;
+# Time: 2026-12-23T22:04:11.482829Z
+# User@Host: admin[admin] @ 203-0-113-10.eu.example.net [203.0.113.10]  Id:    11
+# Query_time: 0.104378  Lock_time: 0.000027 Rows_sent: 0  Rows_examined: 0
+use e2e;
+SET timestamp=1798063451;
+CREATE TABLE acct (id INT PRIMARY KEY AUTO_INCREMENT, name VARCHAR(100) NOT NULL UNIQUE, bal INT CHECK (bal >= 0), note TEXT);
+# Time: 2026-12-23T22:04:13.079156Z
+# User@Host: rdsadmin[rdsadmin] @ localhost []  Id:     7
+# Query_time: 0.002042  Lock_time: 0.000000 Rows_sent: 1  Rows_examined: 1
+use mysql;
+SET timestamp=1798063453;
+SELECT @@session.transaction_read_only;

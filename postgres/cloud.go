@@ -160,6 +160,8 @@ func (s *CloudScanner) push(e Entry, line int64) {
 // cloudText is a record that holds one or more lines of a stderr log.
 type cloudText struct {
 	*cloudlog.Record
+	// split is set if the event is too large to hold the rest of its text.
+	split bool
 	// extra holds fields the service has parsed. They fill the gaps in the
 	// entry parsed from text.
 	extra Entry
@@ -170,9 +172,16 @@ type cloudPending struct {
 	cloudText
 	scan   TextScanner
 	source *cloudlog.Source
+	// splitAt is the time of the event that split, shared by the rest.
+	splitAt time.Time
 	// lineNum is the %l of the last prefixed line.
 	lineNum int64
 }
+
+// splitEventSize is just under the text CloudWatch Logs holds in one event.
+// RDS publishes a longer log entry as several events with the same time. The cut
+// is between lines, where the next event starts with a tab, or within a line.
+const splitEventSize = 262100
 
 // maxStreams limits how many log streams can have a pending entry.
 const maxStreams = 64
@@ -181,10 +190,25 @@ const maxStreams = 64
 func (s *CloudScanner) addText(t cloudText) (bool, error) {
 	text := t.Text
 	t.Text = ""
+	t.split = s.source.service == cloudlog.CloudWatch && len(text) >= splitEventSize
 	if trimmed, ok := strings.CutSuffix(text, "\n"); ok {
 		text = strings.TrimSuffix(trimmed, "\r")
 	}
 	i := slices.IndexFunc(s.pending, func(p *cloudPending) bool { return p.Stream == t.Stream })
+	// The first line of an event that was cut within a line is the rest of it.
+	// It is not parsed, so SQL text there cannot pass for a new entry.
+	if i >= 0 && s.pending[i].split && !strings.HasPrefix(text, "\t") && t.Source().Timestamp.Equal(s.pending[i].splitAt) {
+		return s.join(i, t, text)
+	}
+	// RDS writes some logs of its own. API responses do not name the log.
+	if s.source.service == cloudlog.CloudWatch && (t.Log == "" || t.Log == "iam-db-auth-error" || t.Log == "instance") {
+		if e, ok := parseRDSLine(text); ok {
+			e.Repaired = t.Repaired
+			e.Source = newSource(t.Source())
+			s.push(e, t.Line)
+			return true, nil
+		}
+	}
 	// Some agents ship each physical line as a record.
 	if strings.HasPrefix(text, "\t") && i >= 0 && s.pending[i].scan.field != nil {
 		return s.extend(i, t, text, true)
@@ -230,6 +254,24 @@ func (s *CloudScanner) addText(t cloudText) (bool, error) {
 	return s.extend(len(s.pending)-1, t, rest, more)
 }
 
+// join adds text to a pending entry whose last line it continues.
+func (s *CloudScanner) join(i int, t cloudText, text string) (bool, error) {
+	p := s.pending[i]
+	first, rest, more := strings.Cut(text, "\n")
+	if more {
+		first = strings.TrimSuffix(first, "\r")
+	}
+	// No field is open if the line was not part of the entry.
+	if p.scan.field != nil {
+		if p.scan.recBytes += len(first); p.scan.recBytes > maxRecord {
+			s.drop(i)
+			return false, errors.New("text log entry exceeds maximum size")
+		}
+		p.scan.buffer().WriteString(first)
+	}
+	return s.extend(i, t, rest, more)
+}
+
 // precedes reports whether aux can be the next line of the entry. Exports may
 // be out of order, where a line would otherwise join the wrong entry of its
 // process.
@@ -245,6 +287,10 @@ func (p *cloudPending) precedes(aux *Entry) bool {
 func (s *CloudScanner) extend(i int, t cloudText, text string, more bool) (bool, error) {
 	p := s.pending[i]
 	p.Repaired = p.Repaired || t.Repaired
+	p.split = t.split
+	if t.split {
+		p.splitAt = t.Source().Timestamp
+	}
 	fillEntry(&p.extra, t.extra)
 	for more {
 		var line string
@@ -264,9 +310,14 @@ func (s *CloudScanner) extend(i int, t cloudText, text string, more bool) (bool,
 				continue
 			}
 		}
-		if p.scan.field == nil {
-			s.drop(i)
-			return false, errors.New("unexpected text after a LOCATION line")
+		// RDS keeps the tab that starts a continuation line. Without one, the
+		// line is other output on stderr, such as the trace of the IAM
+		// authentication proxy client, that shares the event. As in a text log,
+		// nothing after a LOCATION line continues it either.
+		foreign := s.source.service == cloudlog.CloudWatch && strings.TrimSuffix(line, "\r") != "" && !strings.HasPrefix(line, "\t")
+		if foreign || p.scan.field == nil {
+			s.skipped++
+			continue
 		}
 		if p.scan.recBytes += 1 + len(line); p.scan.recBytes > maxRecord {
 			s.drop(i)

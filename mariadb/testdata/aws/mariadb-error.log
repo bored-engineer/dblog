@@ -1,0 +1,80 @@
+2026-12-23 22:01:15 12 [Note] Event Scheduler: scheduler thread started with id 12
+2026-12-23 22:02:21 3 [Note] Loaded 'server_audit.so' with offset 0x48002922f000
+261223 22:02:21 server_audit: MariaDB Audit Plugin version 1.4.14 STARTED.
+261223 22:02:21 server_audit: logging started to the file /rdsdbdata/log/audit/server_audit.log.
+261223 22:02:21 server_audit: Log file name was changed to '/rdsdbdata/log/audit/server_audit.log'.
+261223 22:02:21 server_audit: logging was stopped.
+261223 22:02:21 server_audit: logging started to the file /rdsdbdata/log/audit/server_audit.log.
+261223 22:02:21 server_audit: server_audit_incl_users set to ''.
+261223 22:02:21 server_audit: Log file rotate size was changed to '1000000'.
+261223 22:02:21 server_audit: Log file rotations was changed to '30'.
+261223 22:02:21 server_audit: Log file name was changed to '/rdsdbdata/log/audit/'.
+261223 22:02:21 server_audit: logging was stopped.
+261223 22:02:21 server_audit: logging started to the file /rdsdbdata/log/audit/server_audit.log.
+261223 22:02:21 server_audit: server_audit_excl_users set to ''.
+2026-12-23 22:03:29 21 [Warning] Access denied for user 'app'@'203-0-113-10.eu.example.net' (using password: YES)
+2026-12-23 22:03:29 22 [Warning] Access denied for user 'app'@'203-0-113-10.eu.example.net' (using password: NO)
+2026-12-23 22:03:29 23 [Warning] Access denied for user 'nosuchuser'@'203-0-113-10.eu.example.net'
+2026-12-23 22:03:29 25 [Warning] Access denied for user 'app'@'%' to database 'otherdb'
+2026-12-23 22:03:30 26 [Warning] Access denied for user 'usér_?'@'203-0-113-10.eu.example.net' (using password: YES)
+2026-12-23 22:03:30 28 [Warning] Access denied for user 'a,b,c'@'203-0-113-10.eu.example.net' (using password: YES)
+2026-12-23 22:03:31 30 [Warning] Access denied for user 'sslonly'@'203-0-113-10.eu.example.net' (using password: YES)
+2026-12-23 22:03:32 12 [Note] Event Scheduler: Last execution of appdb.ev_err. Dropping.
+2026-12-23 22:03:32 34 [Note] Event Scheduler: Dropping appdb.ev_err
+2026-12-23 22:03:32 34 [ERROR] Event Scheduler: [admin@%][appdb.ev_err] Duplicate entry 'alice' for key 'name'
+2026-12-23 22:03:32 34 [Note] Event Scheduler: [admin@%][appdb.ev_err] At line 1 in appdb.ev_err
+2026-12-23 22:03:43 36 [Warning] Access denied for user 'iamuser'@'203-0-113-10.eu.example.net' (using password: YES)
+2026-12-23 22:03:44 37 [Warning] Access denied for user 'iamuser'@'203-0-113-10.eu.example.net' (using password: YES)
+2026-12-23 22:03:45 38 [Warning] Access denied for user 'iamuser'@'203-0-113-10.eu.example.net' (using password: YES)
+2026-12-23 22:03:46 39 [Warning] Access denied for user 'iamuser'@'203-0-113-10.eu.example.net' (using password: YES)
+2026-12-23 22:03:47 40 [ERROR] Authentication requires SSL encryption.
+2026-12-23 22:03:47 40 [Warning] Access denied for user 'iamuser'@'203-0-113-10.eu.example.net' (using password: NO)
+2026-12-23 22:03:47 41 [Warning] Access denied for user 'app'@'203-0-113-10.eu.example.net' (using password: YES)
+2026-12-23 22:03:48 0 [Warning] Aborted connection 16 to db: 'appdb' user: 'admin' host: '203-0-113-10.eu.example.net' (KILLED)
+2026-12-23 22:03:49 0 [Warning] Aborted connection 16 to db: 'appdb' user: 'admin' host: '203-0-113-10.eu.example.net' (KILLED)
+2026-12-23 22:03:49 16 [ERROR] mysqld: Incorrect information in file: './sys/sys_config.frm'
+2026-12-23 22:04:38 16 [Note] InnoDB: Online DDL : Start reading clustered index of the table and create temporary files
+2026-12-23 22:04:38 16 [Note] InnoDB: Online DDL : End of reading clustered index of the table and create temporary files
+2026-12-23 22:04:38 16 [Note] InnoDB: Online DDL : Start merge-sorting index `idx_a` (1 / 1), estimated cost : 20.0000
+2026-12-23 22:04:38 16 [Note] InnoDB: Online DDL : merge-sorting has estimated 2 runs
+2026-12-23 22:04:38 16 [Note] InnoDB: Online DDL : End of  merge-sorting index `idx_a` (1 / 1)
+2026-12-23 22:04:38 16 [Note] InnoDB: Online DDL : Start building index `idx_a` (1 / 1), estimated cost : 30.0000
+2026-12-23 22:04:38 16 [Note] InnoDB: Online DDL : End of building index `idx_a` (1 / 1)
+2026-12-23 22:04:38 16 [Note] InnoDB: Online DDL : Applying log to index
+2026-12-23 22:04:38 16 [Note] InnoDB: Online DDL : Start reading clustered index of the table and create temporary files
+2026-12-23 22:04:39 16 [Note] InnoDB: Online DDL : End of reading clustered index of the table and create temporary files
+2026-12-23 22:04:39 16 [Note] InnoDB: Online DDL : Start merge-sorting index `idx_a` (2 / 2), estimated cost : 20.0000
+2026-12-23 22:04:39 16 [Note] InnoDB: Online DDL : merge-sorting has estimated 2 runs
+2026-12-23 22:04:39 16 [Note] InnoDB: Online DDL : End of  merge-sorting index `idx_a` (2 / 2)
+2026-12-23 22:04:39 16 [Note] InnoDB: Online DDL : Start building index `idx_a` (2 / 2), estimated cost : 30.0000
+2026-12-23 22:04:39 16 [Note] InnoDB: Online DDL : End of building index `idx_a` (2 / 2)
+2026-12-23 22:04:45 47 [Warning] Aborted connection 16 to db: 'otherdb' user: 'admin' host: '203-0-113-10.eu.example.net' (KILLED)
+2026-12-23 22:04:46 47 [Warning] Aborted connection 16 to db: 'otherdb' user: 'admin' host: '203-0-113-10.eu.example.net' (KILLED)
+2026-12-23 22:04:46 16 [ERROR] mysqld: Connection was killed
+2026-12-23 22:04:46 16 [ERROR] mysqld: Connection was killed
+2026-12-23 22:04:47 48 [Warning] Could not read packet: fd: 76  state: 1  read_length: 4  errno: 0  vio_errno: 1158  length: 0
+2026-12-23 22:04:47 48 [Warning] Aborted connection 48 to db: 'appdb' user: 'app' host: '203-0-113-10.eu.example.net' (Got an error reading communication packets)
+2026-12-23 22:04:47 49 [Warning] Could not read packet: fd: 76  state: 1  read_length: 4  errno: 0  vio_errno: 1158  length: 0
+2026-12-23 22:04:47 49 [Warning] Aborted connection 49 to db: 'appdb' user: 'app' host: '203-0-113-10.eu.example.net' (Got an error reading communication packets)
+2026-12-23 22:04:47 50 [Warning] Could not read packet: fd: 76  state: 1  read_length: 4  errno: 0  vio_errno: 1158  length: 0
+2026-12-23 22:04:47 50 [Warning] Aborted connection 50 to db: 'appdb' user: 'app' host: '203-0-113-10.eu.example.net' (Got an error reading communication packets)
+2026-12-23 22:04:48 51 [ERROR] mysqld: Got packets out of order
+2026-12-23 22:04:48 51 [Warning] Aborted connection 51 to db: 'unconnected' user: 'unauthenticated' host: '203-0-113-10.eu.example.net' (This connection closed normally without authentication)
+2026-12-23 22:04:48 52 [Warning] Could not read packet: fd: 76  state: 1  read_length: 4  errno: 11  vio_errno: 1158  length: 0
+2026-12-23 22:04:48 52 [Warning] Aborted connection 52 to db: 'unconnected' user: 'unauthenticated' host: '203-0-113-10.eu.example.net' (This connection closed normally without authentication)
+2026-12-23 22:04:49 47 [Warning] Could not read packet: fd: 79  state: 1  read_length: 4  errno: 0  vio_errno: 1158  length: 0
+2026-12-23 22:04:49 47 [Warning] Aborted connection 47 to db: 'appdb' user: 'admin' host: '203-0-113-10.eu.example.net' (Got an error reading communication packets)
+2026-12-23 22:04:49 53 [Warning] Could not read packet: fd: 76  state: 1  read_length: 4  errno: 110  vio_errno: 1159  length: -1
+2026-12-23 22:04:49 53 [Warning] Aborted connection 53 to db: 'appdb' user: 'admin' host: '203-0-113-10.eu.example.net' (Got timeout reading communication packets)
+2026-12-23 22:05:23 107 [Note] InnoDB: Transactions deadlock detected, dumping detailed information.
+2026-12-23 22:05:23 107 [Note] InnoDB: 
+*** (1) TRANSACTION:
+
+TRANSACTION 5532, ACTIVE 1 sec starting index read
+mysql tables in use 1, locked 1
+LOCK WAIT 3 lock struct(s), heap size 1120, 2 row lock(s), undo log entries 1
+MariaDB thread id 107, OS thread handle 79165555517072, query id 11177 203-0-113-10.eu.example.net 203.0.113.10 admin Updating
+UPDATE t1 SET n=21 /* 'deadlock' 😀
+ multi-line */ WHERE id=1
+2026-12-23 22:05:23 107 [Note] InnoDB: *** WAITING FOR THIS LOCK TO BE GRANTED:
+

@@ -1,0 +1,70 @@
+2026-12-23T22:00:21.589391Z	    7 Query	SELECT @@session.transaction_read_only
+2026-12-23T22:00:21.589808Z	    7 Query	SELECT 1
+2026-12-23T22:00:21.590607Z	    7 Query	SELECT value FROM mysql.rds_heartbeat2
+2026-12-23T22:00:21.697139Z	    7 Query	SELECT @@session.transaction_read_only
+2026-12-23T22:00:21.697655Z	    7 Query	SELECT 1
+2026-12-23T22:00:21.698487Z	    7 Query	SELECT @@GLOBAL.read_only
+2026-12-23T22:00:23.027910Z	    7 Query	SELECT @@session.transaction_read_only
+2026-12-23T22:00:23.028423Z	    7 Query	SELECT 1
+2026-12-23T22:00:23.029468Z	    7 Query	SELECT count(*) from information_schema.PLUGINS WHERE PLUGIN_NAME = 'AWSAuthenticationPlugin'
+2026-12-23T22:00:28.031946Z	    7 Query	SELECT @@session.transaction_read_only
+2026-12-23T22:00:28.036551Z	    7 Query	SELECT 1
+2026-12-23T22:00:28.037934Z	    7 Query	SELECT count(*) from information_schema.PLUGINS WHERE PLUGIN_NAME = 'AWSAuthenticationPlugin'
+2026-12-23T22:00:33.029779Z	    7 Query	SELECT @@session.transaction_read_only
+2026-12-23T22:00:33.030434Z	    7 Query	SELECT 1
+2026-12-23T22:00:33.031684Z	    7 Query	SELECT count(*) from information_schema.PLUGINS WHERE PLUGIN_NAME = 'AWSAuthenticationPlugin'
+2026-12-23T22:00:36.535184Z	    7 Query	SELECT @@session.transaction_read_only
+2026-12-23T22:00:36.535750Z	    7 Query	SELECT 1
+2026-12-23T22:00:36.536592Z	    7 Query	SELECT 1
+2026-12-23T22:00:36.538376Z	    7 Query	SELECT @@session.transaction_read_only
+2026-12-23T22:00:36.538818Z	    7 Query	SELECT 1
+2026-12-23T22:00:36.539861Z	    7 Query	SELECT count(*) from information_schema.TABLES WHERE TABLE_SCHEMA = 'mysql' AND TABLE_NAME = 'rds_heartbeat2'
+2026-12-23T22:00:36.541582Z	    7 Query	SELECT @@session.transaction_read_only
+2026-12-23T22:00:36.541995Z	    7 Query	SELECT 1
+2026-12-23T22:00:36.542757Z	    7 Query	SELECT value FROM mysql.rds_heartbeat2
+2026-12-23T22:00:36.690306Z	    7 Query	SELECT @@session.transaction_read_only
+2026-12-23T22:00:36.700888Z	    7 Query	SELECT 1
+2026-12-23T22:00:36.702113Z	    7 Query	SELECT @@GLOBAL.read_only
+2026-12-23T22:00:38.026766Z	    7 Query	SELECT @@session.transaction_read_only
+2026-12-23T22:00:38.027318Z	    7 Query	SELECT 1
+2026-12-23T22:00:38.028484Z	    7 Query	SELECT count(*) from information_schema.PLUGINS WHERE PLUGIN_NAME = 'AWSAuthenticationPlugin'
+2026-12-23T22:00:43.037960Z	    7 Query	SELECT @@session.transaction_read_only
+2026-12-23T22:00:43.043368Z	    7 Query	SELECT 1
+2026-12-23T22:00:43.045270Z	    7 Query	SELECT count(*) from information_schema.PLUGINS WHERE PLUGIN_NAME = 'AWSAuthenticationPlugin'
+2026-12-23T22:00:46.752531Z	    7 Query	SELECT @@session.transaction_read_only
+2026-12-23T22:00:46.753032Z	    7 Query	SELECT 1
+2026-12-23T22:00:46.758710Z	    7 Query	SELECT NOW() - INTERVAL variable_value SECOND MySQL_Started FROM performance_schema.global_status WHERE variable_name='Uptime'
+2026-12-23T22:00:48.058245Z	    7 Query	SELECT @@session.transaction_read_only
+2026-12-23T22:00:48.059049Z	    7 Query	SELECT 1
+2026-12-23T22:00:48.060105Z	    7 Query	SELECT count(*) from information_schema.PLUGINS WHERE PLUGIN_NAME = 'AWSAuthenticationPlugin'
+2026-12-23T22:00:51.311695Z	    7 Query	SELECT @@session.transaction_read_only
+2026-12-23T22:00:51.312231Z	    7 Query	SELECT 1
+2026-12-23T22:00:51.313641Z	    7 Query	flush logs
+/rdsdbbin/mysql/bin/mysqld, Version: 8.4.13 (Source distribution). started with:
+Tcp port: 3306  Unix socket: /tmp/mysql.sock
+Time                 Id Command    Argument
+2026-12-23T22:00:51.532942Z	    7 Query	SELECT @@session.transaction_read_only
+2026-12-23T22:00:51.537566Z	    7 Query	SELECT 1
+2026-12-23T22:00:51.538494Z	    7 Query	SELECT 1
+2026-12-23T22:00:51.540000Z	    7 Query	SELECT @@session.transaction_read_only
+2026-12-23T22:00:51.540428Z	    7 Query	SELECT 1
+2026-12-23T22:00:51.542838Z	    7 Query	SELECT count(*) from information_schema.TABLES WHERE TABLE_SCHEMA = 'mysql' AND TABLE_NAME = 'rds_heartbeat2'
+2026-12-23T22:00:51.577303Z	    7 Query	SELECT @@session.transaction_read_only
+2026-12-23T22:00:51.577746Z	    7 Query	SELECT 1
+2026-12-23T22:00:51.578523Z	    7 Query	SELECT value FROM mysql.rds_heartbeat2
+2026-12-23T22:00:51.724022Z	    7 Query	SELECT @@session.transaction_read_only
+2026-12-23T22:00:51.724516Z	    7 Query	SELECT 1
+2026-12-23T22:00:51.725253Z	    7 Query	SELECT @@GLOBAL.read_only
+2026-12-23T22:00:53.024477Z	    7 Query	SELECT @@session.transaction_read_only
+2026-12-23T22:00:53.024984Z	    7 Query	SELECT 1
+2026-12-23T22:00:53.026064Z	    7 Query	SELECT count(*) from information_schema.PLUGINS WHERE PLUGIN_NAME = 'AWSAuthenticationPlugin'
+2026-12-23T22:00:58.028234Z	    7 Query	SELECT @@session.transaction_read_only
+2026-12-23T22:00:58.028753Z	    7 Query	SELECT 1
+2026-12-23T22:00:58.029900Z	    7 Query	SELECT count(*) from information_schema.PLUGINS WHERE PLUGIN_NAME = 'AWSAuthenticationPlugin'
+2026-12-23T22:01:00.347420Z	    7 Query	SELECT @@session.transaction_read_only
+2026-12-23T22:01:00.375240Z	    7 Query	SELECT 1
+2026-12-23T22:01:00.406330Z	    7 Query	SELECT count(*) FROM mysql.rds_replication_status WHERE action LIKE '%channel%'
+2026-12-23T22:01:00.436828Z	    7 Query	SELECT @@session.transaction_read_only
+2026-12-23T22:01:00.438622Z	    7 Query	SELECT 1
+2026-12-23T22:01:00.441788Z	    7 Query	SELECT count(*) from mysql.rds_history WHERE action = 'disable set master' GROUP BY action_timestamp,called_by_user,action,mysql_version,master_host,master_port,master_user,master_log_file ,master_log_pos,master_ssl ORDER BY action_timestamp LIMIT 1
+2026-12-23T22:01:00.464643Z	    7 Query	SELECT @@session.transaction_read_only

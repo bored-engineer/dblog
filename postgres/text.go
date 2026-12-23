@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -329,6 +330,13 @@ func looksLikeRecord(line string) bool {
 // Allocate only for multiline fields. Keep a builder per field so
 // alternating auxiliary labels never copy the accumulated text again.
 func (s *TextScanner) appendLine(line string) {
+	b := s.buffer()
+	b.WriteByte('\n')
+	b.WriteString(line)
+}
+
+// buffer returns the builder that collects the text of the open field.
+func (s *TextScanner) buffer() *strings.Builder {
 	if s.buffers == nil {
 		s.buffers = make(map[*string]*strings.Builder)
 	}
@@ -338,8 +346,7 @@ func (s *TextScanner) appendLine(line string) {
 		b.WriteString(*s.field)
 		s.buffers[s.field] = b
 	}
-	b.WriteByte('\n')
-	b.WriteString(line)
+	return b
 }
 
 func (s *TextScanner) flush() {
@@ -852,7 +859,9 @@ func finishTextEntry(e *Entry) {
 	}
 	// PostgreSQL adds positions to errors, not to LOG lines, whose statement
 	// text may happen to end like one.
-	if e.ErrorSeverity == SeverityLog {
+	// Lock wait reports are the exception: a wait while a statement is
+	// parsed has one.
+	if e.ErrorSeverity == SeverityLog && !hasLockWaitPosition(e.Message) {
 		return
 	}
 	message, pos, ok := cutPosition(e.Message)
@@ -867,6 +876,13 @@ func finishTextEntry(e *Entry) {
 		return
 	}
 	e.Message = message
+}
+
+var lockWait = regexp.MustCompile(`^process \d+ (?:still waiting for|acquired|detected deadlock while waiting for|avoided deadlock for|failed to acquire) \S+ on [^\n]+ after \d+\.\d{3} ms$`)
+
+func hasLockWaitPosition(message string) bool {
+	rest, _, ok := cutPosition(message)
+	return ok && lockWait.MatchString(rest)
 }
 
 // Strip a localized "at character N" suffix.

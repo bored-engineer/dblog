@@ -1,0 +1,67 @@
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,97,8819,QUERY,appdb,'DELETE FROM big WHERE id = 100602',0
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,100,8821,WRITE,appdb,big,
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,91,8820,QUERY,appdb,'INSERT INTO big(a,b) VALUES (96, \'worker 1\nline2 pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\')',0
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,96,8822,WRITE,appdb,big,
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,99,8824,WRITE,appdb,big,
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,99,8824,QUERY,appdb,'DELETE FROM big WHERE id = 100526',0
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,92,8825,WRITE,appdb,big,
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,98,8828,WRITE,appdb,big,
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,98,8828,QUERY,appdb,'UPDATE big SET a=a+1 WHERE id=145',0
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,100,8821,QUERY,appdb,'UPDATE big SET a=a+1 WHERE id=288',0
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,96,8822,QUERY,appdb,'UPDATE big SET a=a+1 WHERE id=576',0
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,92,8825,QUERY,appdb,'INSERT INTO big(a,b) VALUES (93, \'worker 8\nline2 pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\')',0
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,94,8829,WRITE,appdb,big,
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,94,8829,QUERY,appdb,'UPDATE big SET a=a+1 WHERE id=86',0
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,95,8832,WRITE,appdb,big,
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,91,8831,READ,appdb,big,
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,95,8832,QUERY,appdb,'INSERT INTO big(a,b) VALUES (29, \'worker 6\nline2 pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\')',0
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,101,8834,WRITE,appdb,big,
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,97,8835,READ,appdb,big,
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,101,8834,QUERY,appdb,'UPDATE big SET a=a+1 WHERE id=203',0
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,91,8831,QUERY,appdb,'SELECT SLEEP(0.01), COUNT(*) FROM big WHERE id < 1000',0
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,92,8841,WRITE,appdb,big,
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,100,8843,READ,appdb,big,
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,92,8841,QUERY,appdb,'INSERT INTO big(a,b) VALUES (94, \'worker 8\nline2 pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\')',0
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,93,8844,WRITE,appdb,big,
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,96,8845,READ,appdb,big,
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,93,8844,QUERY,appdb,'UPDATE big SET a=a+1 WHERE id=883',0
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,97,8835,QUERY,appdb,'SELECT SLEEP(0.01), COUNT(*) FROM big WHERE id < 1000',0
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,94,8847,WRITE,appdb,big,
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,94,8847,QUERY,appdb,'INSERT INTO big(a,b) VALUES (59, \'worker 11\nline2 pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\')',0
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,100,8843,QUERY,appdb,'SELECT SLEEP(0.01), COUNT(*) FROM big WHERE id < 1000',0
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,96,8845,QUERY,appdb,'SELECT SLEEP(0.01), COUNT(*) FROM big WHERE id < 1000',0
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,99,8849,WRITE,appdb,big,
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,99,8849,QUERY,appdb,'DELETE FROM big WHERE id = 100797',0
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,98,8851,WRITE,appdb,big,
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,98,8851,QUERY,appdb,'DELETE FROM big WHERE id = 100390',0
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,92,8852,WRITE,appdb,big,
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,92,8852,QUERY,appdb,'INSERT INTO big(a,b) VALUES (95, \'worker 8\nline2 pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\')',0
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,93,8854,READ,appdb,big,
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,96,8857,READ,appdb,big,
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,91,8858,WRITE,appdb,big,
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,100,8859,WRITE,appdb,big,
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,95,8860,WRITE,appdb,big,
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,98,8864,READ,appdb,big,
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,92,8865,WRITE,appdb,big,
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,100,8859,QUERY,appdb,'INSERT INTO big(a,b) VALUES (12, \'worker 3\nline2 pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\')',0
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,92,8865,QUERY,appdb,'INSERT INTO big(a,b) VALUES (96, \'worker 8\nline2 pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\')',0
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,94,8866,WRITE,appdb,big,
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,98,8876,QUERY,appdb,'INSERT INTO big(a,b) VALUES (21, \'worker 0\nline2 pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\')',0
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,99,8885,QUERY,appdb,'INSERT INTO big(a,b) VALUES (17, \'worker 7\nline2 pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\')',0
+20261223 22:05:09,ip-172-19-2-93,app,203-0-113-10.eu.example.net,101,8891,QUERY,appdb,'INSERT INTO big(a,b) VALUES (1, \'worker 4\nline2 pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\')',0
+20261223 22:05:10,ip-172-19-2-93,app,203-0-113-10.eu.example.net,94,8922,QUERY,appdb,'INSERT INTO big(a,b) VALUES (63, \'worker 11\nline2 pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\')',0
+20261223 22:07:05,ip-172-19-2-93,admin,203-0-113-10.eu.example.net,13,0,FAILED_CONNECT,,,1045
+20261223 22:03:26,ip-172-19-2-93,admin,203-0-113-10.eu.example.net,16,397,CREATE,appdb,weird table,1,
+20261223 22:03:26,ip-172-19-2-93,admin,203-0-113-10.eu.example.net,16,397,QUERY,appdb,'CREATE TABLE `weird table,1` (id INT, `col "q"` TEXT)',0
+20261223 22:03:26,ip-172-19-2-93,admin,203-0-113-10.eu.example.net,16,398,CREATE,otherdb,comma,42,
+20261223 22:03:29,ip-172-19-2-93,app,203-0-113-10.eu.example.net,21,0,FAILED_CONNECT,,,1045
+20261223 22:03:29,ip-172-19-2-93,app,203-0-113-10.eu.example.net,22,0,FAILED_CONNECT,,,1045
+20261223 22:03:29,ip-172-19-2-93,nosuchuser,203-0-113-10.eu.example.net,23,0,FAILED_CONNECT,,,1698
+20261223 22:03:29,ip-172-19-2-93,admin,203-0-113-10.eu.example.net,24,0,FAILED_CONNECT,,,1049
+20261223 22:03:29,ip-172-19-2-93,app,203-0-113-10.eu.example.net,25,0,FAILED_CONNECT,,,1044
+20261223 22:03:49,ip-172-19-2-93,admin,203-0-113-10.eu.example.net,16,484,READ,otherdb,comma,42,
+20261223 22:03:49,ip-172-19-2-93,admin,203-0-113-10.eu.example.net,16,485,WRITE,otherdb,comma,42,
+20261223 22:03:53,ip-172-19-2-93,admin,203-0-113-10.eu.example.net,16,510,WRITE,appdb,weird table,1,
+20261223 22:03:53,ip-172-19-2-93,admin,203-0-113-10.eu.example.net,16,510,QUERY,appdb,'INSERT INTO `weird table,1` VALUES (1, \'a,b\'\',c\')',0
+20261223 22:03:53,ip-172-19-2-93,admin,203-0-113-10.eu.example.net,16,511,READ,appdb,weird table,1,
+20261223 22:03:53,ip-172-19-2-93,admin,203-0-113-10.eu.example.net,16,511,QUERY,appdb,'SELECT * FROM `weird table,1`',0
