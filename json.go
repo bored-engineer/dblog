@@ -19,21 +19,21 @@ func NewJSONScanner(r io.Reader) *Scanner { return NewScanner(r, JSONLog) }
 
 // See https://dev.mysql.com/doc/refman/8.4/en/error-log-event-fields.html
 type jsonEvent struct {
-	Time       time.Time `json:"time"`
-	TS         *int64    `json:"ts"`
-	Thread     *uint64   `json:"thread"`
-	Priority   *int32    `json:"prio"`
-	Label      string    `json:"label"`
-	Code       *uint64   `json:"err_code"`
-	Symbol     string    `json:"err_symbol"`
-	SQLState   string    `json:"SQL_state"`
-	SourceFile string    `json:"source_file"`
-	SourceLine *int32    `json:"source_line"`
-	Function   string    `json:"function"`
-	Subsystem  string    `json:"subsystem"`
-	Message    *string   `json:"msg"`
-	User       string    `json:"user"`
-	Host       string    `json:"host"`
+	Time       *string `json:"time"`
+	TS         *int64  `json:"ts"`
+	Thread     *uint64 `json:"thread"`
+	Priority   *int32  `json:"prio"`
+	Label      string  `json:"label"`
+	Code       *uint64 `json:"err_code"`
+	Symbol     string  `json:"err_symbol"`
+	SQLState   string  `json:"SQL_state"`
+	SourceFile string  `json:"source_file"`
+	SourceLine *int32  `json:"source_line"`
+	Function   string  `json:"function"`
+	Subsystem  string  `json:"subsystem"`
+	Message    *string `json:"msg"`
+	User       string  `json:"user"`
+	Host       string  `json:"host"`
 }
 
 var utf8BOM = []byte("\xef\xbb\xbf")
@@ -73,27 +73,24 @@ func (s *Scanner) scanJSON() bool {
 			}
 			return false
 		}
-		// MySQL 8.0.30 and later also write ts, Unix milliseconds.
-		if event.Time.IsZero() && event.TS != nil {
-			t := time.UnixMilli(*event.TS).UTC()
-			if !validYear(t) {
-				if s.invalid(fmt.Errorf("invalid MySQL JSON error timestamp at line %d", s.line)) {
-					continue
-				}
-				return false
+		var ts time.Time
+		var err error
+		if event.Time != nil {
+			ts, err = parseRFC3339(*event.Time)
+			ts = ts.UTC()
+		}
+		if err == nil && ts.IsZero() && event.TS != nil {
+			// MySQL 8.0.30 and later also write ts, Unix milliseconds.
+			ts = time.UnixMilli(*event.TS).UTC()
+		}
+		if err != nil || !validYear(ts) {
+			if s.invalid(fmt.Errorf("invalid MySQL JSON error timestamp at line %d", s.line)) {
+				continue
 			}
-			event.Time = t
-		} else if !event.Time.IsZero() {
-			event.Time = event.Time.UTC()
-			if !validYear(event.Time) {
-				if s.invalid(fmt.Errorf("invalid MySQL JSON error timestamp at line %d", s.line)) {
-					continue
-				}
-				return false
-			}
+			return false
 		}
 		e := Entry{
-			Stream: ErrorLog, Timestamp: event.Time, Severity: event.Label, Component: event.Subsystem,
+			Stream: ErrorLog, Timestamp: ts, Severity: event.Label, Component: event.Subsystem,
 			Raw: string(raw), Code: event.Symbol, ErrSymbol: event.Symbol, SQLState: event.SQLState,
 			SourceFile: event.SourceFile, SourceLine: event.SourceLine, Function: event.Function, Priority: event.Priority,
 		}

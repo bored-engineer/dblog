@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	_ "time/tzdata"
 )
 
 func TestShortSlowLog(t *testing.T) {
@@ -125,5 +126,53 @@ func TestSlowUserHostComment(t *testing.T) {
 	got, lines, s := scanAll(t, SlowLog, input)
 	if s.Err() != nil || len(got) != 2 || got[0].Message != sql || lines[1] != 8 || got[1].ThreadID != "7" || got[1].Message != "SELECT 3;" {
 		t.Fatalf("lines %v: %+v %v", lines, got, s.Err())
+	}
+}
+
+func TestInvalidOffsetAcrossFormats(t *testing.T) {
+	for _, off := range []string{"+24:00", "-00:60", "+02:60"} {
+		stamp := "2026-07-18T12:34:56" + off
+		if got, err := parseStamp(stamp, nil); err == nil {
+			t.Errorf("text normalized %s to %s", stamp, got)
+		}
+		if got, err := parseAuditTimestamp(stamp, nil); err == nil {
+			t.Errorf("audit normalized %s to %s", stamp, got)
+		}
+		s := NewJSONScanner(strings.NewReader(`{"time":"` + stamp + `","ts":1234,"msg":"bad"}` + "\n" + `{"time":"2026-07-18T12:34:56+05:45","msg":"ok"}`))
+		s.SkipInvalid = true
+		if !s.Scan() || s.Line() != 2 || s.Skipped() != 1 || s.Entry().Timestamp.Format(time.TimeOnly) != "06:49:56" {
+			t.Errorf("JSON %s: %v line %d, %v", off, s.Entry().Timestamp, s.Line(), s.Err())
+		}
+	}
+}
+
+func TestNonexistentWallTime(t *testing.T) {
+	for zone, stamp := range map[string]string{"America/New_York": "2026-03-08 02:30:00", "Europe/Berlin": "2026-03-29 02:30:00", "Australia/Lord_Howe": "2026-10-04 02:15:00", "Pacific/Apia": "2011-12-30 12:00:00"} {
+		loc, err := time.LoadLocation(zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := parseStamp(stamp, loc); err == nil {
+			t.Errorf("%s normalized %s to %v", zone, stamp, got.In(loc))
+		}
+		if got, err := parseAuditTimestamp(stamp, loc); err == nil {
+			t.Errorf("audit %s normalized %s to %v", zone, stamp, got.In(loc))
+		}
+	}
+}
+
+func TestSyslogTimeGap(t *testing.T) {
+	loc, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := AuditScanner{Location: loc, Reference: time.Date(2026, 3, 9, 12, 0, 0, 0, loc)}
+	if ts, ok := s.syslogTime("Mar  8 02:30:00"); ok {
+		t.Errorf("invented time %v", ts)
+	}
+	// The gap this coming March does not apply to last year's record.
+	s.Reference = time.Date(2026, 1, 1, 12, 0, 0, 0, loc)
+	if ts, ok := s.syslogTime("Mar  8 02:30:00"); !ok || ts != time.Date(2025, 3, 8, 7, 30, 0, 0, time.UTC) {
+		t.Errorf("previous year: %v %v", ts, ok)
 	}
 }

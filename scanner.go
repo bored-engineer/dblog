@@ -225,9 +225,18 @@ func validYear(t time.Time) bool {
 	return t.Year() >= 1 && t.Year() <= 9999
 }
 
+// Go's time parser accepts offset hour 24 and minute 60, normalizing
+// them into a different instant. Reject those before converting to UTC.
+func parseRFC3339(v string) (time.Time, error) {
+	if n := len(v); n >= 6 && (v[n-6] == '+' || v[n-6] == '-') && (v[n-5:n-3] > "23" || v[n-2:] > "59") {
+		return time.Time{}, fmt.Errorf("invalid timestamp offset")
+	}
+	return time.Parse(time.RFC3339Nano, v)
+}
+
 func parseStamp(v string, loc *time.Location) (time.Time, error) {
 	if strings.Contains(v, "T") {
-		t, err := time.Parse(time.RFC3339Nano, v)
+		t, err := parseRFC3339(v)
 		if err != nil {
 			return time.Time{}, err
 		}
@@ -760,13 +769,13 @@ func parseSlowStats(e *Entry, line string, extra map[string]string) (schemaSeen 
 		case "Filesort_on_disk":
 			e.FilesortOnDisk = yesNo(v)
 		case "Start":
-			if t, err := time.Parse(time.RFC3339Nano, v); err == nil {
+			if t, err := parseRFC3339(v); err == nil {
 				if t = t.UTC(); validYear(t) {
 					e.StartTime = t
 				}
 			}
 		case "End":
-			if t, err := time.Parse(time.RFC3339Nano, v); err == nil {
+			if t, err := parseRFC3339(v); err == nil {
 				if t = t.UTC(); validYear(t) {
 					e.EndTime = t
 				}
@@ -778,13 +787,26 @@ func parseSlowStats(e *Entry, line string, extra map[string]string) (schemaSeen 
 	return schemaSeen
 }
 
-// ParseInLocation can choose either occurrence of a repeated wall time.
+func parseLocal(layout, value string, loc *time.Location) (time.Time, error) {
+	wall, err := time.Parse(layout, value)
+	if err != nil || loc == time.UTC {
+		return wall, err
+	}
+	return resolveWallTime(wall, loc)
+}
+
+// time.Date can choose either occurrence of a repeated wall time.
 // If it chose the second, check the offset just before the transition.
 // This also handles folds that are not one hour long.
-func parseLocal(layout, value string, loc *time.Location) (time.Time, error) {
-	t, err := time.ParseInLocation(layout, value, loc)
-	if err != nil {
-		return time.Time{}, err
+func resolveWallTime(wall time.Time, loc *time.Location) (time.Time, error) {
+	y, m, d := wall.Date()
+	h, minute, sec := wall.Clock()
+	t := time.Date(y, m, d, h, minute, sec, wall.Nanosecond(), loc)
+	// During a forward transition time.Date silently shifts missing
+	// wall times to one side of the gap.
+	_, offset := t.Zone()
+	if t.Unix()+int64(offset) != wall.Unix() {
+		return time.Time{}, fmt.Errorf("local time does not exist")
 	}
 	start, _ := t.ZoneBounds()
 	if !start.IsZero() && t.Sub(start) < 24*time.Hour {

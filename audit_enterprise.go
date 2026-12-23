@@ -245,7 +245,7 @@ func parseAuditTimestamp(s string, loc *time.Location) (time.Time, error) {
 		}
 	}
 	if strings.Contains(s, "T") {
-		if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
+		if t, err := parseRFC3339(s); err == nil {
 			return check(t)
 		}
 		if loc == nil {

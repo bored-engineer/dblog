@@ -38,7 +38,7 @@ func (s *AuditScanner) parseLine(line string) (AuditEntry, bool) {
 }
 
 func (s *AuditScanner) syslogTime(v string) (time.Time, bool) {
-	if t, err := time.Parse(time.RFC3339Nano, v); err == nil {
+	if t, err := parseRFC3339(v); err == nil {
 		return t.UTC(), true
 	}
 	s.usedReference = true
@@ -51,9 +51,23 @@ func (s *AuditScanner) syslogTime(v string) (time.Time, bool) {
 	}
 	limit := ref.Add(24 * time.Hour)
 	// Eight years covers the gap between leap days around 2100.
-	for year := limit.In(loc).Year(); year > limit.Year()-9; year-- {
-		t, err := parseLocal("2006 Jan _2 15:04:05", strconv.Itoa(year)+" "+v, loc)
-		if err == nil && !t.After(limit) {
+	localYear := limit.In(loc).Year()
+	for year := localYear; year > localYear-9; year-- {
+		wall, err := time.Parse("2006 Jan _2 15:04:05", strconv.Itoa(year)+" "+v)
+		if err != nil {
+			continue
+		} // February 29 in a non-leap year.
+		t, err := resolveWallTime(wall, loc)
+		if err != nil {
+			// A future date can belong to last year. Otherwise don't
+			// silently move a missing hour into an earlier year.
+			_, offset := limit.In(loc).Zone()
+			if wall.Unix() > limit.Unix()+int64(offset) {
+				continue
+			}
+			return time.Time{}, false
+		}
+		if !t.After(limit) {
 			return t.UTC(), true
 		}
 	}

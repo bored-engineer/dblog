@@ -56,7 +56,7 @@ WHERE return_code != 0;
 - `--format` — `auto` (default), `error`, `json`, `general`, `slow`, `audit`
 - `-o`, `--out` — output directory
 - `-j`, `--jobs` — number of parallel workers (default: `GOMAXPROCS`)
-- `--timezone` — zone for timestamps without an offset (IANA name, `Local`, `UTC`, or `±HH:MM`; default `UTC`). MySQL Enterprise JSON audit timestamps are always UTC
+- `--timezone` — zone for timestamps without an offset (IANA name, `Local`, `UTC`, or `±HH:MM`; default `UTC`). MySQL Enterprise JSON audit timestamps are always UTC. Repeated local times resolve to the first occurrence. Times skipped by a clock change and invalid numeric offsets follow the same rules as other malformed timestamps
 - `--keep-raw` — retain the raw record text in the `raw` column (omitted by default)
 - `--skip-invalid` — skip and count malformed JSON or audit records
 - `--remove-source` — remove each source file after successful conversion. Files with skipped records, invalid UTF-8, or repaired XML characters are kept. So are changed inputs and symbolic links, along with files without a rotation or compression suffix (`error.log`, `audit.log`), which a server may still be writing
