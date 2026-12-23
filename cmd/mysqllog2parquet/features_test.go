@@ -278,3 +278,29 @@ func TestRemoveSourceAndParallelJobs(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestStdinCleanupKeepsReplacement(t *testing.T) {
+	dir := t.TempDir()
+	in, err := os.CreateTemp(t.TempDir(), "in")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.Close()
+	old := os.Stdin
+	os.Stdin = in
+	defer func() { os.Stdin = old }()
+	var replaced string
+	err = fromStdin(context.Background(), "json", dir, func(path string) error {
+		replaced = path
+		if err := os.Rename(path, path+".moved"); err != nil {
+			return err
+		}
+		return os.WriteFile(path, []byte("other"), 0600)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(replaced); err != nil || string(got) != "other" {
+		t.Fatal(string(got), err)
+	}
+}

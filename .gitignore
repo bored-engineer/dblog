@@ -1,4 +1,5 @@
 /mysqllog2parquet
+/coverage.out
 *.parquet
 *.mysqllog2parquet.tmp-*
 .DS_Store

@@ -25,7 +25,7 @@ func (s *AuditScanner) parseLine(line string) (AuditEntry, bool) {
 		case strings.HasPrefix(record, "<"):
 			return parseAuditXML([]byte(record), s.Location)
 		case strings.HasPrefix(record, `"`):
-			return parsePerconaCSV([]byte(record), s.Location)
+			return s.parsePerconaCSV([]byte(record), s.Location)
 		}
 		// server_audit leaves the time to syslog.
 		ts, ok := s.syslogTime(m[1])

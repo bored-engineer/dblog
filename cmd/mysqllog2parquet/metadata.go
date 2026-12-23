@@ -131,6 +131,8 @@ const referenceKey = "source.syslog_reference"
 // skippedKey records how many lines or records the conversion dropped.
 const skippedKey = "source.skipped"
 
+const repairedKey = "source.repaired"
+
 // readFooter reads provenance once for both cache and preservation decisions.
 // Only --force may replace an unrecognized output.
 func readFooter(path string, force bool) (metadata, error) {

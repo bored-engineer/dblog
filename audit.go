@@ -89,6 +89,7 @@ type AuditScanner struct {
 	usedReference bool
 	unrelated     int64
 	br            *bufio.Reader
+	csvBuffer     bufio.Reader
 	format        auditFormat
 	lines         *bufio.Scanner
 	pos           int64  // physical line of the next JSON or XML byte
@@ -165,7 +166,7 @@ func (s *AuditScanner) Scan() bool {
 	case auditFormatXML:
 		return s.scanFramed("XML", s.nextXML, parseAuditXML)
 	case auditFormatPerconaCSV:
-		return s.scanFramed("CSV", s.nextPerconaCSV, parsePerconaCSV)
+		return s.scanFramed("CSV", s.nextPerconaCSV, s.parsePerconaCSV)
 	}
 	if s.lines == nil {
 		s.lines = newLineScanner(s.br)

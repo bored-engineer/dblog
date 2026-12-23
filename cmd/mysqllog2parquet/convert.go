@@ -68,6 +68,7 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 			meta["source.auto_json"] = "true"
 		}
 	}
+	var protectComplete bool
 	existing, err := os.Lstat(dst)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return 0, 0, err
@@ -100,6 +101,10 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 			}
 		}
 		raw.protected = previous[removeSourceKey] == "true"
+		// Older writers only recorded skipped records. Err on the side
+		// of keeping their output when the repair count is unknown.
+		protectComplete = !o.force && raw.protected && previous[skippedKey] == "0" &&
+			(previous[repairedKey] == "" || previous[repairedKey] == "0")
 		if raw.protected || o.keepReplaced || o.removeSource {
 			raw.previousDigest = previous["source.sha256"]
 			raw.prefixSize, _ = strconv.ParseInt(previous[sizeKey], 10, 64)
@@ -114,14 +119,19 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 	if err != nil {
 		return 0, 0, err
 	}
-	defer os.Remove(tmp.Name())
+	identity, err := tmp.Stat()
+	if err != nil {
+		tmp.Close()
+		return 0, 0, err
+	}
+	defer removeOwned(tmp.Name(), identity)
 	if kind == "audit" {
 		s := mysqllog.NewAuditScanner(input)
 		s.Reference = before.ModTime()
 		s.KeepRaw = o.keepRaw
 		s.SkipInvalid = o.skipInvalid
 		s.Location = o.location
-		n, err = write(tmp, raw, meta, s, mysqlparquet.AuditWriterOptions(), func() mysqlparquet.AuditRow {
+		n, err = write(tmp, raw, meta, s, result, mysqlparquet.AuditWriterOptions(), func() mysqlparquet.AuditRow {
 			if s.UsedReference() && meta[referenceKey] == "" {
 				meta[referenceKey] = s.Reference.UTC().Format(time.RFC3339Nano)
 			}
@@ -154,6 +164,9 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 	}
 	if err == nil && raw.size != before.Size() {
 		err = errors.New("input changed or was not fully read during conversion")
+	}
+	if err == nil && protectComplete && raw.containsPrevious() && (skipped > 0 || result.repaired > 0) {
+		err = errors.New("refusing to replace a complete archive with skipped or repaired records; choose another --out or use --force to replace")
 	}
 	if err == nil {
 		err = tmp.Sync()
@@ -235,6 +248,9 @@ func convert(path, display, dst, kind, relative string, o options, result *conve
 		if !unchanged(dst, written) {
 			return n, skipped, errors.New("published output changed; source kept")
 		}
+		if err := o.ctx.Err(); err != nil {
+			return n, skipped, err
+		}
 		if err := removeSource(src, before); errors.Is(err, errSymlink) {
 			result.keptSymlink = true
 		} else if err != nil {
@@ -302,7 +318,7 @@ type scanner interface {
 
 func writeEntries[T any](dst io.Writer, raw *sourceReader, meta metadata, s *mysqllog.Scanner, relative string, opts mysqlparquet.Options, result *conversionResult, writerOpts []parquet.WriterOption, makeRow func(mysqllog.Entry, string, int64, mysqlparquet.Options) (T, bool)) (int, error) {
 	checkJSON := meta["source.auto_json"] == "true"
-	return write(dst, raw, meta, s, writerOpts, func() T {
+	return write(dst, raw, meta, s, result, writerOpts, func() T {
 		e := s.Entry()
 		// Many applications use a generic msg field. It suffices for
 		// conversion, but automatic deletion needs stronger evidence.
@@ -319,7 +335,7 @@ func writeEntries[T any](dst io.Writer, raw *sourceReader, meta metadata, s *mys
 
 var flushBytes int64 = 64 << 20
 
-func write[T any](dst io.Writer, raw *sourceReader, meta metadata, s scanner, writerOpts []parquet.WriterOption, current func() T) (int, error) {
+func write[T any](dst io.Writer, raw *sourceReader, meta metadata, s scanner, result *conversionResult, writerOpts []parquet.WriterOption, current func() T) (int, error) {
 	opts := append([]parquet.WriterOption{parquet.CreatedBy(repository, version, revision)}, writerOpts...)
 	w := parquet.NewGenericWriter[T](dst, opts...)
 	var buf [1]T
@@ -352,6 +368,7 @@ func write[T any](dst io.Writer, raw *sourceReader, meta metadata, s scanner, wr
 	if err := meta.stamp(w, raw); err != nil {
 		return n, err
 	}
+	w.SetKeyValueMetadata(repairedKey, strconv.Itoa(result.repaired))
 	w.SetKeyValueMetadata(skippedKey, strconv.FormatInt(s.Skipped(), 10))
 	return n, w.Close()
 }

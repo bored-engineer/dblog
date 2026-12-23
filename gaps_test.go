@@ -102,3 +102,14 @@ func TestNULSkip(t *testing.T) {
 		}
 	}
 }
+
+func TestPerconaShortRecords(t *testing.T) {
+	const tail = `","2_2026-01-01T00:00:00","2026-01-01T00:00:00Z",`
+	good := `"NoAudit` + tail + `"8.0","--port=3306","Linux"`
+	for _, cut := range []string{`"Quit` + tail + `"3"`, `"Connect` + tail + `"3",0,"u"`, `"Query` + tail + `"select","3",0`, `"Query` + tail + strings.Repeat(",", 10000)} {
+		entries, _, s := scanAudit(cut+"\n"+good, skipInvalid)
+		if s.Err() != nil || s.Skipped() != 1 || len(entries) != 1 || entries[0].Operation != "NoAudit" {
+			t.Fatalf("got %d skipped %d err %v", len(entries), s.Skipped(), s.Err())
+		}
+	}
+}

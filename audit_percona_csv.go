@@ -78,8 +78,28 @@ func (s *AuditScanner) skipPerconaCSV() error {
 
 // parsePerconaCSV decodes the columns Percona writes without a header. Startup
 // and shutdown records have six, connection and query records twelve each.
-func parsePerconaCSV(raw []byte, loc *time.Location) (AuditEntry, bool) {
-	r := csv.NewReader(bytes.NewReader(bytes.TrimRight(raw, "\r\n")))
+func (s *AuditScanner) parsePerconaCSV(raw []byte, loc *time.Location) (AuditEntry, bool) {
+	// FieldsPerRecord checks only after encoding/csv has allocated the
+	// entire record. Bound field count before decoding comma-heavy input.
+	quoted, fields := false, 1
+	for _, b := range raw {
+		switch b {
+		case '"':
+			quoted = !quoted
+		case ',':
+			if !quoted {
+				fields++
+				if fields > 12 {
+					return AuditEntry{}, false
+				}
+			}
+		}
+	}
+	// Reuse the 4 KiB input buffer between records. Release the backing
+	// record after decoding so an unusually large query is not retained.
+	s.csvBuffer.Reset(bytes.NewReader(bytes.TrimRight(raw, "\r\n")))
+	defer s.csvBuffer.Reset(nil)
+	r := csv.NewReader(&s.csvBuffer)
 	r.FieldsPerRecord = -1
 	f, err := r.Read()
 	if err != nil || len(f) < 4 || f[0] == "" {
@@ -101,10 +121,12 @@ func parsePerconaCSV(raw []byte, loc *time.Location) (AuditEntry, bool) {
 		return n
 	}
 	switch {
-	case len(f) == 4: // Shutdown with a server ID only.
+	// A query cut off after connection_id or status can also have
+	// four or six complete fields. Only lifecycle events use short rows.
+	case len(f) == 4 && (f[0] == "Shutdown" || f[0] == "NoAudit"):
 		e.ServerID = new(int64)
 		*e.ServerID = number(f[3], 64)
-	case len(f) == 6:
+	case len(f) == 6 && (f[0] == "Audit" || f[0] == "NoAudit"):
 		e.ServerVersion, e.Object, e.OSVersion = f[3], f[4], f[5]
 	case len(f) != 12:
 		return AuditEntry{}, false

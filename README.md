@@ -74,6 +74,8 @@ Only remove closed logs. A writer can append between the final file check and de
 
 Empty or banner-only inputs are skipped and never overwrite existing outputs.
 
+When rebuilding a complete archive from the same or an extended source, the converter refuses to replace it if the new conversion skips records or repairs invalid characters. Choose a different `--out` directory to inspect the partial result. Use `--force` only if you intend to replace the archive.
+
 By default an output mirrors the file now at its source path, so when numbered rotation renames logs, the outputs follow. With `--keep-replaced`, `--remove-source` or stdin, an output whose source no longer starts with the bytes it was converted from is first preserved under a name that includes that source's digest, such as `error.log.1.0123456789ab.mysql_error.parquet`. Outputs written with `--remove-source` or from stdin are preserved this way on later runs whatever their flags. If the archive path already exists, conversion stops unless it holds an identical copy. Globs like `*.mysql_error.parquet` include the preserved files. When querying outputs from different versions together, use DuckDB's `union_by_name=true`. Invalid UTF-8 bytes are replaced with U+FFFD.
 
 ## Go library

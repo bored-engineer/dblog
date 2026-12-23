@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -130,6 +131,71 @@ func TestRemovalRebuildsDamagedPages(t *testing.T) {
 		t.Fatal(got)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+}
+
+func TestArchiveRejectsPartialRebuild(t *testing.T) {
+	for name, tail := range map[string]string{"skipped": "broken\n", "repaired": "{\"msg\":\"bad\xff\",\"err_code\":1}\n"} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "error.json.1")
+			const first = "{\"msg\":\"first\",\"err_code\":1}\n"
+			writeFile(t, path, first)
+			convertOK(t, path, options{format: "auto", removeSource: true})
+			writeFile(t, path, first+tail)
+			o := options{format: "auto", skipInvalid: true, removeSource: true}
+			if err := run([]string{path}, o, io.Discard); err == nil || !strings.Contains(err.Error(), "complete archive") {
+				t.Fatalf("got %v", err)
+			}
+			verifyFooter(t, path+outputSuffix("json"), []byte(first))
+			o.force = true
+			convertOK(t, path, o)
+			verifyFooter(t, path+outputSuffix("json"), []byte(first+tail))
+			if _, err := os.Stat(path); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestTemporaryReplacementSurvivesCleanup(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "error.log.1")
+	writeFile(t, path, errorLine)
+	var replaced string
+	beforePublish = func(tmp, dst string) {
+		replaced = tmp
+		if err := os.Rename(tmp, tmp+".moved"); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, tmp, "someone else")
+	}
+	defer func() { beforePublish = nil }()
+	if err := run([]string{path}, options{format: "auto", removeSource: true}, io.Discard); err == nil {
+		t.Fatal("accepted replacement")
+	}
+	if b, err := os.ReadFile(replaced); err != nil || string(b) != "someone else" {
+		t.Fatal("removed replacement", err)
+	}
+}
+
+func TestCancelAfterPublication(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "error.log.1")
+	writeFile(t, path, errorLine)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	link = func(src, dst string) error {
+		err := os.Link(src, dst)
+		cancel()
+		return err
+	}
+	defer func() { link = os.Link }()
+	err := run([]string{path}, options{ctx: ctx, format: "auto", removeSource: true}, io.Discard)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	verifyFooter(t, path+outputSuffix("error"), []byte(errorLine))
+	if _, err := os.Stat(path); err != nil {
 		t.Fatal(err)
 	}
 }
