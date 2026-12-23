@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 )
 
 const detectWindow = 64 * 1024
@@ -20,12 +21,15 @@ func NormalizeNewlines(r io.Reader) io.Reader {
 	return &crlfReader{r: bufio.NewReaderSize(r, detectWindow)}
 }
 
-func isCRLF(r *bufio.Reader) bool {
+func isCRLF(r *bufio.Reader) (bool, error) {
 	found := false
 	for off := 0; off < detectWindow; {
 		// Peeking one byte past the buffered data performs a single fill.
 		if r.Buffered() <= off {
 			if _, err := r.Peek(off + 1); err != nil {
+				if err != io.EOF {
+					return false, err
+				}
 				break
 			}
 		}
@@ -35,12 +39,12 @@ func isCRLF(r *bufio.Reader) bool {
 				continue
 			}
 			if off == 0 || data[off-1] != '\r' {
-				return false
+				return false, nil
 			}
 			found = true
 		}
 	}
-	return found
+	return found, nil
 }
 
 type crlfReader struct {
@@ -52,7 +56,11 @@ type crlfReader struct {
 func (c *crlfReader) Read(p []byte) (int, error) {
 	if !c.checked {
 		c.checked = true
-		c.crlf = isCRLF(c.r)
+		var err error
+		c.crlf, err = isCRLF(c.r)
+		if err != nil {
+			return 0, err
+		}
 	}
 	if !c.crlf {
 		return c.r.Read(p)
@@ -66,7 +74,9 @@ func (c *crlfReader) Read(p []byte) (int, error) {
 					if p[i+1] == '\n' {
 						continue
 					}
-				} else if next, perr := c.r.Peek(1); perr == nil && next[0] == '\n' {
+				} else if next, perr := c.r.Peek(1); perr != nil && perr != io.EOF {
+					return w, perr
+				} else if perr == nil && next[0] == '\n' {
 					continue
 				}
 			}
@@ -95,6 +105,8 @@ var ErrRecordTooLong = errors.New("CSV record exceeds maximum size")
 type Reader struct {
 	// MaxRecordSize limits the total bytes buffered for a single record when > 0.
 	MaxRecordSize int
+	// MaxFields bounds the slice allocation even for a record of empty fields.
+	MaxFields int
 	// KeepRecord buffers the raw bytes of each record so Rewind can be used.
 	KeepRecord bool
 	r          source
@@ -140,6 +152,9 @@ func (r *Reader) Read() ([]string, error) {
 	var record []string
 	recBytes := 0
 	for {
+		if r.MaxFields > 0 && len(record) == r.MaxFields {
+			return nil, fmt.Errorf("line %d: %w (%d fields allowed)", r.start, ErrRecordTooLong, r.MaxFields)
+		}
 		remaining := 0
 		if r.MaxRecordSize > 0 {
 			remaining = r.MaxRecordSize - recBytes
@@ -250,8 +265,9 @@ func (r *Reader) readField(limit int) (value string, end bool, err error) {
 }
 
 // Split parses s as a single record. It fails if s holds more than one.
-func Split(s string) ([]string, error) {
-	r := NewReader(bytes.NewReader([]byte(s)))
+func Split(s string, maxFields int) ([]string, error) {
+	r := NewReader(strings.NewReader(s))
+	r.MaxFields = maxFields
 	record, err := r.Read()
 	if err != nil {
 		return nil, err

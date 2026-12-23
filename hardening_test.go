@@ -1,6 +1,7 @@
 package pglog
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -135,4 +136,26 @@ func TestEpochPrefixErrors(t *testing.T) {
 			t.Errorf("%q: %+v skipped=%d %v", in, entries, s.Skipped(), err)
 		}
 	}
+}
+
+func TestProbeErrors(t *testing.T) {
+	// A single read error followed by EOF must survive buffered lookahead.
+	for _, input := range []string{"x", "2026-07-18 03:10:56 UTC [1] LOG:  hi\r\n"} {
+		r := io.MultiReader(strings.NewReader(input), &onceError{})
+		s := NewTextScanner(r)
+		s.SkipInvalid = true
+		if _, err := collect(s); !errors.Is(err, io.ErrUnexpectedEOF) {
+			t.Errorf("input %q: %v", input, err)
+		}
+	}
+}
+
+type onceError struct{ done bool }
+
+func (r *onceError) Read([]byte) (int, error) {
+	if r.done {
+		return 0, io.EOF
+	}
+	r.done = true
+	return 0, io.ErrUnexpectedEOF
 }

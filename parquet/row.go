@@ -391,10 +391,10 @@ func attachParsed(r *Row, e pglog.Entry, keepMessage bool) {
 			if c.GSS {
 				auth := c.GSSAuthenticated
 				enc := c.GSSEncrypted
-				del := c.GSSDelegated
+
 				cr.GSSAuthenticated = &auth
 				cr.GSSEncrypted = &enc
-				cr.GSSDelegated = &del
+				cr.GSSDelegated = c.GSSDelegated
 			}
 		}
 		if c.HBALine > 0 {

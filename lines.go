@@ -2,48 +2,66 @@ package pglog
 
 import (
 	"bufio"
+	"errors"
 	"io"
 )
 
-// lineReader reads physical lines of at most maxRecord bytes.
-type lineReader struct {
-	r   *bufio.Reader
-	buf []byte
-}
+const maxRetainedLine = 1 << 20
 
-// next returns the next line without its line ending. It returns
-// errLineTooLong, having read past the line, if the line is too long.
-func (l *lineReader) next() (string, error) {
-	l.buf = l.buf[:0]
-	if cap(l.buf) > maxRetainedLine {
-		l.buf = nil
-	}
-	for {
-		chunk, err := l.r.ReadSlice('\n')
-		l.buf = append(l.buf, chunk...)
-		if len(l.buf) > maxRecord+2 {
-			if err == bufio.ErrBufferFull {
-				if err := discardLine(l.r); err != nil {
-					return "", err
-				}
-			}
-			return "", errLineTooLong
+var errLineTooLong = errors.New("line exceeds maximum size")
+
+// readLine consumes one physical line. On overflow it still returns the
+// beginning so the caller can identify the affected entry. Text logs have
+// already gone through newline detection and may contain literal CR bytes.
+func readLine(r *bufio.Reader, buf *[]byte, stripCR bool) ([]byte, error) {
+	line := (*buf)[:0]
+	defer func() {
+		if cap(line) > maxRetainedLine {
+			*buf = nil
+		} else {
+			*buf = line[:0]
 		}
+	}()
+	for {
+		chunk, err := r.ReadSlice('\n')
+		if err != nil && err != io.EOF && err != bufio.ErrBufferFull {
+			return nil, err
+		}
+		line = append(line, chunk...)
 		switch err {
 		case bufio.ErrBufferFull:
-			continue
+			if len(line) <= maxRecord+1 {
+				continue
+			}
+			if err := discardLine(r); err != nil {
+				return nil, err
+			}
 		case io.EOF:
-			if len(l.buf) == 0 {
-				return "", io.EOF
+			if len(line) == 0 {
+				return nil, io.EOF
 			}
 		case nil:
-			l.buf = l.buf[:len(l.buf)-1]
-			if n := len(l.buf); n > 0 && l.buf[n-1] == '\r' {
-				l.buf = l.buf[:n-1]
+			line = line[:len(line)-1]
+			if stripCR && len(line) > 0 && line[len(line)-1] == '\r' {
+				line = line[:len(line)-1]
 			}
-		default:
-			return "", err
 		}
-		return string(l.buf), nil
+		if len(line) > maxRecord {
+			return line[:maxRecord], errLineTooLong
+		}
+		return line, nil
+	}
+}
+
+func discardLine(r *bufio.Reader) error {
+	for {
+		_, err := r.ReadSlice('\n')
+		if err == bufio.ErrBufferFull {
+			continue
+		}
+		if err == io.EOF {
+			return nil
+		}
+		return err
 	}
 }

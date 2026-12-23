@@ -2,7 +2,6 @@ package pglog
 
 import (
 	"bufio"
-	"errors"
 	"fmt"
 	"io"
 	"strconv"
@@ -43,12 +42,13 @@ type TextScanner struct {
 	Location *time.Location
 	// SkipInvalid skips and counts lines whose timestamp is invalid or that
 	// exceed the size limit, and their continuations, instead of stopping.
-	SkipInvalid            bool
-	prefix                 *compiledPrefix
-	pendingLine, startLine int64
-	reader                 *bufio.Reader
-	lineBuf                []byte
-	pending                *Entry
+	SkipInvalid                      bool
+	prefix                           *compiledPrefix
+	pendingLine, startLine           int64
+	pendingPhysical, currentPhysical int64
+	reader                           *bufio.Reader
+	lineBuf                          []byte
+	pending                          *Entry
 	// field receives buffered continuations, or is nil if none are expected.
 	field    *string
 	buf      strings.Builder
@@ -56,11 +56,9 @@ type TextScanner struct {
 	entry    Entry
 	err      error
 	eof      bool
-	// lineDone reports whether the last chunk read ended its line.
-	lineDone bool
 	line     int64
 	skipped  int64
-	// physical maps line numbers for errors when the input is itself derived
+	// physical maps line numbers in input order when the input is itself derived
 	// from another file.
 	physical func(int64) int64
 	// mismatched counts skipped lines that look like PostgreSQL records.
@@ -79,7 +77,6 @@ func NewTextScanner(r io.Reader) *TextScanner {
 // Reset discards buffered data and starts reading from r.
 func (s *TextScanner) Reset(r io.Reader) {
 	s.reader = bufio.NewReaderSize(pgcsv.NormalizeNewlines(stripBOM(r)), 64*1024)
-	s.trimLineBuf()
 	s.lineBuf = s.lineBuf[:0]
 	s.pending = nil
 	s.field = nil
@@ -90,6 +87,7 @@ func (s *TextScanner) Reset(r io.Reader) {
 	s.eof = false
 	s.line = 0
 	s.pendingLine = 0
+	s.pendingPhysical, s.currentPhysical = 0, 0
 	s.startLine = 0
 	s.skipped = 0
 	s.mismatched = 0
@@ -122,35 +120,39 @@ func (s *TextScanner) Scan() bool {
 	}
 
 	for !s.eof {
-		line, err := s.readLine()
-		if err == errLineTooLong {
+		raw, err := readLine(s.reader, &s.lineBuf, false)
+		if err == nil || err == errLineTooLong {
 			s.line++
-			// The line is not kept, but the entry before it is complete.
-			if s.SkipInvalid {
+			s.currentPhysical = s.at(s.line)
+		}
+		if err == errLineTooLong {
+			// An oversized continuation invalidates the whole entry.
+			if len(raw) > 0 && raw[0] == '\t' && s.field != nil {
+				s.dropPending()
+			} else if s.SkipInvalid {
 				s.skipped++
-				if err = s.discardLine(); err == nil {
-					if s.emitPending() {
-						return true
-					}
-					continue
+				if s.emitPending() {
+					return true
 				}
-			} else {
-				s.err = fmt.Errorf("line %d: %w", s.at(s.line), err)
-				break
 			}
+			if s.SkipInvalid {
+				continue
+			}
+			s.err = fmt.Errorf("line %d: %w", s.currentPhysical, err)
+			break
 		}
 		if err != nil {
 			s.eof = true
 			if err != io.EOF {
-				s.err = fmt.Errorf("failed to scan text log after line %d: %w", s.at(s.line), err)
+				s.err = fmt.Errorf("failed to scan text log after line %d: %w", s.currentPhysical, err)
 				s.pending = nil
 				s.flush()
 				return false
 			}
 			break
 		}
-		s.line++
 
+		line := string(raw)
 		var entry *Entry
 		entry, err = parseTextOrInterleaved(line, s.prefix, s.Location)
 		if err != nil {
@@ -162,7 +164,7 @@ func (s *TextScanner) Scan() bool {
 				}
 				continue
 			}
-			s.err = fmt.Errorf("line %d: %w", s.at(s.line), err)
+			s.err = fmt.Errorf("line %d: %w", s.currentPhysical, err)
 			break
 		}
 		if entry != nil {
@@ -179,8 +181,9 @@ func (s *TextScanner) Scan() bool {
 				continue
 			}
 			prev := s.pending
-			s.startLine = s.pendingLine
+			s.startLine = s.pendingPhysical
 			s.pendingLine = s.line
+			s.pendingPhysical = s.currentPhysical
 			s.flush()
 			s.pending = entry
 			s.recBytes = len(line)
@@ -199,7 +202,7 @@ func (s *TextScanner) Scan() bool {
 					s.dropPending()
 					continue
 				}
-				s.err = fmt.Errorf("line %d: text log entry starting at line %d exceeds maximum size", s.at(s.line), s.at(s.pendingLine))
+				s.err = fmt.Errorf("line %d: text log entry starting at line %d exceeds maximum size", s.currentPhysical, s.pendingPhysical)
 				s.pending = nil
 				s.flush()
 				return false
@@ -229,7 +232,7 @@ func (s *TextScanner) emitPending() bool {
 	}
 	s.flush()
 	finishTextEntry(s.pending)
-	s.startLine = s.pendingLine
+	s.startLine = s.pendingPhysical
 	s.entry = *s.pending
 	s.pending = nil
 	return true
@@ -299,76 +302,6 @@ func looksLikeRecord(line string) bool {
 	return ok
 }
 
-const maxRetainedLine = 1 << 20
-
-var errLineTooLong = errors.New("line exceeds maximum size")
-
-// discardLine reads past the rest of a line that readLine gave up on.
-func (s *TextScanner) discardLine() error {
-	if s.lineDone {
-		return nil
-	}
-	return discardLine(s.reader)
-}
-
-func discardLine(r *bufio.Reader) error {
-	for {
-		_, err := r.ReadSlice('\n')
-		if err == bufio.ErrBufferFull {
-			continue
-		}
-		if err == io.EOF {
-			return nil
-		}
-		return err
-	}
-}
-
-func (s *TextScanner) readLine() (string, error) {
-	s.lineBuf = s.lineBuf[:0]
-	for {
-		chunk, err := s.reader.ReadSlice('\n')
-		s.lineDone = err == nil
-		if len(s.lineBuf)+len(chunk) > maxRecord+1 {
-			s.trimLineBuf()
-			return "", errLineTooLong
-		}
-		s.lineBuf = append(s.lineBuf, chunk...)
-		switch err {
-		case bufio.ErrBufferFull:
-			continue
-		case nil:
-			line := s.lineBuf[:len(s.lineBuf)-1]
-			if len(line) > maxRecord {
-				s.trimLineBuf()
-				return "", errLineTooLong
-			}
-			out := string(line)
-			s.trimLineBuf()
-			return out, nil
-		case io.EOF:
-			if len(s.lineBuf) == 0 {
-				return "", io.EOF
-			}
-			if len(s.lineBuf) > maxRecord {
-				s.trimLineBuf()
-				return "", errLineTooLong
-			}
-			out := string(s.lineBuf)
-			s.trimLineBuf()
-			return out, nil
-		default:
-			return "", err
-		}
-	}
-}
-
-func (s *TextScanner) trimLineBuf() {
-	if cap(s.lineBuf) > maxRetainedLine {
-		s.lineBuf = nil
-	}
-}
-
 func (s *TextScanner) startField(field *string, value string) {
 	s.flush()
 	s.field = field
@@ -404,7 +337,7 @@ func (s *TextScanner) fold(aux *Entry, lineLen int) (bool, error) {
 		field = &p.Backtrace
 	case "LOCATION":
 		if s.recBytes+1+lineLen > maxRecord {
-			return false, fmt.Errorf("line %d: text log entry starting at line %d exceeds maximum size", s.at(s.line), s.at(s.pendingLine))
+			return false, fmt.Errorf("line %d: text log entry starting at line %d exceeds maximum size", s.currentPhysical, s.pendingPhysical)
 		}
 		s.recBytes += 1 + lineLen
 		s.flush()
@@ -414,10 +347,17 @@ func (s *TextScanner) fold(aux *Entry, lineLen int) (bool, error) {
 		return false, nil
 	}
 	if s.recBytes+1+lineLen > maxRecord {
-		return false, fmt.Errorf("line %d: text log entry starting at line %d exceeds maximum size", s.at(s.line), s.at(s.pendingLine))
+		return false, fmt.Errorf("line %d: text log entry starting at line %d exceeds maximum size", s.currentPhysical, s.pendingPhysical)
 	}
 	s.recBytes += 1 + lineLen
-	// Flush first so a repeated field sees its own buffered value.
+	// Append repeated labels directly to avoid copying the full field each time.
+	if s.field == field {
+		if s.buf.Len() != 0 {
+			s.buf.WriteByte('\n')
+		}
+		s.buf.WriteString(aux.Message)
+		return true, nil
+	}
 	s.flush()
 	value := aux.Message
 	if *field != "" {

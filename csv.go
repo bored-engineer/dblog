@@ -72,6 +72,9 @@ func NewCSVScanner(r io.Reader) *CSVScanner {
 func (s *CSVScanner) Reset(r io.Reader) {
 	s.reader = pgcsv.NewReader(pgcsv.NormalizeNewlines(stripBOM(r)))
 	s.reader.MaxRecordSize = maxRecord
+	// Leave room for future csvlog columns without allocating a string per
+	// separator in arbitrary input.
+	s.reader.MaxFields = 128
 	s.entry = Entry{}
 	s.err = nil
 	s.skipped = 0

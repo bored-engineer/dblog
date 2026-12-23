@@ -44,7 +44,7 @@ func TestParseEvents(t *testing.T) {
 			ErrorSeverity: "LOG",
 			Message:       "replication connection authorized: user=repl GSS (authenticated=yes, encrypted=yes, delegated_credentials=no, principal=repl@EXAMPLE.COM)",
 		})
-		if !ok || e.Event != "replication_authorized" || e.User != "repl" || !e.GSS || !e.GSSAuthenticated || !e.GSSEncrypted || e.GSSDelegated || e.GSSPrincipal != "repl@EXAMPLE.COM" {
+		if !ok || e.Event != "replication_authorized" || e.User != "repl" || !e.GSS || !e.GSSAuthenticated || !e.GSSEncrypted || e.GSSDelegated == nil || *e.GSSDelegated || e.GSSPrincipal != "repl@EXAMPLE.COM" {
 			t.Fatalf("%+v", e)
 		}
 	})
@@ -133,4 +133,23 @@ func FuzzParse(f *testing.F) {
 			t.Fatalf("empty event: %+v", e)
 		}
 	})
+}
+
+func TestConnectionSuffixes(t *testing.T) {
+	const prefix = "connection authorized: user=u database=db application_name="
+	for _, app := range []string{"client SSL enabled (fake)", "client GSS (test)"} {
+		e, ok := Parse(pglog.Entry{Message: prefix + app})
+		if !ok || e.ApplicationName != app || e.SSL || e.GSS {
+			t.Errorf("%+v", e)
+		}
+	}
+	e, ok := Parse(pglog.Entry{Message: prefix + "app GSS (authenticated=yes, encrypted=no, principal=last, first)"})
+	if !ok || !e.GSS || e.GSSDelegated != nil || e.GSSPrincipal != "last, first" {
+		t.Errorf("%+v", e)
+	}
+	for _, msg := range []string{"connection ready: fork=1 ms, other=2 ms", "connection ready: fork=1 ms, fork=2 ms", "connection ready: fork=1 ms, authentication=x ms"} {
+		if _, ok := Parse(pglog.Entry{Message: msg}); ok {
+			t.Errorf("partial parse of %q", msg)
+		}
+	}
 }

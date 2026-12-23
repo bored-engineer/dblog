@@ -88,3 +88,39 @@ func TestSyslogScannerErrors(t *testing.T) {
 		t.Errorf("entries=%+v err=%v", entries, err)
 	}
 }
+
+func TestSyslogDropsDamagedGroup(t *testing.T) {
+	old := maxRecord
+	maxRecord = 160
+	defer func() { maxRecord = old }()
+	const head = "Jul 18 03:10:56 db1 postgres[8]: "
+	const first = head + "[1-1] 2026-07-18 03:10:56 UTC [8] LOG:  statement: SELECT 1\n"
+	const good = head + "[2-1] 2026-07-18 03:10:57 UTC [8] LOG:  next\n"
+	for _, middle := range []string{
+		head + "[1-3] tail\n",
+		head + "[1-2] " + strings.Repeat("x", 180) + "\n",
+		head + "[1-2] " + strings.Repeat("x", 115) + "\n",
+	} {
+		in := first + middle + good
+		s := NewSyslogScanner(strings.NewReader(in))
+		if _, err := collect(s); err == nil {
+			t.Errorf("accepted damaged group %q", middle)
+		}
+		s.Reset(strings.NewReader(in))
+		s.SkipInvalid = true
+		got, err := collect(s)
+		if err != nil || len(got) != 1 || got[0].Message != "next" || s.Line() != 3 || s.Skipped() != 2 {
+			t.Errorf("got %+v, skipped %d, err %v", got, s.Skipped(), err)
+		}
+	}
+}
+
+func TestSyslogSkippedLineMarks(t *testing.T) {
+	const head = "Jul 18 03:10:56 db1 postgres[8]: "
+	in := strings.Repeat(head+"[1] noise\n", 5000) + head + "[2] 2026-07-18 03:10:57 UTC [8] LOG:  good\n"
+	s := NewSyslogScanner(strings.NewReader(in))
+	got, err := collect(s)
+	if err != nil || len(got) != 1 || s.Line() != 5001 || s.Skipped() != 5000 || len(s.src.marks) > 1 {
+		t.Fatalf("line %d marks %d skipped %d err %v", s.Line(), len(s.src.marks), s.Skipped(), err)
+	}
+}

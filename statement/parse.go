@@ -4,12 +4,12 @@
 package statement
 
 import (
-	"math"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/bored-engineer/pglog"
+	"github.com/bored-engineer/pglog/internal/pgtime"
 )
 
 // Statement and duration event kinds.
@@ -83,7 +83,7 @@ func Parse(pg pglog.Entry) (Entry, bool) {
 	msg := pg.Message
 	if rest, ok := strings.CutPrefix(msg, "duration: "); ok {
 		if msStr, ok := strings.CutSuffix(rest, " ms"); ok {
-			if dur, ok := parseMillis(msStr); ok {
+			if dur, ok := pgtime.Milliseconds(msStr); ok {
 				e.Kind = KindDuration
 				e.Duration = &dur
 				return e, true
@@ -96,7 +96,7 @@ func Parse(pg pglog.Entry) (Entry, bool) {
 		if strings.HasPrefix(after, "plan:\n") {
 			return Entry{}, false
 		}
-		dur, ok := parseMillis(msStr)
+		dur, ok := pgtime.Milliseconds(msStr)
 		if !ok {
 			return Entry{}, false
 		}
@@ -189,21 +189,6 @@ func splitTarget(target string) (stmt, portal string) {
 		return s, p
 	}
 	return target, ""
-}
-
-func parseMillis(s string) (time.Duration, bool) {
-	if s == "" || strings.Trim(s, "0123456789.") != "" {
-		return 0, false
-	}
-	v, err := strconv.ParseFloat(s, 64)
-	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
-		return 0, false
-	}
-	ns := v * float64(time.Millisecond)
-	if ns > float64(math.MaxInt64) {
-		return 0, false
-	}
-	return time.Duration(math.Round(ns)), true
 }
 
 func parseParameters(s string) ([]Parameter, bool) {

@@ -117,7 +117,7 @@ func TestOversizedTextLines(t *testing.T) {
 	for _, tc := range []struct {
 		log     string
 		skipped int64
-	}{{grow, 4}, {fold, 2}} {
+	}{{grow, 4}, {fold, 2}, {head + "a\n\t" + strings.Repeat("z", 300) + "\n", 2}} {
 		s.Reset(strings.NewReader(tc.log + head + "b\n"))
 		if entries, err := collect(s); err != nil || len(entries) != 1 || entries[0].Message != "b" || s.Skipped() != tc.skipped {
 			t.Errorf("entries=%+v skipped=%d err=%v", entries, s.Skipped(), err)

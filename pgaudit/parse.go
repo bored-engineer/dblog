@@ -65,7 +65,7 @@ func Parse(pg pglog.Entry) (Entry, bool) {
 	}
 	// pgAudit quotes a field only when it holds a comma, quote, line feed
 	// or carriage return; quoted fields keep their carriage returns.
-	fields, err := pgcsv.Split(payload)
+	fields, err := pgcsv.Split(payload, 10)
 	if err != nil || (len(fields) != 9 && len(fields) != 10) || fields[3] == "" || fields[4] == "" {
 		return Entry{}, false
 	}

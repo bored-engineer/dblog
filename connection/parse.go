@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/bored-engineer/pglog"
+	"github.com/bored-engineer/pglog/internal/pgtime"
 )
 
 // Connection lifecycle event types.
@@ -57,7 +58,7 @@ type Entry struct {
 	GSS              bool
 	GSSAuthenticated bool
 	GSSEncrypted     bool
-	GSSDelegated     bool
+	GSSDelegated     *bool // nil when the server omitted delegated_credentials
 	GSSPrincipal     string
 	SessionTime      *time.Duration
 	SetupTotal       *time.Duration
@@ -196,11 +197,21 @@ func parseAuthenticated(e Entry, rest string) (Entry, bool) {
 				e.HBALine = int32(n)
 			}
 		}
+		if e.HBALine == 0 {
+			return Entry{}, false
+		}
 	} else {
 		e.AuthMethod = after
 	}
 	return e, e.AuthMethod != ""
 }
+
+// Match the full suffixes written by PerformAuthentication in postinit.c.
+// PostgreSQL 13, for example, does not include delegated_credentials.
+var (
+	sslRE = regexp.MustCompile(`^protocol=([^, ]+), cipher=([^, ]+), bits=([0-9]+)\)$`)
+	gssRE = regexp.MustCompile(`(?s)^authenticated=(yes|no), encrypted=(yes|no)(?:, delegated_credentials=(yes|no))?(?:, principal=(.*))?\)$`)
+)
 
 func parseAuthorized(e Entry, rest string) (Entry, bool) {
 	if !strings.HasPrefix(rest, "user=") {
@@ -208,44 +219,27 @@ func parseAuthorized(e Entry, rest string) (Entry, bool) {
 	}
 	// Strip optional trailing GSS (...) and SSL enabled (...) suffixes first,
 	// since application_name may contain spaces.
-	if before, gssBody, ok := lastCut(rest, " GSS ("); ok && strings.HasSuffix(gssBody, ")") {
-		rest = before
-		e.GSS = true
-		for _, part := range strings.Split(gssBody[:len(gssBody)-1], ", ") {
-			k, v, ok := strings.Cut(part, "=")
-			if !ok {
-				continue
+	if before, body, ok := lastCut(rest, " GSS ("); ok {
+		if m := gssRE.FindStringSubmatch(body); m != nil {
+			rest = before
+			e.GSS = true
+			e.GSSAuthenticated = m[1] == "yes"
+			e.GSSEncrypted = m[2] == "yes"
+			if m[3] != "" {
+				e.GSSDelegated = new(m[3] == "yes")
 			}
-			switch k {
-			case "authenticated":
-				e.GSSAuthenticated = v == "yes"
-			case "encrypted":
-				e.GSSEncrypted = v == "yes"
-			case "delegated_credentials":
-				e.GSSDelegated = v == "yes"
-			case "principal":
-				e.GSSPrincipal = v
-			}
+			e.GSSPrincipal = m[4]
 		}
 	}
-	if before, sslBody, ok := lastCut(rest, " SSL enabled ("); ok && strings.HasSuffix(sslBody, ")") {
-		rest = before
-		e.SSL = true
-		for _, part := range strings.Split(sslBody[:len(sslBody)-1], ", ") {
-			k, v, ok := strings.Cut(part, "=")
-			if !ok {
-				continue
+	if before, body, ok := lastCut(rest, " SSL enabled ("); ok {
+		if m := sslRE.FindStringSubmatch(body); m != nil {
+			bits, err := strconv.ParseUint(m[3], 10, 16)
+			if err != nil {
+				return Entry{}, false
 			}
-			switch k {
-			case "protocol":
-				e.SSLProtocol = v
-			case "cipher":
-				e.SSLCipher = v
-			case "bits":
-				if n, err := strconv.ParseUint(v, 10, 16); err == nil {
-					e.SSLBits = uint16(n)
-				}
-			}
+			rest = before
+			e.SSL = true
+			e.SSLProtocol, e.SSLCipher, e.SSLBits = m[1], m[2], uint16(bits)
 		}
 	}
 	if before, app, ok := lastCut(rest, " application_name="); ok {
@@ -266,33 +260,31 @@ func parseAuthorized(e Entry, rest string) (Entry, bool) {
 
 func parseReady(e Entry, rest string) (Entry, bool) {
 	e.Event = EventReady
-	parsed := 0
-	for _, part := range strings.Split(rest, ", ") {
+	for part := range strings.SplitSeq(rest, ", ") {
 		k, v, ok := strings.Cut(part, "=")
 		if !ok {
-			continue
+			return Entry{}, false
 		}
-		msStr, ok := strings.CutSuffix(v, " ms")
+		ms, ok := strings.CutSuffix(v, " ms")
 		if !ok {
-			continue
+			return Entry{}, false
 		}
-		dur, ok := parseMillis(msStr)
+		d, ok := pgtime.Milliseconds(ms)
 		if !ok {
-			continue
+			return Entry{}, false
 		}
-		switch k {
-		case "setup total":
-			e.SetupTotal = &dur
-			parsed++
-		case "fork":
-			e.ForkTime = &dur
-			parsed++
-		case "authentication":
-			e.AuthTime = &dur
-			parsed++
+		switch {
+		case k == "setup total" && e.SetupTotal == nil:
+			e.SetupTotal = &d
+		case k == "fork" && e.ForkTime == nil:
+			e.ForkTime = &d
+		case k == "authentication" && e.AuthTime == nil:
+			e.AuthTime = &d
+		default:
+			return Entry{}, false
 		}
 	}
-	return e, parsed > 0
+	return e, true
 }
 
 func parseDisconnection(e Entry, rest string) (Entry, bool) {
@@ -325,7 +317,7 @@ func parseDisconnection(e Entry, rest string) (Entry, bool) {
 }
 
 func parseSessionTime(s string) (time.Duration, bool) {
-	parts := strings.Split(s, ":")
+	parts := strings.SplitN(s, ":", 4)
 	if len(parts) != 3 {
 		return 0, false
 	}
@@ -342,19 +334,4 @@ func parseSessionTime(s string) (time.Duration, bool) {
 		return 0, false
 	}
 	return time.Duration(h)*time.Hour + time.Duration(m)*time.Minute + time.Duration(sec)*time.Second + time.Duration(ms)*time.Millisecond, true
-}
-
-func parseMillis(s string) (time.Duration, bool) {
-	if s == "" || strings.Trim(s, "0123456789.") != "" {
-		return 0, false
-	}
-	v, err := strconv.ParseFloat(s, 64)
-	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
-		return 0, false
-	}
-	ns := v * float64(time.Millisecond)
-	if ns > float64(math.MaxInt64) {
-		return 0, false
-	}
-	return time.Duration(math.Round(ns)), true
 }

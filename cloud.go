@@ -58,7 +58,7 @@ func NewCloudScannerWithPrefix(r io.Reader, prefix string) (*CloudScanner, error
 // Reset discards buffered data and starts reading from r.
 func (s *CloudScanner) Reset(r io.Reader) {
 	s.json.Reset(r)
-	s.json.array = true
+	s.json.envelope = cloudStart
 	s.entry = Entry{}
 	s.line, s.skipped, s.mismatched = 0, 0, 0
 	s.err = nil
@@ -232,14 +232,17 @@ func parsePrefixed(line string, prefix *compiledPrefix, loc *time.Location) (*En
 // differ in whether they keep the tab that starts a continuation line. It
 // returns nil if the text does not start with a known prefix.
 func parseTextPayload(text string, prefix *compiledPrefix, loc *time.Location) (*Entry, error) {
-	lines := strings.Split(strings.TrimRight(text, "\r\n"), "\n")
-	e, err := parseTextOrInterleaved(lines[0], prefix, loc)
+	first, rest, _ := strings.Cut(strings.TrimRight(text, "\r\n"), "\n")
+	e, err := parseTextOrInterleaved(strings.TrimSuffix(first, "\r"), prefix, loc)
 	if e == nil || err != nil {
 		return nil, err
 	}
 	s := TextScanner{pending: e}
 	s.startField(&e.Message, e.Message)
-	for _, line := range lines[1:] {
+	for rest != "" {
+		var line string
+		line, rest, _ = strings.Cut(rest, "\n")
+		line = strings.TrimSuffix(line, "\r")
 		aux, err := parsePrefixed(line, prefix, loc)
 		if err == nil && aux != nil {
 			if ok, err := s.fold(aux, len(line)); err != nil {

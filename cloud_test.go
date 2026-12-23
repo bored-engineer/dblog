@@ -113,3 +113,17 @@ func TestCloudScannerInterleavedCurl(t *testing.T) {
 		t.Errorf("got %+v", entries[0])
 	}
 }
+
+func TestCloudArrayFraming(t *testing.T) {
+	for _, in := range []string{"[" + cnpgRecord, "[" + cnpgRecord + ",]", "[" + cnpgRecord + cnpgRecord + "]", "[," + cnpgRecord + "]", "[]]", "[[" + cnpgRecord + "]]"} {
+		s := NewCloudScanner(strings.NewReader(in))
+		if _, err := collect(s); err == nil {
+			t.Errorf("accepted invalid array %q", in)
+		}
+		s.Reset(strings.NewReader(in))
+		s.SkipInvalid = true
+		if _, err := collect(s); err != nil || s.Skipped() == 0 {
+			t.Errorf("skipped %d err %v", s.Skipped(), err)
+		}
+	}
+}

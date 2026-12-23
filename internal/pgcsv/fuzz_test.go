@@ -54,7 +54,7 @@ func FuzzNormalizeNewlines(f *testing.F) {
 			t.Fatal(err)
 		}
 		want := in
-		if isCRLF(bufio.NewReaderSize(strings.NewReader(in), detectWindow)) {
+		if crlf, _ := isCRLF(bufio.NewReaderSize(strings.NewReader(in), detectWindow)); crlf {
 			want = strings.ReplaceAll(in, "\r\n", "\n")
 		}
 		if string(b) != want {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -24,7 +25,6 @@ type SyslogScanner struct {
 	SkipInvalid bool
 	text        *TextScanner
 	src         *syslogReader
-	line        int64
 }
 
 var _ Scanner = (*SyslogScanner)(nil)
@@ -52,25 +52,19 @@ func NewSyslogScannerWithPrefix(r io.Reader, prefix string) (*SyslogScanner, err
 // Reset discards buffered data and starts reading from r.
 func (s *SyslogScanner) Reset(r io.Reader) {
 	s.src = &syslogReader{
-		lines:  lineReader{r: bufio.NewReaderSize(stripBOM(r), 64*1024)},
+		lines:  bufio.NewReaderSize(stripBOM(r), 64*1024),
 		prefix: s.text.prefix,
 		open:   make(map[string]*syslogGroup),
 	}
 	s.text.Reset(s.src)
 	s.text.physical = s.src.physical
-	s.line = 0
 }
 
 // Scan advances to the next entry and reports whether one was read.
 func (s *SyslogScanner) Scan() bool {
 	s.text.Location, s.text.SkipInvalid = s.Location, s.SkipInvalid
 	s.src.skipInvalid = s.SkipInvalid
-	if !s.text.Scan() {
-		return false
-	}
-	s.line = s.src.physical(s.text.Line())
-	s.src.forget(s.text.Line())
-	return true
+	return s.text.Scan()
 }
 
 // Entry returns the entry read by the last successful Scan.
@@ -80,7 +74,7 @@ func (s *SyslogScanner) Entry() Entry { return s.text.Entry() }
 func (s *SyslogScanner) Err() error { return s.text.Err() }
 
 // Line returns the one-based first physical line of the current entry.
-func (s *SyslogScanner) Line() int64 { return s.line }
+func (s *SyslogScanner) Line() int64 { return s.text.Line() }
 
 // Skipped counts lines that are not part of a PostgreSQL entry.
 func (s *SyslogScanner) Skipped() int64 { return s.src.skipped + s.text.Skipped() }
@@ -102,13 +96,16 @@ type syslogGroup struct {
 	first, last int64
 	text        strings.Builder
 	closed      bool
+	chunks      int64
+	discarded   bool
 }
 
 type lineMark struct{ out, physical int64 }
 
 // syslogReader yields the entries of a syslog file as a stderr log.
 type syslogReader struct {
-	lines       lineReader
+	lines       *bufio.Reader
+	lineBuf     []byte
 	prefix      *compiledPrefix
 	skipInvalid bool
 	line        int64
@@ -133,6 +130,9 @@ func (r *syslogReader) Read(p []byte) (int, error) {
 			if r.open[g.key] == g {
 				delete(r.open, g.key)
 			}
+			if g.discarded {
+				continue
+			}
 			r.out = g.text.String() + "\n"
 			r.marks = append(r.marks, lineMark{r.outLine + 1, g.first})
 			r.outLine += int64(strings.Count(r.out, "\n"))
@@ -149,13 +149,10 @@ func (r *syslogReader) Read(p []byte) (int, error) {
 }
 
 func (r *syslogReader) readLine() {
-	line, err := r.lines.next()
-	if err == errLineTooLong && r.skipInvalid {
-		r.line++
-		r.skipped++
-		return
-	}
-	if err != nil {
+	raw, err := readLine(r.lines, &r.lineBuf, true)
+	line := string(raw)
+	oversized := err == errLineTooLong && r.skipInvalid
+	if err != nil && !oversized {
 		if err != io.EOF {
 			err = fmt.Errorf("line %d: %w", r.line+1, err)
 		}
@@ -172,43 +169,72 @@ func (r *syslogReader) readLine() {
 	if m[6] >= 0 {
 		chunk = line[m[6]:m[7]]
 	}
+	g := r.open[key]
+	if oversized {
+		if g != nil && chunk != "1" && g.seq == seq {
+			r.discard(g)
+		}
+		r.skipped++
+		return
+	}
 	if !r.escaped && strings.HasPrefix(text, "#011") {
 		r.escaped = true
 	}
 	if r.escaped {
 		text = unescapeSyslog(text)
 	}
-	g := r.open[key]
 	if chunk == "1" {
 		if g != nil {
 			g.closed = true
 		}
-		g = &syslogGroup{key: key, seq: seq, first: r.line, last: r.line}
+		g = &syslogGroup{key: key, seq: seq, first: r.line, last: r.line, chunks: 1, closed: m[6] < 0}
 		g.text.WriteString(text)
 		r.open[key] = g
 		r.queue = append(r.queue, g)
 		return
 	}
-	if g == nil || g.seq != seq {
+	if g == nil || g.closed || g.seq != seq {
 		// The start of this entry is in an earlier file.
 		r.skipped++
 		return
 	}
-	g.last = r.line
-	if g.text.Len()+len(text) > maxRecord {
+	// Never splice across a missing, duplicated or reordered chunk.
+	if chunk != strconv.FormatInt(g.chunks+1, 10) {
+		r.discard(g)
 		if !r.skipInvalid {
-			r.err = fmt.Errorf("line %d: syslog entry starting at line %d exceeds maximum size", r.line, g.first)
+			r.err = fmt.Errorf("line %d: expected syslog chunk %d for entry starting at line %d", r.line, g.chunks+1, g.first)
 			return
 		}
 		r.skipped++
 		return
 	}
-	// PostgreSQL starts a chunk at each newline and also splits long lines. A
-	// chunk that starts a line has the tab of a continuation or a prefix.
-	if strings.HasPrefix(text, "\t") || r.startsRecord(text) {
+	g.last = r.line
+	g.chunks++
+	// PostgreSQL splits at newlines and within long lines.
+	newline := strings.HasPrefix(text, "\t") || r.startsRecord(text)
+	size := g.text.Len() + len(text)
+	if newline {
+		size++
+	}
+	if size > maxRecord {
+		r.discard(g)
+		if !r.skipInvalid {
+			r.err = fmt.Errorf("line %d: syslog entry starting at line %d exceeds maximum size", r.line, g.first)
+			return
+		}
+		return
+	}
+	if newline {
 		g.text.WriteByte('\n')
 	}
 	g.text.WriteString(text)
+}
+
+func (r *syslogReader) discard(g *syslogGroup) {
+	r.skipped += g.chunks
+	g.closed, g.discarded = true, true
+	g.text.Reset()
+	delete(r.open, g.key)
 }
 
 func (r *syslogReader) startsRecord(text string) bool {
@@ -216,25 +242,16 @@ func (r *syslogReader) startsRecord(text string) bool {
 	return e != nil || err != nil
 }
 
-// physical maps a line of the output to the syslog line its entry starts on.
+// physical is called in input order. Retire old marks even when every
+// line is unrecognized, otherwise they accumulate until a successful Scan.
 func (r *syslogReader) physical(out int64) int64 {
-	line := out
-	for _, m := range r.marks {
-		if m.out > out {
-			break
-		}
-		line = m.physical
+	for len(r.marks) > 1 && r.marks[1].out <= out {
+		r.marks = r.marks[1:]
 	}
-	return line
-}
-
-// forget drops the marks of entries before the one at out.
-func (r *syslogReader) forget(out int64) {
-	i := 0
-	for i+1 < len(r.marks) && r.marks[i+1].out <= out {
-		i++
+	if len(r.marks) == 0 || r.marks[0].out > out {
+		return out
 	}
-	r.marks = r.marks[i:]
+	return r.marks[0].physical
 }
 
 // unescapeSyslog decodes "#ooo" escapes of control characters.

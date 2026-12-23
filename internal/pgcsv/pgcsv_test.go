@@ -113,14 +113,14 @@ func TestReaderErrors(t *testing.T) {
 }
 
 func TestSplit(t *testing.T) {
-	got, err := Split("SESSION,1,1,READ,SELECT,,,\"SELECT 'a\r\nb'\",<none>")
+	got, err := Split("SESSION,1,1,READ,SELECT,,,\"SELECT 'a\r\nb'\",<none>", 10)
 	if err != nil || len(got) != 9 || got[7] != "SELECT 'a\r\nb'" {
 		t.Fatalf("got %q, %v", got, err)
 	}
-	if _, err := Split("a\nb"); err == nil {
+	if _, err := Split("a\nb", 10); err == nil {
 		t.Error("two records accepted")
 	}
-	if _, err := Split(""); err == nil {
+	if _, err := Split("", 10); err == nil {
 		t.Error("empty input accepted")
 	}
 }
@@ -179,5 +179,23 @@ func TestReaderReplayCompaction(t *testing.T) {
 	}
 	if rewinds != 2500 || !reflect.DeepEqual(got, []string{"ok", "1"}) {
 		t.Fatalf("rewinds=%d got=%q", rewinds, got)
+	}
+}
+
+func TestFieldLimit(t *testing.T) {
+	r := NewReader(strings.NewReader("a,b\n" + strings.Repeat(",", 10000) + "\nc,d\n"))
+	r.MaxFields = 2
+	r.KeepRecord = true
+	if _, err := r.Read(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Read(); !errors.Is(err, ErrRecordTooLong) {
+		t.Fatal(err)
+	}
+	if err := r.Rewind(); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := r.Read(); err != nil || len(got) != 2 || got[0] != "c" {
+		t.Fatalf("got %q err %v", got, err)
 	}
 }

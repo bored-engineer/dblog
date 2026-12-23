@@ -22,8 +22,8 @@ type JSONScanner struct {
 	input                            *bufio.Reader
 	lineBuf                          []byte
 	skipped, line, startLine, offset int64
-	// array accepts the brackets and commas of an array between objects.
-	array bool
+	// Cloud exports can also wrap the object stream in an array.
+	envelope jsonEnvelope
 	// readErr is an error from the reader itself, other than io.EOF.
 	readErr error
 	// lineDone reports whether the last chunk read ended its line.
@@ -49,6 +49,7 @@ func (s *JSONScanner) Reset(r io.Reader) {
 	} else {
 		s.lineBuf = s.lineBuf[:0]
 	}
+	s.envelope = objectStream
 	s.line = 1
 	s.startLine = 0
 	s.offset = 0
@@ -104,27 +105,61 @@ func (s *JSONScanner) Scan() bool {
 	return true
 }
 
+type jsonEnvelope uint8
+
+const (
+	objectStream jsonEnvelope = iota
+	cloudStart
+	arrayStart
+	arraySeparator
+	arrayElement
+	arrayEnd
+)
+
 func (s *JSONScanner) readJSONObject() (startLine, startOffset int64, raw []byte, err error) {
 	var first byte
 	for {
 		b, err := s.input.ReadByte()
 		if err != nil {
-			if err != io.EOF {
+			if err == io.EOF && (s.envelope == arrayStart || s.envelope == arraySeparator || s.envelope == arrayElement) {
+				s.envelope = arrayEnd
+				err = fmt.Errorf("unterminated JSON array at byte offset %d: %w", s.offset, io.ErrUnexpectedEOF)
+			} else if err != io.EOF {
 				s.readErr = err
 			}
 			return 0, 0, nil, err
 		}
 		s.offset++
 		s.lineDone = false
-		if s.array && (b == '[' || b == ',' || b == ']') {
-			continue
-		}
 		switch b {
 		case ' ', '\t', '\r':
 			continue
 		case '\n':
 			s.line++
 			continue
+		}
+		switch s.envelope {
+		case cloudStart:
+			if b == '[' {
+				s.envelope = arrayStart
+				continue
+			}
+			s.envelope = objectStream
+		case arrayStart, arraySeparator, arrayElement:
+			if b == ']' && s.envelope != arrayElement {
+				s.envelope = arrayEnd
+				continue
+			}
+			if s.envelope == arraySeparator {
+				if b != ',' {
+					return 0, 0, nil, fmt.Errorf("expected ',' or ']' at byte offset %d", s.offset-1)
+				}
+				s.envelope = arrayElement
+				continue
+			}
+			s.envelope = arraySeparator
+		case arrayEnd:
+			return 0, 0, nil, fmt.Errorf("unexpected data after JSON array at byte offset %d", s.offset-1)
 		}
 		first = b
 		break
@@ -187,63 +222,12 @@ func (s *JSONScanner) Line() int64 { return s.startLine }
 // Skipped returns how many malformed lines SkipInvalid has dropped.
 func (s *JSONScanner) Skipped() int64 { return s.skipped }
 
-func (s *JSONScanner) readBoundedLine() ([]byte, error) {
-	s.lineBuf = s.lineBuf[:0]
-	for {
-		chunk, err := s.input.ReadSlice('\n')
-		s.lineDone = err == nil
-		// Allow up to 2 trailing bytes for CRLF ("\r\n") on a maxRecord-byte line.
-		if len(s.lineBuf)+len(chunk) > maxRecord+2 {
-			if cap(s.lineBuf) > maxRetainedLine {
-				s.lineBuf = nil
-			}
-			return nil, fmt.Errorf("line %d: JSON log %w", s.line, errLineTooLong)
-		}
-		s.lineBuf = append(s.lineBuf, chunk...)
-		switch err {
-		case bufio.ErrBufferFull:
-			continue
-		case nil:
-			line := s.lineBuf[:len(s.lineBuf)-1]
-			if len(line) > 0 && line[len(line)-1] == '\r' {
-				line = line[:len(line)-1]
-			}
-			if len(line) > maxRecord {
-				if cap(s.lineBuf) > maxRetainedLine {
-					s.lineBuf = nil
-				}
-				return nil, fmt.Errorf("line %d: JSON log %w", s.line, errLineTooLong)
-			}
-			return s.lineBuf, nil
-		case io.EOF:
-			if len(s.lineBuf) == 0 {
-				return nil, io.EOF
-			}
-			if len(s.lineBuf) > maxRecord {
-				if cap(s.lineBuf) > maxRetainedLine {
-					s.lineBuf = nil
-				}
-				return nil, fmt.Errorf("line %d: JSON log %w", s.line, errLineTooLong)
-			}
-			return s.lineBuf, nil
-		default:
-			return nil, err
-		}
-	}
-}
-
 func (s *JSONScanner) scanLines() bool {
 	for {
-		line, err := s.readBoundedLine()
+		line, err := readLine(s.input, &s.lineBuf, true)
 		if errors.Is(err, errLineTooLong) {
 			s.line++
 			s.skipped++
-			if !s.lineDone {
-				if err := discardLine(s.input); err != nil {
-					s.err = err
-					return false
-				}
-			}
 			continue
 		}
 		if err != nil {

@@ -105,6 +105,9 @@ func (m metadata) stamp(w interface{ SetKeyValueMetadata(string, string) }, src 
 	return nil
 }
 
+// archiveKey marks outputs that may be the only remaining copy of a log.
+const archiveKey = "source.removal_requested"
+
 // droppedKey records how many lines or records are missing from the output.
 const droppedKey = "source.dropped"
 
@@ -146,6 +149,9 @@ func (m metadata) matches(path, digest string) (match bool, lost loss, err error
 	stored, _ := pf.Lookup("source.sha256")
 	if _, err := hex.DecodeString(stored); name != repository || len(stored) != sha256.Size*2 || err != nil {
 		return false, loss{}, fmt.Errorf("%s: unrecognized output or missing SHA-256 (use --force to replace)", path)
+	}
+	if archive, _ := pf.Lookup(archiveKey); archive == "true" && stored != digest {
+		return false, loss{}, fmt.Errorf("%s: previous source may have been removed; choose another --out or use --force to replace", path)
 	}
 	for k, v := range m {
 		if got, ok := pf.Lookup(k); !ok || got != v {

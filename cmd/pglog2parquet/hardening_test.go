@@ -219,3 +219,61 @@ func TestXZAndLZ4(t *testing.T) {
 		}
 	}
 }
+
+func TestRemoveSourceChecksPublishedOutput(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db.log")
+	put(t, path, textLine)
+	testHookPublished = func(string) { put(t, path+".postgres.parquet", "replaced") }
+	t.Cleanup(func() { testHookPublished = nil })
+	code, _, errOut := runMain("--remove-source", path)
+	if code != 1 || !strings.Contains(errOut, "source kept: output changed") || !exists(path) {
+		t.Fatalf("exit=%d err=%q", code, errOut)
+	}
+}
+
+func TestForcePreservesConcurrentOutput(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db.log")
+	put(t, path, textLine)
+	testHookConverted = func(string) { put(t, path+".postgres.parquet", "other") }
+	t.Cleanup(func() { testHookConverted = nil })
+	code, _, errOut := runMain("--force", "--remove-source", path)
+	got, err := os.ReadFile(path + ".postgres.parquet")
+	if code != 1 || err != nil || string(got) != "other" || !exists(path) {
+		t.Fatalf("exit=%d err=%q output=%q", code, errOut, got)
+	}
+}
+
+func TestRemovalRebuildsAndProtectsArchive(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db.log")
+	dst := path + ".postgres.parquet"
+	put(t, path, textLine)
+	if code, _, errOut := runMain(path); code != 0 {
+		t.Fatal(errOut)
+	}
+	// Damage a data page while keeping both magic numbers and the footer.
+	f, err := os.OpenFile(dst, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.WriteAt(make([]byte, 32), 4); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errOut := runMain("--remove-source", path); code != 0 || exists(path) {
+		t.Fatalf("exit=%d err=%q", code, errOut)
+	}
+	if rows := read(t, path); len(rows) != 1 || rows[0].Message != "hello" {
+		t.Fatalf("%+v", rows)
+	}
+	put(t, path, textLine+textLine)
+	for _, args := range [][]string{{path}, {"--remove-source", path}} {
+		if code, _, errOut := runMain(args...); code != 1 || !strings.Contains(errOut, "--force") || !exists(path) || len(read(t, path)) != 1 {
+			t.Fatalf("exit=%d err=%q", code, errOut)
+		}
+	}
+	if code, _, errOut := runMain("--force", path); code != 0 || len(read(t, path)) != 2 {
+		t.Fatalf("exit=%d err=%q", code, errOut)
+	}
+}

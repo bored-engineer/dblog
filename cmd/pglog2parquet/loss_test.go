@@ -195,15 +195,13 @@ func TestOutputFailures(t *testing.T) {
 		}
 	})
 	t.Run("rename", func(t *testing.T) {
-		for _, force := range []bool{false, true} {
-			o := newOutput(t)
-			if err := o.finish(metadata{}, source); err != nil {
-				t.Fatal(err)
-			}
-			os.Remove(o.tmp.Name())
-			if err := o.publish(force, &bytes.Buffer{}); err == nil || exists(o.path) {
-				t.Errorf("force=%v: err=%v", force, err)
-			}
+		o := newOutput(t)
+		if err := o.finish(metadata{}, source); err != nil {
+			t.Fatal(err)
+		}
+		os.Remove(o.tmp.Name())
+		if err := o.publish(&bytes.Buffer{}); err == nil || exists(o.path) {
+			t.Errorf("err=%v", err)
 		}
 	})
 	t.Run("not a file", func(t *testing.T) {

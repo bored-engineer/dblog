@@ -35,7 +35,7 @@ pglog2parquet --prefix '%t [%p]: [%l-1] user=%u,db=%d ' ./postgresql.log
 | `syslog` | same as `text`, only with `--format syslog` |
 | `cloud` | same as `json`, only with `--format cloud` |
 
-`syslog` reads files written with `log_destination = 'syslog'`. It needs `syslog_sequence_numbers = on` (the default) and a `log_line_prefix` with a timestamp. Lines of other programs are skipped.
+`syslog` reads files written with `log_destination = 'syslog'`. It needs `syslog_sequence_numbers = on` (the default) and a `log_line_prefix` with a timestamp. Lines of other programs are skipped. A gap or duplicate in the continuation chunks of an open message fails conversion. With `--skip-invalid`, the whole damaged message is dropped. A missing final chunk cannot be detected from the numbering alone.
 
 `cloud` reads CloudNativePG container logs, and Google Cloud Logging and Azure Monitor JSON exports. Objects that hold no PostgreSQL entry are skipped.
 
@@ -88,7 +88,11 @@ ORDER BY event.duration_us DESC;
 - `--dry-run` — list planned outputs and ignored files without converting
 - `--version` — print the version
 
-Reruns skip files whose SHA-256 digest and conversion flags match the existing Parquet footer. Empty inputs are skipped and never overwrite existing outputs. Invalid UTF-8 bytes are replaced with U+FFFD.
+Reruns skip files whose SHA-256 digest and conversion flags match the existing Parquet footer. Before deleting a source, `--remove-source` always rebuilds the output because a matching footer cannot prove that the data pages are intact. If a new log later reuses that filename, the converter protects the previous archive. Choose another `--out` directory or use `--force` to replace it.
+
+Use `--remove-source` only on closed, rotated logs. A writer can still append between the last file check and deletion. Parquet stores parsed fields and omits transport headers and unknown fields, so keep the originals if you need byte-for-byte archives.
+
+Empty inputs are skipped and never overwrite existing outputs. Invalid UTF-8 bytes are replaced with U+FFFD.
 
 ### Built-in `log_line_prefix` formats
 

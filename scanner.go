@@ -39,7 +39,11 @@ type bomReader struct {
 func (b *bomReader) Read(p []byte) (int, error) {
 	if !b.checked {
 		b.checked = true
-		if head, _ := b.r.Peek(len(utf8BOM)); bytes.Equal(head, utf8BOM) {
+		head, err := b.r.Peek(len(utf8BOM))
+		if err != nil && err != io.EOF {
+			return 0, err
+		}
+		if bytes.Equal(head, utf8BOM) {
 			_, _ = b.r.Discard(len(utf8BOM))
 		}
 	}

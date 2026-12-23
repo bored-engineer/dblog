@@ -5,13 +5,13 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"io"
-	"math"
-	"strconv"
+
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/bored-engineer/pglog"
+	"github.com/bored-engineer/pglog/internal/pgtime"
 )
 
 // auto_explain plan formats.
@@ -54,7 +54,7 @@ func Parse(pg pglog.Entry) (Entry, bool) {
 	if !ok || plan == "" {
 		return Entry{}, false
 	}
-	dur, ok := parseMillis(msStr)
+	dur, ok := pgtime.Milliseconds(msStr)
 	if !ok {
 		return Entry{}, false
 	}
@@ -108,21 +108,6 @@ func allowedSeverity(sev string) bool {
 		// Preserve compatibility with ambiguous localized severities (e.g. Georgian NOTICE/WARNING).
 		return true
 	}
-}
-
-func parseMillis(s string) (time.Duration, bool) {
-	if s == "" || strings.Trim(s, "0123456789.") != "" {
-		return 0, false
-	}
-	v, err := strconv.ParseFloat(s, 64)
-	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
-		return 0, false
-	}
-	ns := v * float64(time.Millisecond)
-	if ns > float64(math.MaxInt64) {
-		return 0, false
-	}
-	return time.Duration(math.Round(ns)), true
 }
 
 func isXMLChar(r rune) bool {

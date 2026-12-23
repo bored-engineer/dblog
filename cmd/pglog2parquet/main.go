@@ -209,6 +209,7 @@ func run(ctx context.Context, paths []string, o options, out io.Writer) error {
 		if o.dryRun {
 			return errors.New("--dry-run does not support stdin")
 		}
+		o.removeSource = false
 		return fromStdin(ctx, o.format, o.dir, func(path string) error { return convert(ctx, path, "stdin", "stdin", o.format, o, out) })
 	}
 	format := o.format
@@ -420,6 +421,9 @@ func unwrapPathError(err error) error {
 func decompress(path string, r io.Reader) (io.Reader, func(), error) {
 	br := bufio.NewReader(r)
 	magic, err := br.Peek(6)
+	if err != nil && err != io.EOF {
+		return nil, nil, err
+	}
 	nop := func() {}
 	switch {
 	case len(magic) == 0 && err == io.EOF:
@@ -488,7 +492,7 @@ func (r *lz4Reader) Read(p []byte) (int, error) {
 var errEmpty = errors.New("empty PostgreSQL log")
 
 func convert(ctx context.Context, path, display, relative, kind string, o options, out io.Writer) error {
-	force := o.force
+	remove := o.removeSource
 	base, err := outputBase(path, relative, o.dir)
 	if err != nil {
 		return err
@@ -520,7 +524,7 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 	if o.prefix != "" && kind != "csv" && kind != "json" {
 		meta["source.prefix"] = o.prefix
 	}
-	if !force && pg.existing != nil {
+	if !o.force && pg.existing != nil {
 		if err := raw.preflight(); err != nil {
 			return err
 		}
@@ -528,7 +532,9 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 		if err != nil {
 			return err
 		}
-		if match {
+		// A matching footer tells us nothing about the data pages. Rebuild
+		// before deletion so even a damaged data page cannot cost the source.
+		if match && (!remove || lost.reason() != "") {
 			if !unchanged(pg.path, pg.existing) {
 				return fmt.Errorf("output changed during conversion: %s", pg.path)
 			}
@@ -539,9 +545,9 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 			if lost.dropped != "0" {
 				fmt.Fprintf(out, "%s: existing output lacks %s lines or records\n", display, lost.dropped)
 			}
-			if o.removeSource && display != "stdin" {
+			if remove {
 				_ = src.Close()
-				return removeSource(path, display, before, lost.reason(), out)
+				return pg.removeSource(path, display, before, lost.reason(), out)
 			}
 			return nil
 		}
@@ -567,6 +573,15 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 		repaired: strconv.Itoa(stats.repaired),
 	}
 	meta[droppedKey], meta[repairedKey] = lost.dropped, lost.repaired
+	if remove && lost.reason() == "" {
+		info, err := os.Lstat(path)
+		if err != nil {
+			return err
+		}
+		if info.Mode().IsRegular() {
+			meta[archiveKey] = "true"
+		}
+	}
 	if err := pg.finish(meta, raw); err != nil {
 		return err
 	}
@@ -591,15 +606,15 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 	if stats.repaired > 0 {
 		fmt.Fprintf(out, "%s: replaced invalid UTF-8 with U+FFFD in %d records\n", display, stats.repaired)
 	}
-	if err := pg.publish(force, out); err != nil {
+	if err := pg.publish(out); err != nil {
 		return err
 	}
 	if testHookPublished != nil {
 		testHookPublished(path)
 	}
-	if o.removeSource && display != "stdin" {
+	if remove {
 		_ = src.Close()
-		return removeSource(path, display, before, lost.reason(), out)
+		return pg.removeSource(path, display, before, lost.reason(), out)
 	}
 	return nil
 }
@@ -607,7 +622,7 @@ func convert(ctx context.Context, path, display, relative, kind string, o option
 // removeSource deletes a converted file unless that would lose data: when
 // some of it is not in the output, which lost explains, or it is only a link
 // to the log.
-func removeSource(path, display string, before os.FileInfo, lost string, out io.Writer) error {
+func (o *output[T]) removeSource(path, display string, before os.FileInfo, lost string, out io.Writer) error {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return err
@@ -619,6 +634,9 @@ func removeSource(path, display string, before os.FileInfo, lost string, out io.
 	if lost != "" {
 		fmt.Fprintf(out, "%s: source kept, %s\n", display, lost)
 		return nil
+	}
+	if !unchanged(o.path, o.existing) {
+		return fmt.Errorf("source kept: output changed during conversion: %s", o.path)
 	}
 	if err := checkInput(path, before); err != nil {
 		return fmt.Errorf("source kept: %w", err)
@@ -644,6 +662,7 @@ func checkInput(path string, before os.FileInfo) error {
 type output[T any] struct {
 	path     string
 	existing fs.FileInfo
+	written  fs.FileInfo
 	tmp      *os.File
 	w        *parquet.GenericWriter[T]
 	count    int
@@ -672,7 +691,9 @@ func (o *output[T]) prepare() error {
 func (o *output[T]) cleanup() {
 	if o.tmp != nil {
 		o.tmp.Close()
-		os.Remove(o.tmp.Name())
+		if o.written == nil || unchanged(o.tmp.Name(), o.written) {
+			os.Remove(o.tmp.Name())
+		}
 	}
 }
 
@@ -713,19 +734,35 @@ func (o *output[T]) finish(meta metadata, raw *sourceReader) error {
 	if err := o.tmp.Sync(); err != nil {
 		return err
 	}
-	return o.tmp.Close()
+	// Get the identity from the open handle, not a later lookup by name.
+	info, err := o.tmp.Stat()
+	if err != nil {
+		return err
+	}
+	if err := o.tmp.Close(); err != nil {
+		return err
+	}
+	// Windows can defer the final modification time until close.
+	finished, err := os.Lstat(o.tmp.Name())
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(info, finished) || info.Size() != finished.Size() {
+		o.tmp = nil
+		return errors.New("temporary output changed during conversion")
+	}
+	o.written = finished
+	return nil
 }
 
-func (o *output[T]) publish(force bool, out io.Writer) error {
+func (o *output[T]) publish(out io.Writer) error {
+	if !unchanged(o.tmp.Name(), o.written) {
+		return errors.New("temporary output changed during conversion")
+	}
 	if o.existing != nil {
 		if !unchanged(o.path, o.existing) {
 			return fmt.Errorf("output changed during conversion: %s", o.path)
 		}
-		if err := os.Rename(o.tmp.Name(), o.path); err != nil {
-			return err
-		}
-		o.tmp = nil
-	} else if force {
 		if err := os.Rename(o.tmp.Name(), o.path); err != nil {
 			return err
 		}
@@ -736,6 +773,7 @@ func (o *output[T]) publish(force bool, out io.Writer) error {
 		}
 		o.tmp = nil
 	}
+	o.existing = o.written
 	syncDir(filepath.Dir(o.path))
 	fmt.Fprintf(out, "%s (%d records)\n", o.path, o.count)
 	return nil
