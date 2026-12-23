@@ -1,0 +1,191 @@
+[
+  {
+    "timestamp": "2026-12-22 23:09:43",
+    "id": 0,
+    "class": "audit",
+    "event": "startup",
+    "connection_id": 10,
+    "account": { "user": "root", "host": "localhost" },
+    "login": { "user": "root", "os": "", "ip": "", "proxy": "" },
+    "startup_data": {
+      "server_id": 1,
+      "os_version": "aarch64-Linux",
+      "mysql_version": "8.4.13-13",
+      "args": [
+        "/usr/sbin/mysqld",
+        "--skip-networking",
+        "--loose-audit-log-filter.format=JSON",
+        "--loose-audit-log-filter.file=/tmp/audit.log",
+        "--log-error=/tmp/error.log",
+        "--percona_telemetry_disable=1"
+      ]
+    }
+  },
+  {
+    "timestamp": "2026-12-22 23:09:43",
+    "id": 1,
+    "class": "connection",
+    "event": "connect",
+    "connection_id": 20,
+    "account": { "user": "root", "host": "localhost" },
+    "login": { "user": "root", "os": "", "ip": "", "proxy": "" },
+    "connection_data": {
+      "connection_type": "socket",
+      "status": 0,
+      "db": "",
+      "connection_attributes": {
+        "_pid": "218",
+        "_platform": "aarch64",
+        "_os": "Linux",
+        "_client_name": "libmysql",
+        "os_user": "mysql",
+        "_client_version": "8.4.13-13",
+        "program_name": "mysql"
+      }
+    }
+  },
+  {
+    "timestamp": "2026-12-22 23:09:43",
+    "id": 2,
+    "class": "general",
+    "event": "status",
+    "connection_id": 20,
+    "account": { "user": "root", "host": "localhost" },
+    "login": { "user": "root", "os": "", "ip": "", "proxy": "" },
+    "general_data": {
+      "command": "Query",
+      "sql_command": "select",
+      "query": "select @@version_comment limit 1",
+      "status": 0
+    }
+  },
+  {
+    "timestamp": "2026-12-22 23:09:43",
+    "id": 3,
+    "class": "general",
+    "event": "status",
+    "connection_id": 20,
+    "account": { "user": "root", "host": "localhost" },
+    "login": { "user": "root", "os": "", "ip": "", "proxy": "" },
+    "general_data": {
+      "command": "Query",
+      "sql_command": "error",
+      "query": "select $$",
+      "status": 1064
+    }
+  },
+  {
+    "timestamp": "2026-12-22 23:09:43",
+    "id": 4,
+    "class": "general",
+    "event": "status",
+    "connection_id": 20,
+    "account": { "user": "root", "host": "localhost" },
+    "login": { "user": "root", "os": "", "ip": "", "proxy": "" },
+    "general_data": {
+      "command": "Query",
+      "sql_command": "select",
+      "query": "SELECT DATABASE()",
+      "status": 0
+    }
+  },
+  {
+    "timestamp": "2026-12-22 23:09:43",
+    "id": 5,
+    "class": "general",
+    "event": "status",
+    "connection_id": 20,
+    "account": { "user": "root", "host": "localhost" },
+    "login": { "user": "root", "os": "", "ip": "", "proxy": "" },
+    "general_data": {
+      "command": "Init DB",
+      "status": 0
+    }
+  },
+  {
+    "timestamp": "2026-12-22 23:09:43",
+    "id": 6,
+    "class": "general",
+    "event": "status",
+    "connection_id": 20,
+    "account": { "user": "root", "host": "localhost" },
+    "login": { "user": "root", "os": "", "ip": "", "proxy": "" },
+    "general_data": {
+      "command": "Query",
+      "sql_command": "select",
+      "query": "SELECT 42 AS answer",
+      "status": 0
+    }
+  },
+  {
+    "timestamp": "2026-12-22 23:09:43",
+    "id": 7,
+    "class": "general",
+    "event": "status",
+    "connection_id": 20,
+    "account": { "user": "root", "host": "localhost" },
+    "login": { "user": "root", "os": "", "ip": "", "proxy": "" },
+    "general_data": {
+      "command": "Query",
+      "sql_command": "select",
+      "query": "SELECT 'first\nsecond, \"quoted\"' AS multiline",
+      "status": 0
+    }
+  },
+  {
+    "timestamp": "2026-12-22 23:09:43",
+    "id": 8,
+    "class": "table_access",
+    "event": "read",
+    "connection_id": 20,
+    "account": { "user": "root", "host": "localhost" },
+    "login": { "user": "root", "os": "", "ip": "", "proxy": "" },
+    "table_access_data": {
+      "db": "mysql",
+      "table": "user",
+      "query": "SELECT * FROM user LIMIT 1",
+      "sql_command": "select"
+    }
+  },
+  {
+    "timestamp": "2026-12-22 23:09:43",
+    "id": 9,
+    "class": "general",
+    "event": "status",
+    "connection_id": 20,
+    "account": { "user": "root", "host": "localhost" },
+    "login": { "user": "root", "os": "", "ip": "", "proxy": "" },
+    "general_data": {
+      "command": "Query",
+      "sql_command": "select",
+      "query": "SELECT * FROM user LIMIT 1",
+      "status": 0
+    }
+  },
+  {
+    "timestamp": "2026-12-22 23:09:43",
+    "id": 10,
+    "class": "general",
+    "event": "status",
+    "connection_id": 20,
+    "account": { "user": "root", "host": "localhost" },
+    "login": { "user": "root", "os": "", "ip": "", "proxy": "" },
+    "general_data": {
+      "command": "Query",
+      "sql_command": "select",
+      "query": "SELECT * FROM nope.missing",
+      "status": 1049
+    }
+  },
+  {
+    "timestamp": "2026-12-22 23:09:43",
+    "id": 11,
+    "class": "connection",
+    "event": "disconnect",
+    "connection_id": 20,
+    "account": { "user": "root", "host": "localhost" },
+    "login": { "user": "root", "os": "", "ip": "", "proxy": "" },
+    "connection_data": {
+      "connection_type": "socket"
+    }
+  }

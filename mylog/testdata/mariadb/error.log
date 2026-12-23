@@ -1,0 +1,65 @@
+2026-12-22  4:09:14 0 [Warning] WSREP: Failed to guess base node address. Set it explicitly via wsrep_node_address.
+2026-12-22  4:09:14 0 [Warning] WSREP: Failed to guess base node address. Set it explicitly via wsrep_node_address.
+2026-12-22  4:09:14 0 [Warning] WSREP: Guessing address for incoming client connections failed. Try setting wsrep_node_incoming_address explicitly.
+2026-12-22  4:09:14 0 [Warning] mariadbd: io_uring_queue_init() failed with EPERM: sysctl kernel.io_uring_disabled has the value 2, or 1 and the user of the process is not a member of sysctl kernel.io_uring_group. (see man 2 io_uring_setup).
+create_uring failed: falling back to libaio
+2026-12-22  4:09:14 0 [Note] Starting MariaDB 11.4.14-MariaDB-ubu2404 source revision e6b2d842af869e102809e31cf3d00ee897e60a86 server_uid unknown as process 106
+2026-12-22  4:09:14 0 [Warning] WSREP: Failed to guess base node address. Set it explicitly via wsrep_node_address.
+2026-12-22  4:09:14 0 [Warning] WSREP: Failed to guess base node address. Set it explicitly via wsrep_node_address.
+2026-12-22  4:09:14 0 [Warning] WSREP: Guessing address for incoming client connections failed. Try setting wsrep_node_incoming_address explicitly.
+2026-12-22  4:09:14 0 [Note] WSREP: Node addr: 
+2026-12-22  4:09:14 0 [Note] InnoDB: Compressed tables use zlib 1.3
+2026-12-22  4:09:14 0 [Note] InnoDB: Number of transaction pools: 1
+2026-12-22  4:09:14 0 [Note] InnoDB: Using ARMv8 crc32 + pmull instructions
+2026-12-22  4:09:14 0 [Warning] mariadbd: io_uring_queue_init() failed with EPERM: sysctl kernel.io_uring_disabled has the value 2, or 1 and the user of the process is not a member of sysctl kernel.io_uring_group. (see man 2 io_uring_setup).
+create_uring failed: falling back to libaio
+2026-12-22  4:09:14 0 [Note] InnoDB: Using Linux native AIO
+2026-12-22  4:09:14 0 [Note] InnoDB: innodb_buffer_pool_size_max=8388608m, innodb_buffer_pool_size=128m
+2026-12-22  4:09:14 0 [Note] InnoDB: Completed initialization of buffer pool
+2026-12-22  4:09:14 0 [Note] InnoDB: File system buffers for log disabled (block size=512 bytes)
+2026-12-22  4:09:14 0 [Note] InnoDB: End of log at LSN=45344
+2026-12-22  4:09:14 0 [Note] InnoDB: Opened 3 undo tablespaces
+2026-12-22  4:09:14 0 [Note] InnoDB: 128 rollback segments in 3 undo tablespaces are active.
+2026-12-22  4:09:14 0 [Note] InnoDB: Setting file './ibtmp1' size to 12.000MiB. Physically writing the file full; Please wait ...
+2026-12-22  4:09:14 0 [Note] InnoDB: File './ibtmp1' size is now 12.000MiB.
+2026-12-22  4:09:14 0 [Note] InnoDB: log sequence number 45344; transaction id 14
+2026-12-22  4:09:14 0 [Note] Plugin 'FEEDBACK' is disabled.
+2026-12-22  4:09:14 0 [Note] Plugin 'wsrep-provider' is disabled.
+2026-12-22  4:09:15 0 [Note] mariadbd: Event Scheduler: Loaded 0 events
+2026-12-22  4:09:15 0 [Note] mariadbd: ready for connections.
+Version: '11.4.14-MariaDB-ubu2404'  socket: '/run/mysqld/mysqld.sock'  port: 0  mariadb.org binary distribution
+2026-12-22  4:09:17 0 [Note] mariadbd (initiated by: unknown): Normal shutdown
+2026-12-22  4:09:17 0 [Note] InnoDB: FTS optimize thread exiting.
+2026-12-22  4:09:17 0 [Note] InnoDB: Starting shutdown...
+2026-12-22  4:09:17 0 [Note] InnoDB: Dumping buffer pool(s) to /var/lib/mysql/ib_buffer_pool
+2026-12-22  4:09:17 0 [Note] InnoDB: Buffer pool(s) dump completed at 261222  4:09:17
+2026-12-22  4:09:17 0 [Note] InnoDB: Removed temporary tablespace data file: "./ibtmp1"
+2026-12-22  4:09:17 0 [Note] Shutdown completed; log sequence number 45701; transaction id 15
+2026-12-22  4:09:17 0 [Note] mariadbd: Shutdown complete
+2026-12-22  4:09:17 0 [Note] Starting MariaDB 11.4.14-MariaDB-ubu2404 source revision e6b2d842af869e102809e31cf3d00ee897e60a86 server_uid unknown as process 1
+2026-12-22  4:09:17 0 [Warning] WSREP: Failed to guess base node address. Set it explicitly via wsrep_node_address.
+2026-12-22  4:09:17 0 [Warning] WSREP: Failed to guess base node address. Set it explicitly via wsrep_node_address.
+2026-12-22  4:09:17 0 [Warning] WSREP: Guessing address for incoming client connections failed. Try setting wsrep_node_incoming_address explicitly.
+2026-12-22  4:09:17 0 [Note] WSREP: Node addr: 
+2026-12-22  4:09:17 0 [Note] InnoDB: Compressed tables use zlib 1.3
+2026-12-22  4:09:17 0 [Note] InnoDB: Number of transaction pools: 1
+2026-12-22  4:09:17 0 [Note] InnoDB: Using ARMv8 crc32 + pmull instructions
+2026-12-22  4:09:17 0 [Warning] mariadbd: io_uring_queue_init() failed with EPERM: sysctl kernel.io_uring_disabled has the value 2, or 1 and the user of the process is not a member of sysctl kernel.io_uring_group. (see man 2 io_uring_setup).
+create_uring failed: falling back to libaio
+2026-12-22  4:09:17 0 [Note] InnoDB: Using Linux native AIO
+2026-12-22  4:09:17 0 [Note] InnoDB: innodb_buffer_pool_size_max=8388608m, innodb_buffer_pool_size=128m
+2026-12-22  4:09:17 0 [Note] InnoDB: Completed initialization of buffer pool
+2026-12-22  4:09:17 0 [Note] InnoDB: File system buffers for log disabled (block size=512 bytes)
+2026-12-22  4:09:17 0 [Note] InnoDB: End of log at LSN=45701
+2026-12-22  4:09:17 0 [Note] InnoDB: Opened 3 undo tablespaces
+2026-12-22  4:09:17 0 [Note] InnoDB: 128 rollback segments in 3 undo tablespaces are active.
+2026-12-22  4:09:17 0 [Note] InnoDB: Setting file './ibtmp1' size to 12.000MiB. Physically writing the file full; Please wait ...
+2026-12-22  4:09:17 0 [Note] InnoDB: File './ibtmp1' size is now 12.000MiB.
+2026-12-22  4:09:17 0 [Note] InnoDB: log sequence number 45701; transaction id 15
+2026-12-22  4:09:17 0 [Note] Plugin 'FEEDBACK' is disabled.
+2026-12-22  4:09:17 0 [Note] InnoDB: Loading buffer pool(s) from /var/lib/mysql/ib_buffer_pool
+2026-12-22  4:09:17 0 [Note] Plugin 'wsrep-provider' is disabled.
+2026-12-22  4:09:17 0 [Note] InnoDB: Buffer pool(s) load completed at 261222  4:09:17
+2026-12-22  4:09:18 0 [Note] mariadbd: Event Scheduler: Loaded 0 events
+2026-12-22  4:09:18 0 [Note] mariadbd: ready for connections.
+Version: '11.4.14-MariaDB-ubu2404'  socket: '/run/mysqld/mysqld.sock'  port: 0  mariadb.org binary distribution

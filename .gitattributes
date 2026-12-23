@@ -1,1 +1,2 @@
-testdata/** -text
+pglog/testdata/** -text
+mylog/testdata/** -text

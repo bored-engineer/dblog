@@ -1,5 +1,6 @@
+/dblog
 /pglog2parquet
 /coverage.out
 *.parquet
-*.pglog2parquet.tmp-*
+*.dblog.tmp-*
 .DS_Store

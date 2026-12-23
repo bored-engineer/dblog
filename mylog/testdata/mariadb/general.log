@@ -1,0 +1,11 @@
+mariadbd, Version: 11.4.14-MariaDB-ubu2404 (mariadb.org binary distribution). started with:
+Tcp port: 0  Unix socket: /run/mysqld/mysqld.sock
+Time		    Id Command	Argument
+261222  4:09:18	     4 Quit	
+		     5 Connect	root@localhost on  using SSL/TLS
+		     5 Query	SELECT DATABASE()
+		     5 Init DB	mysql
+		     5 Query	SELECT 42 AS answer
+		     5 Query	SELECT 'first
+second' AS multiline
+		     5 Query	SET GLOBAL slow_query_log=OFF, general_log=OFF
