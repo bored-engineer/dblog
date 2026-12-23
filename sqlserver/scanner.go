@@ -103,7 +103,7 @@ type Scanner struct {
 	pendingAt   int64
 	pendingRep  bool
 	hasPending  bool
-	queued      *rawRecord
+	queued      []rawRecord // records read ahead
 	entry       Entry
 	err         error
 	line        int64
@@ -190,7 +190,7 @@ func (s *Scanner) Scan() bool {
 				s.startLine = rec.startLine
 				return true
 			}
-			s.queued = &next
+			s.queued = append([]rawRecord{next}, s.queued...)
 		}
 	}
 	if s.stream == ErrorLog && isDeadlockList(rec.entry.Message) {
@@ -215,6 +215,9 @@ func (s *Scanner) foldDeadlockGraph(first rawRecord) bool {
 	var message, raw strings.Builder
 	message.WriteString(strings.TrimRight(entry.Message, " \r\n"))
 	raw.WriteString(entry.Raw)
+	// Records that other processes wrote in the middle of the graph follow it.
+	var aside []rawRecord
+	var asideBytes int
 	for {
 		next, ok := s.nextRaw()
 		if !ok {
@@ -224,17 +227,25 @@ func (s *Scanner) foldDeadlockGraph(first rawRecord) bool {
 			break
 		}
 		diff := next.entry.Timestamp.Sub(first.entry.Timestamp)
-		if next.entry.ProcessInfo != entry.ProcessInfo || diff < 0 || diff > maxGraphWindow ||
-			next.isHeader || isDeadlockList(next.entry.Message) || raw.Len()+1+len(next.entry.Raw) > maxRecord {
-			s.queued = &next
-			break
+		if diff >= 0 && diff <= maxGraphWindow && !isDeadlockList(next.entry.Message) {
+			if next.entry.ProcessInfo != entry.ProcessInfo {
+				if asideBytes += len(next.entry.Raw); asideBytes <= maxRecord {
+					aside = append(aside, next)
+					continue
+				}
+			} else if !next.isHeader && raw.Len()+1+len(next.entry.Raw) <= maxRecord {
+				message.WriteByte('\n')
+				message.WriteString(next.entry.Message)
+				raw.WriteByte('\n')
+				raw.WriteString(next.entry.Raw)
+				entry.Repaired = entry.Repaired || next.entry.Repaired
+				continue
+			}
 		}
-		message.WriteByte('\n')
-		message.WriteString(next.entry.Message)
-		raw.WriteByte('\n')
-		raw.WriteString(next.entry.Raw)
-		entry.Repaired = entry.Repaired || next.entry.Repaired
+		s.queued = append([]rawRecord{next}, s.queued...)
+		break
 	}
+	s.queued = append(aside, s.queued...)
 	entry.Message, entry.Raw = message.String(), raw.String()
 	s.entry = entry
 	s.startLine = first.startLine
@@ -253,9 +264,9 @@ func canFoldHeader(hdr, next rawRecord) bool {
 }
 
 func (s *Scanner) nextRaw() (rawRecord, bool) {
-	if s.queued != nil {
-		rec := *s.queued
-		s.queued = nil
+	if len(s.queued) > 0 {
+		rec := s.queued[0]
+		s.queued = s.queued[1:]
 		return rec, true
 	}
 	var raw strings.Builder

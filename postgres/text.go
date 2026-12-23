@@ -166,6 +166,14 @@ func (s *TextScanner) Scan() bool {
 		line := string(raw)
 		var entry *Entry
 		entry, err = parseTextOrInterleaved(line, s.prefix, s.Location)
+		// The iam-db-auth-error and Aurora instance logs of RDS have a format
+		// of their own. PostgreSQL indents continuation lines, so SQL text
+		// cannot start a line of it.
+		if entry == nil && err == nil {
+			if e, ok := parseRDSLine(line); ok {
+				entry = &e
+			}
+		}
 		if err != nil {
 			if s.SkipInvalid {
 				s.skipped++

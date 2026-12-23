@@ -195,6 +195,7 @@ type cloudStream struct {
 	lines      int64
 	marks      []cloudMark
 	openGraph  string // ProcessInfo of the deadlock graph being buffered
+	graphStart time.Time
 }
 
 type cloudMark struct {
@@ -248,7 +249,8 @@ func (s *CloudScanner) addText(rec *cloudlog.Record) error {
 			// across single-line events so it can fold with the message event that
 			// immediately follows it.
 			// The lines of a deadlock graph are events of their own.
-			graphLine := c.openGraph != "" && head.ProcessInfo == c.openGraph && !isDeadlockList(head.Message)
+			// Other processes can write in the middle of a graph.
+			graphLine := c.openGraph != "" && !isDeadlockList(head.Message) && head.Timestamp.Sub(c.graphStart) <= maxGraphWindow
 			if first && c.hasHead && !c.openHeader && !graphLine {
 				if err := s.flush(c); err != nil {
 					return err
@@ -256,7 +258,7 @@ func (s *CloudScanner) addText(rec *cloudlog.Record) error {
 			}
 			c.hasHead = true
 			if s.stream == ErrorLog && isDeadlockList(head.Message) {
-				c.openGraph = head.ProcessInfo
+				c.openGraph, c.graphStart = head.ProcessInfo, head.Timestamp
 			} else if !graphLine {
 				c.openGraph = ""
 			}

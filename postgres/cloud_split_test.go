@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/bored-engineer/dblog/postgres"
 )
 
 type logEvent struct {
@@ -19,6 +21,26 @@ func events(t *testing.T, e ...logEvent) *strings.Reader {
 		t.Fatal(err)
 	}
 	return strings.NewReader(string(data))
+}
+
+// A carriage return in a message is part of it, as it is in the server's file.
+func TestCloudWatchCarriageReturn(t *testing.T) {
+	s := cloudWatch(events(t, logEvent{"s", 1, "2026-12-23 22:01:57 UTC:1.2.3.4(1):app@db:[1]:LOG:  statement: SELECT 1\r\n\t\r\n\tFROM t"}))
+	if !s.Scan() || s.Entry().Message != "statement: SELECT 1\r\n\r\nFROM t" {
+		t.Fatalf("%q %v", s.Entry().Message, s.Err())
+	}
+}
+
+// The instance log that RDS downloads is a text file.
+func TestTextRDSLines(t *testing.T) {
+	s := postgres.NewTextScanner(strings.NewReader("2026-12-23T22:07:17,519 [INFO] one\n2026-12-23T22:29:29,422 [WARN] two\n"))
+	var got []string
+	for s.Scan() {
+		got = append(got, s.Entry().ErrorSeverity+" "+s.Entry().Message)
+	}
+	if strings.Join(got, "|") != "INFO one|WARNING two" || s.Err() != nil {
+		t.Fatal(got, s.Err())
+	}
 }
 
 func TestCloudWatchSharedEvents(t *testing.T) {

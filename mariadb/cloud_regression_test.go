@@ -48,6 +48,13 @@ func TestCloudWatchLargeAndHeaderEvents(t *testing.T) {
 	}
 }
 
+func TestAuditQuotedDatabase(t *testing.T) {
+	s := mariadb.NewAuditScanner(strings.NewReader("20261223 22:04:16,h,app,1.2.3.4,25,7,QUERY,`a``b`,'select 1',0,,\n"))
+	if !s.Scan() || s.Entry().Database != "a`b" {
+		t.Fatalf("%+v %v", s.Entry(), s.Err())
+	}
+}
+
 func TestAuditDatabaseComma(t *testing.T) {
 	for line, object := range map[string]string{
 		"20261223 22:04:16,h,app,1.2.3.4,25,0,CONNECT,a,b,,0,SSL":         "",

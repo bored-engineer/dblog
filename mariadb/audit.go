@@ -368,6 +368,10 @@ func parseAudit(line string, loc *time.Location) (AuditEntry, bool) {
 	if err != nil {
 		return e, false
 	}
+	// RDS MySQL can quote the database name as an identifier.
+	if len(database) > 1 && database[0] == '`' && database[len(database)-1] == '`' {
+		database = strings.ReplaceAll(database[1:len(database)-1], "``", "`")
+	}
 	e.Operation, e.Database, e.Object = operation, database, object[:end]
 	return e, true
 }

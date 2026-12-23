@@ -215,7 +215,7 @@ func (s *CloudScanner) addText(t cloudText) (bool, error) {
 	}
 	first, rest, more := strings.Cut(text, "\n")
 	if more {
-		first = strings.TrimSuffix(first, "\r")
+		first = s.trimCR(t, first)
 	}
 	e, err := parseTextOrInterleaved(first, s.prefix, s.Location)
 	if err != nil {
@@ -254,12 +254,22 @@ func (s *CloudScanner) addText(t cloudText) (bool, error) {
 	return s.extend(len(s.pending)-1, t, rest, more)
 }
 
+// trimCR removes the carriage return of a line ending. The messages of
+// CloudWatch API responses and subscriptions have none, so one there is part of
+// the text, as it is in the server's own log file.
+func (s *CloudScanner) trimCR(t cloudText, line string) string {
+	if s.source.service == cloudlog.CloudWatch && !t.Exported {
+		return line
+	}
+	return strings.TrimSuffix(line, "\r")
+}
+
 // join adds text to a pending entry whose last line it continues.
 func (s *CloudScanner) join(i int, t cloudText, text string) (bool, error) {
 	p := s.pending[i]
 	first, rest, more := strings.Cut(text, "\n")
 	if more {
-		first = strings.TrimSuffix(first, "\r")
+		first = s.trimCR(t, first)
 	}
 	// No field is open if the line was not part of the entry.
 	if p.scan.field != nil {
@@ -296,7 +306,7 @@ func (s *CloudScanner) extend(i int, t cloudText, text string, more bool) (bool,
 		var line string
 		line, text, more = strings.Cut(text, "\n")
 		if more {
-			line = strings.TrimSuffix(line, "\r")
+			line = s.trimCR(t, line)
 		}
 		aux, err := parsePrefixed(line, s.prefix, s.Location)
 		if err == nil && aux != nil {

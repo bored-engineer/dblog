@@ -57,13 +57,13 @@ dblog sqlserver --cloud azure-monitor --format audit ./insights-logs-sqlsecurity
 
 In directories, JSON files are converted, as are S3 objects named by an export task (`000000.gz`) or Amazon Data Firehose with `--cloud cloudwatch`. Records of other streams or categories are skipped and counted. The `audit` log is the one the `SQLSERVER_AUDIT` option of Amazon RDS publishes.
 
-SQL Server Audit times are UTC, so `--timezone` does not apply to them.
+SQL Server Audit times are UTC, so `--timezone` does not apply to them. `connection_id` is an upper-case GUID whatever the source.
 
 Because an `Error: N, Severity: S, State: T.` header and its message line can arrive as consecutive events, export logs oldest first. Logs of several servers can be mixed.
 
 An export task names every file `000000.gz` and its lines do not say which log they came from, so convert one log at a time, with a directory per log.
 
-A record that another process writes in the middle of a deadlock graph ends it, and the graph's later lines become records of their own.
+Records that other processes write in the middle of a deadlock graph follow it in the output.
 
 #### Source columns
 

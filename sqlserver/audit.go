@@ -4,10 +4,12 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/csv"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -453,13 +455,29 @@ func parseAuditFields(v map[string]string, loc *time.Location) (AuditEntry, erro
 		DurationUS:                  durUS,
 		ResponseRows:                nums.int64("response_rows", v["responserows"]),
 		AffectedRows:                nums.int64("affected_rows", v["affectedrows"]),
-		ConnectionID:                v["connectionid"],
+		ConnectionID:                connectionID(v["connectionid"]),
 		TransactionID:               nums.int64("transaction_id", v["transactionid"]),
 	}
 	if nums.err != nil {
 		return AuditEntry{}, nums.err
 	}
 	return e, nil
+}
+
+// connectionID formats a connection ID, which SQL Server Audit holds as a GUID,
+// the same way for every source. CSV output of sys.fn_get_audit_file can have
+// its bytes in hexadecimal, where the first three groups are little-endian.
+func connectionID(v string) string {
+	if b, err := hex.DecodeString(strings.TrimPrefix(v, "0x")); err == nil && len(b) == 16 {
+		slices.Reverse(b[0:4])
+		slices.Reverse(b[4:6])
+		slices.Reverse(b[6:8])
+		return fmt.Sprintf("%X-%X-%X-%X-%X", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
+	}
+	if len(v) == 36 && strings.Count(v, "-") == 4 {
+		return strings.ToUpper(v)
+	}
+	return v
 }
 
 func firstNonEmpty(values ...string) string {
