@@ -1,0 +1,58 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Least-privilege cross-account IAM role allowing dblog-rds-parquet-ingestor
+  in a central collector account to enumerate RDS instances and stream RDS log
+  files from this member account. Suitable for CloudFormation StackSets.
+
+Parameters:
+  CollectorAccountId:
+    Type: String
+    AllowedPattern: '^\d{12}$'
+    Description: 12-digit AWS account ID running the dblog-rds-parquet-ingestor stack.
+  RoleName:
+    Type: String
+    Default: dblog-rds-log-reader
+    Description: Must match the CrossAccountRoleName parameter on the collector stack.
+  ExternalId:
+    Type: String
+    Default: ''
+    Description: Optional ExternalId matching CrossAccountExternalId on the collector stack.
+
+Conditions:
+  HasExternalId: !Not [!Equals [!Ref ExternalId, '']]
+
+Resources:
+  RDSLogReaderRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Ref RoleName
+      Description: Read-only RDS log ingestion role assumed by dblog serverless ingestor.
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:${AWS::Partition}:iam::${CollectorAccountId}:root'
+            Action: sts:AssumeRole
+            Condition: !If
+              - HasExternalId
+              - StringEquals:
+                  sts:ExternalId: !Ref ExternalId
+              - !Ref AWS::NoValue
+      Policies:
+        - PolicyName: dblog-rds-log-read
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - rds:DescribeDBInstances
+                  - rds:DescribeDBLogFiles
+                  - rds:DownloadCompleteDBLogFile
+                  - rds:DownloadDBLogFilePortion
+                Resource: '*'
+
+Outputs:
+  RoleArn:
+    Description: ARN of the created cross-account RDS log reader role.
+    Value: !GetAtt RDSLogReaderRole.Arn

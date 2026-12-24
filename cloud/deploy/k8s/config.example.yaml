@@ -1,0 +1,100 @@
+# Example multi-cloud configuration for dblog-daemon.
+# Ingests from AWS RDS, GCP Cloud Logging (GCS), and Azure Monitor (Blob)
+# simultaneously and writes Zstd-compressed Parquet to ANY supported sink:
+#   - s3://<bucket>[/<prefix>]
+#   - gs://<bucket>[/<prefix>]
+#   - azblob://<account>.blob.core.windows.net/<container>[/<prefix>]
+#   - file://<directory>
+
+listen_addr: ":8080"
+state_file: "/data/state.json"
+state_ttl: "720h" # 30 days
+sink: "s3://my-central-parquet-lake/db-logs"
+# Partition preset ("instance", "day", "hour", "hive", "org-day", "org-hour", "account")
+# or custom template using {cloud}, {org}, {account}, {region}, {instance}, {engine}, {stream}, {date}, {year}, {month}, {day}, {hour}, {file}, {filename}.
+partition: "instance"
+org: "acme"
+skip_invalid: true
+keep_raw: false
+
+sources:
+  - name: "aws-org-rds"
+    type: "aws-rds"
+    poll_interval: "5m"
+    concurrency: 4
+    output_prefix: "aws"
+    aws:
+      account_mode: "organization" # self | explicit | organization
+      exclude_account_ids: []
+      cross_account_role_name: "dblog-rds-log-reader"
+      cross_account_external_id: ""
+      region_mode: "all" # self | explicit | all
+      instance_tag_filter: ""
+      quiet_period: "65m"
+      throttle_delay: "500ms"
+
+  - name: "gcp-org-cloudsql"
+    type: "gcp-gcs"
+    poll_interval: "5m"
+    concurrency: 4
+    output_prefix: "gcp"
+    gcp:
+      bucket: "my-org-cloud-logging-sink-bucket"
+      prefix: ""
+      delete_source: false
+
+  - name: "azure-monitor-db"
+    type: "azure-blob"
+    poll_interval: "15m"
+    concurrency: 4
+    output_prefix: "azure"
+    azure:
+      account_url: "https://myazurediaglogs.blob.core.windows.net"
+      containers: [] # empty = all supported insights-logs-* containers
+      grace_period: "10m"
+      lookback: "0"
+      delete_source: false
+
+  # --- Optional real-time chunked streaming sources ---
+
+  # - name: "gcp-pubsub-realtime"
+  #   type: "gcp-pubsub"
+  #   output_prefix: "gcp-stream"
+  #   chunk:
+  #     max_bytes: 67108864        # 64 MiB
+  #     max_records: 100000
+  #     max_age: "5m"
+  #     global_max_bytes: 536870912 # 512 MiB
+  #   pubsub:
+  #     project_id: "my-logging-project"
+  #     subscription_id: "dblog-cloudsql-sub"
+  #     max_outstanding_messages: 5000
+
+  # - name: "aws-cw-firehose"
+  #   type: "aws-firehose-http"
+  #   output_prefix: "aws-stream"
+  #   firehose:
+  #     path: "/firehose/aws"
+  #     access_key: "replace-with-shared-secret"
+  #     region: "us-west-2"
+
+  # - name: "aws-cw-kinesis"
+  #   type: "aws-kinesis"
+  #   output_prefix: "aws-stream"
+  #   chunk:
+  #     max_bytes: 67108864
+  #     max_age: "5m"
+  #   kinesis:
+  #     stream_name: "rds-cloudwatch-logs"
+  #     region: "us-west-2"
+
+  # - name: "azure-eh-realtime"
+  #   type: "azure-eventhubs"
+  #   output_prefix: "azure-stream"
+  #   chunk:
+  #     max_bytes: 67108864
+  #     max_age: "5m"
+  #   eventhubs:
+  #     fully_qualified_namespace: "my-db-logs.servicebus.windows.net"
+  #     event_hub_name: "insights-logs-postgresqllogs"
+  #     consumer_group: "$Default"

@@ -1,0 +1,379 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >-
+  Serverless AWS RDS log ingestion to Zstandard-compressed Parquet in S3 using
+  dblog, the RDS v19 streaming API, and DynamoDB Streams rotation tracking.
+
+Metadata:
+  AWS::ServerlessRepo::Application:
+    Name: dblog-rds-parquet-ingestor
+    Description: >-
+      Automatically discovers supported AWS RDS and Aurora instances across
+      accounts and regions, tracks log rotations in DynamoDB, streams rotated
+      logs via the RDS v19 API, and writes Zstd-compressed Parquet files to S3
+      partitioned by account/region/instance/<log-path>.parquet.
+    Author: bored-engineer
+    SpdxLicenseId: MIT
+    LicenseUrl: ../../../LICENSE
+    ReadmeUrl: README.md
+    Labels:
+      - rds
+      - aurora
+      - parquet
+      - logs
+      - postgresql
+      - mysql
+      - mariadb
+      - sqlserver
+      - dblog
+    HomePageUrl: https://github.com/bored-engineer/dblog
+    SemanticVersion: 0.1.0
+    SourceCodeUrl: https://github.com/bored-engineer/dblog
+
+Parameters:
+  OutputBucketName:
+    Type: String
+    Default: ''
+    Description: >-
+      Optional existing S3 bucket name for Parquet output. Leave empty to create
+      a new private, encrypted S3 bucket managed by this stack.
+  OutputKeyPrefix:
+    Type: String
+    Default: ''
+    Description: >-
+      Optional S3 key prefix prepended before the rendered partition key.
+  OutputPartition:
+    Type: String
+    Default: instance
+    Description: >-
+      Destination partition preset ('instance', 'day', 'hour', 'hive',
+      'org-day', 'org-hour', 'account') or custom template using placeholders
+      like {account}, {region}, {instance}, {date}, {hour}, {org}, {file}.
+  OrgName:
+    Type: String
+    Default: ''
+    Description: Optional organization/tenant label used when OutputPartition contains {org}.
+  AccountMode:
+    Type: String
+    Default: self
+    AllowedValues:
+      - self
+      - explicit
+      - organization
+    Description: >-
+      How to select target AWS accounts: 'self' (current account only),
+      'explicit' (comma-separated AccountIds), or 'organization' (all ACTIVE
+      accounts via organizations:ListAccounts).
+  AccountIds:
+    Type: String
+    Default: ''
+    Description: Comma-separated AWS account IDs (used when AccountMode=explicit).
+  ExcludeAccountIds:
+    Type: String
+    Default: ''
+    Description: Comma-separated AWS account IDs to exclude (useful with AccountMode=organization).
+  CrossAccountRoleName:
+    Type: String
+    Default: dblog-rds-log-reader
+    Description: >-
+      IAM role name assumed via sts:AssumeRole in remote target accounts.
+      Deploy member-role.yaml into target accounts to create this role.
+  CrossAccountExternalId:
+    Type: String
+    Default: ''
+    Description: Optional ExternalId passed to sts:AssumeRole for cross-account reads.
+  RegionMode:
+    Type: String
+    Default: self
+    AllowedValues:
+      - self
+      - explicit
+      - all
+    Description: >-
+      How to select target AWS regions: 'self' (deployment region only),
+      'explicit' (comma-separated Regions), or 'all' (all enabled regions via
+      ec2:DescribeRegions).
+  Regions:
+    Type: String
+    Default: ''
+    Description: Comma-separated AWS regions (used when RegionMode=explicit).
+  PollSchedule:
+    Type: String
+    Default: rate(5 minutes)
+    Description: EventBridge schedule expression for discovering and polling RDS logs.
+  StateTTLDays:
+    Type: Number
+    Default: 30
+    MinValue: 1
+    MaxValue: 365
+    Description: >-
+      DynamoDB item TTL in days (should match or exceed maximum RDS log retention).
+  QuietPeriodMinutes:
+    Type: Number
+    Default: 65
+    MinValue: 0
+    Description: >-
+      Minutes a timestamped active log must remain unchanged before being
+      ingested anyway (0 disables quiet-period fallback).
+  InstanceTagFilter:
+    Type: String
+    Default: ''
+    Description: >-
+      Optional tag filter ('key=value' or 'key') to restrict ingestion to
+      matching RDS instances.
+  ThrottleDelayMs:
+    Type: Number
+    Default: 500
+    MinValue: 0
+    Description: Optional delay in milliseconds between consecutive log downloads in a batch.
+  SkipInvalidLines:
+    Type: String
+    Default: 'true'
+    AllowedValues:
+      - 'true'
+      - 'false'
+    Description: Skip malformed log lines instead of failing ingestion.
+  KeepRaw:
+    Type: String
+    Default: 'false'
+    AllowedValues:
+      - 'true'
+      - 'false'
+    Description: Retain raw log text column in Parquet output where supported.
+
+Conditions:
+  CreateOutputBucket: !Equals [!Ref OutputBucketName, '']
+  UseOrganizations: !Equals [!Ref AccountMode, 'organization']
+  UseCrossAccount: !Not [!Equals [!Ref AccountMode, 'self']]
+
+Globals:
+  Function:
+    Runtime: provided.al2023
+    Architectures:
+      - arm64
+    Handler: bootstrap
+    CodeUri: ../..
+    Tracing: Active
+
+Resources:
+  ManagedOutputBucket:
+    Type: AWS::S3::Bucket
+    Condition: CreateOutputBucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration:
+        Status: Enabled
+
+  StateTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+      StreamSpecification:
+        StreamViewType: NEW_IMAGE
+
+  PollDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600 # 14 days
+
+  PollQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      VisibilityTimeout: 360
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt PollDLQ.Arn
+        maxReceiveCount: 3
+
+  IngestDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600 # 14 days
+
+  DiscoverFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
+    Properties:
+      Description: Enumerates target AWS accounts and regions and enqueues RDS poll tasks.
+      MemorySize: 256
+      Timeout: 60
+      Environment:
+        Variables:
+          DBLOG_MODE: discover
+          DBLOG_SELF_ACCOUNT: !Ref AWS::AccountId
+          DBLOG_AWS_PARTITION: !Ref AWS::Partition
+          DBLOG_ACCOUNT_MODE: !Ref AccountMode
+          DBLOG_ACCOUNT_IDS: !Ref AccountIds
+          DBLOG_EXCLUDE_ACCOUNT_IDS: !Ref ExcludeAccountIds
+          DBLOG_REGION_MODE: !Ref RegionMode
+          DBLOG_REGIONS: !Ref Regions
+          DBLOG_POLL_QUEUE_URL: !Ref PollQueue
+      Policies:
+        - SQSSendMessagePolicy:
+            QueueName: !GetAtt PollQueue.QueueName
+        - Statement:
+            - Effect: Allow
+              Action:
+                - ec2:DescribeRegions
+              Resource: '*'
+        - !If
+          - UseOrganizations
+          - Statement:
+              - Effect: Allow
+                Action:
+                  - organizations:ListAccounts
+                Resource: '*'
+          - !Ref AWS::NoValue
+      Events:
+        PollScheduleEvent:
+          Type: Schedule
+          Properties:
+            Schedule: !Ref PollSchedule
+            Enabled: true
+
+  PollFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
+    Properties:
+      Description: Polls RDS instances for rotated log files and marks them PENDING in DynamoDB.
+      MemorySize: 256
+      Timeout: 300
+      Environment:
+        Variables:
+          DBLOG_MODE: poll
+          DBLOG_SELF_ACCOUNT: !Ref AWS::AccountId
+          DBLOG_AWS_PARTITION: !Ref AWS::Partition
+          DBLOG_CROSS_ACCOUNT_ROLE_NAME: !Ref CrossAccountRoleName
+          DBLOG_CROSS_ACCOUNT_EXTERNAL_ID: !Ref CrossAccountExternalId
+          DBLOG_STATE_TABLE: !Ref StateTable
+          DBLOG_STATE_TTL_DAYS: !Ref StateTTLDays
+          DBLOG_QUIET_PERIOD_MINUTES: !Ref QuietPeriodMinutes
+          DBLOG_INSTANCE_TAG_FILTER: !Ref InstanceTagFilter
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref StateTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - rds:DescribeDBInstances
+                - rds:DescribeDBLogFiles
+              Resource: '*'
+        - !If
+          - UseCrossAccount
+          - Statement:
+              - Effect: Allow
+                Action:
+                  - sts:AssumeRole
+                Resource: !Sub 'arn:${AWS::Partition}:iam::*:role/${CrossAccountRoleName}'
+          - !Ref AWS::NoValue
+      Events:
+        PollQueueEvent:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt PollQueue.Arn
+            BatchSize: 5
+            FunctionResponseTypes:
+              - ReportBatchItemFailures
+
+  IngestFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
+    Properties:
+      Description: Streams rotated RDS logs via v19 API to Zstd-compressed Parquet in S3.
+      MemorySize: 1024
+      Timeout: 900
+      Environment:
+        Variables:
+          DBLOG_MODE: ingest
+          DBLOG_SELF_ACCOUNT: !Ref AWS::AccountId
+          DBLOG_AWS_PARTITION: !Ref AWS::Partition
+          DBLOG_CROSS_ACCOUNT_ROLE_NAME: !Ref CrossAccountRoleName
+          DBLOG_CROSS_ACCOUNT_EXTERNAL_ID: !Ref CrossAccountExternalId
+          DBLOG_STATE_TABLE: !Ref StateTable
+          DBLOG_STATE_TTL_DAYS: !Ref StateTTLDays
+          DBLOG_OUTPUT_BUCKET: !If [CreateOutputBucket, !Ref ManagedOutputBucket, !Ref OutputBucketName]
+          DBLOG_OUTPUT_PREFIX: !Ref OutputKeyPrefix
+          DBLOG_OUTPUT_PARTITION: !Ref OutputPartition
+          DBLOG_ORG_NAME: !Ref OrgName
+          DBLOG_THROTTLE_DELAY_MS: !Ref ThrottleDelayMs
+          DBLOG_SKIP_INVALID: !Ref SkipInvalidLines
+          DBLOG_KEEP_RAW: !Ref KeepRaw
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref StateTable
+        - SQSSendMessagePolicy:
+            QueueName: !GetAtt IngestDLQ.QueueName
+        - S3WritePolicy:
+            BucketName: !If [CreateOutputBucket, !Ref ManagedOutputBucket, !Ref OutputBucketName]
+        - Statement:
+            - Effect: Allow
+              Action:
+                - rds:DownloadCompleteDBLogFile
+                - rds:DownloadDBLogFilePortion
+              Resource: '*'
+        - !If
+          - UseCrossAccount
+          - Statement:
+              - Effect: Allow
+                Action:
+                  - sts:AssumeRole
+                Resource: !Sub 'arn:${AWS::Partition}:iam::*:role/${CrossAccountRoleName}'
+          - !Ref AWS::NoValue
+      Events:
+        PendingLogStream:
+          Type: DynamoDB
+          Properties:
+            Stream: !GetAtt StateTable.StreamArn
+            StartingPosition: TRIM_HORIZON
+            BatchSize: 5
+            BisectBatchOnFunctionError: true
+            MaximumRetryAttempts: 5
+            MaximumRecordAgeInSeconds: 86400
+            FunctionResponseTypes:
+              - ReportBatchItemFailures
+            DestinationConfig:
+              OnFailure:
+                Destination: !GetAtt IngestDLQ.Arn
+            FilterCriteria:
+              Filters:
+                - Pattern: '{"eventName":["INSERT","MODIFY"],"dynamodb":{"NewImage":{"status":{"S":["PENDING"]}}}}'
+
+Outputs:
+  OutputBucket:
+    Description: S3 bucket receiving Parquet log files.
+    Value: !If [CreateOutputBucket, !Ref ManagedOutputBucket, !Ref OutputBucketName]
+  StateTableName:
+    Description: DynamoDB table tracking RDS log rotations.
+    Value: !Ref StateTable
+  PollFunctionRoleArn:
+    Description: Execution role ARN of PollFunction (use in member-role.yaml trust policy if scoping tightly).
+    Value: !GetAtt PollFunctionRole.Arn
+  IngestFunctionRoleArn:
+    Description: Execution role ARN of IngestFunction (use in member-role.yaml trust policy if scoping tightly).
+    Value: !GetAtt IngestFunctionRole.Arn
+  IngestDLQUrl:
+    Description: Dead-letter queue URL for failed log ingestions after retries.
+    Value: !Ref IngestDLQ
